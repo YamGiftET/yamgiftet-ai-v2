@@ -9,6 +9,26 @@
   const originalFetch = window.fetch.bind(window);
   const renderOrigin = "https://yamgiftet-ai-v2-backend.onrender.com";
 
+  function routeApiInput(input) {
+    try {
+      const isRequest = input instanceof Request;
+      const isUrl = input instanceof URL;
+      const rawUrl = isRequest ? input.url : (isUrl ? input.href : input);
+      const url = new URL(rawUrl, window.location.href);
+      const apiPath =
+        url.pathname === "/api" || url.pathname.startsWith("/api/");
+
+      if (url.origin !== window.location.origin || !apiPath) {
+        return input;
+      }
+
+      url.href = renderOrigin + url.pathname + url.search + url.hash;
+      return isRequest ? new Request(url.href, input) : (isUrl ? url : url.href);
+    } catch (_) {
+      return input;
+    }
+  }
+
   function protectedApi(input) {
     try {
       const rawUrl = input instanceof Request ? input.url : input;
@@ -63,8 +83,10 @@
   });
 
   window.fetch = async function (input, init) {
-    if (!protectedApi(input)) {
-      return originalFetch(input, init);
+    const routedInput = routeApiInput(input);
+
+    if (!protectedApi(routedInput)) {
+      return originalFetch(routedInput, init);
     }
 
     const session = await sessionReady;
@@ -78,12 +100,12 @@
     const existingHeaders =
       init && init.headers
         ? init.headers
-        : (input instanceof Request ? input.headers : undefined);
+        : (routedInput instanceof Request ? routedInput.headers : undefined);
 
     const headers = new Headers(existingHeaders);
     headers.set("Authorization", "Bearer " + token);
 
-    return originalFetch(input, {
+    return originalFetch(routedInput, {
       ...(init || {}),
       headers: headers
     });
