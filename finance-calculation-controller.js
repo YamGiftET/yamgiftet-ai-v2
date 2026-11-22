@@ -72,7 +72,17 @@ function validateSummary(finance = {}) {
     const reportedProfit = toNumber(finance.profit?.net);
     const reportedMargin = toNumber(finance.profit?.margin);
     const reportedCashFlow = toNumber(finance.cashFlow);
-    const received = toNumber(finance.received);
+    const cashFlowDetails = finance.cashFlowDetails || null;
+    const hasCashFlowEvidence =
+        cashFlowDetails !== null &&
+        Number.isFinite(Number(cashFlowDetails.recordedCashIn)) &&
+        Number.isFinite(Number(cashFlowDetails.recordedCashOut));
+    const recordedCashIn = hasCashFlowEvidence
+        ? toNumber(cashFlowDetails.recordedCashIn)
+        : 0;
+    const recordedCashOut = hasCashFlowEvidence
+        ? toNumber(cashFlowDetails.recordedCashOut)
+        : 0;
     const receivable = toNumber(finance.receivable);
 
     const calculatedProfit =
@@ -87,7 +97,7 @@ function validateSummary(finance = {}) {
             : 0;
 
     const calculatedCashFlow =
-        calculator.subtract(received, totalExpenses);
+        calculator.subtract(recordedCashIn, recordedCashOut);
 
     results.push(
         checkEqual(
@@ -117,19 +127,31 @@ function validateSummary(finance = {}) {
         )
     );
 
-    results.push(
-        checkEqual(
-            "Cash Flow",
-            reportedCashFlow,
-            calculatedCashFlow,
-            {
-                location: "Finance → Cash Flow",
-                problem: "Cash Flow ከReceived − Total Expenses ጋር አይጣጣምም።",
-                cause: "Payment ወይም Expense በስሌቱ ውስጥ ሊጎድል/ሊደገም ይችላል።",
-                solution: "Received Payments እና Expenses ምንጮችን ይፈትሹ።"
-            }
-        )
-    );
+    if (hasCashFlowEvidence) {
+        results.push(
+            checkEqual(
+                "Cash Flow",
+                reportedCashFlow,
+                calculatedCashFlow,
+                {
+                    location: "Finance → Cash Flow",
+                    problem: "Cash Flow ከተመዘገበ Cash In − Cash Out ጋር አይጣጣምም።",
+                    cause: "የPayment Receipt ወይም Supplier Payment መዝገብ ሊጎድል/ሊደገም ይችላል።",
+                    solution: "paymentReceipts እና supplierPayments መዝገቦችን ይፈትሹ።"
+                }
+            )
+        );
+    } else {
+        results.push({
+            status: "unknown",
+            severity: "warning",
+            calculation: "Cash Flow",
+            location: "Finance → Cash Flow",
+            problem: "Cash Flow ለማረጋገጥ በቂ የPayment Ledger ማስረጃ የለም።",
+            cause: "recordedCashIn ወይም recordedCashOut አልተሰጠም።",
+            solution: "የPayment Ledger ምንጮችን ካገናኙ በኋላ ይድገሙ።"
+        });
+    }
 
     results.push(
         checkNonNegative(
@@ -156,14 +178,25 @@ function validateSummary(finance = {}) {
     );
 
     const errors = results.filter(r => r.status === "error");
+    const warnings = results.filter(r =>
+        r.status === "warning" ||
+        r.status === "unknown" ||
+        r.severity === "warning" ||
+        !["passed", "error", "warning", "unknown"].includes(r.status)
+    );
+    const status = errors.length
+        ? "error"
+        : warnings.length
+            ? "partial"
+            : "passed";
 
     return {
-        success: errors.length === 0,
-        status: errors.length === 0 ? "passed" : "error",
+        success: status === "passed",
+        status,
         totalChecks: results.length,
         passed: results.filter(r => r.status === "passed").length,
         errors: errors.length,
-        warnings: results.filter(r => r.severity === "warning").length,
+        warnings: warnings.length,
         results
     };
 }

@@ -164,57 +164,13 @@ router.delete(
 router.delete(
     "/universal-trash",
     async (req, res) => {
-
-        try {
-
-            const snapshot = await db
-                .collection("universalTrash")
-                .get();
-
-            if (snapshot.empty) {
-                return res.json({
-                    success: true,
-                    deletedCount: 0,
-                    message:
-                        "Universal Trash ባዶ ነው።"
-                });
-            }
-
-
-            const batch = db.batch();
-
-            snapshot.docs.forEach(doc => {
-                batch.delete(doc.ref);
-            });
-
-            await batch.commit();
-
-
-            res.json({
-                success: true,
-                deletedCount: snapshot.size,
-                message:
-                    "🗑️ Universal Trash ሙሉ በሙሉ ተጠርጓል።"
-            });
-
-
-        } catch (error) {
-
-            console.error(
-                "Universal Trash Clear Error:",
-                error
-            );
-
-            res.status(500).json({
-                success: false,
-                error:
-                    error.message ||
-                    "Universal Trash መጥረግ አልተቻለም።"
-            });
-        }
+        return res.status(403).json({
+            success: false,
+            deletedCount: 0,
+            error: "ያለ የእያንዳንዱ መረጃ ግልጽ ፈቃድ ሁሉንም Trash መሰረዝ አይፈቀድም።"
+        });
     }
 );
-
 
 /* =========================================================
    CALCULATOR HISTORY → UNIVERSAL TRASH BRIDGE

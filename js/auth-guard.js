@@ -1,71 +1,124 @@
+/* YamGiftET AI v2 — Central Firebase Authentication Guard */
 (function () {
   "use strict";
 
-  const PUBLIC_PAGE = "login.html";
+  const path = window.location.pathname;
 
-  if (location.pathname.endsWith("/login.html")) return;
+  if (path.endsWith("/login.html")) return;
 
-  function guard(user) {
-    if (!user) {
-      window.location.replace(PUBLIC_PAGE);
+  const originalFetch = window.fetch.bind(window);
+  const renderOrigin = "https://yamgiftet-ai-v2-backend.onrender.com";
+
+  function protectedApi(input) {
+    try {
+      const rawUrl = input instanceof Request ? input.url : input;
+      const url = new URL(rawUrl, window.location.href);
+
+      const trustedOrigin =
+        url.origin === window.location.origin ||
+        url.origin === renderOrigin;
+
+      const apiPath =
+        url.pathname === "/api" ||
+        url.pathname.startsWith("/api/");
+
+      const publicPath =
+        url.pathname === "/api/health" ||
+        url.pathname === "/api/status";
+
+      return trustedOrigin && apiPath && !publicPath;
+    } catch (_) {
+      return false;
     }
   }
 
-  function start() {
-    if (window.yamFirebaseAuth) {
-      window.yamFirebaseAuth.onAuthStateChanged(guard);
-    } else {
-      window.addEventListener("yamAuthStateChanged", function (event) {
-        guard(event.detail.user);
-      });
+  const sessionReady = import("./firebase.js").then(function () {
+    const auth = window.yamFirebaseAuth;
+    const api = window.yamFirebaseAuthAPI;
+
+    if (!auth || !api || typeof api.onAuthStateChanged !== "function") {
+      throw new Error("Firebase Authentication initialization failed");
     }
-  }
 
-  if (window.yamFirebaseAuth) {
-    start();
-  } else {
-    window.addEventListener("yamAuthStateChanged", start, { once: true });
-  }
-})();
+    window.yamAuth = window.yamAuth || {
+      auth: auth,
+      signIn: api.signIn,
+      signUp: api.signUp,
+      signOut: api.signOut,
+      onAuthStateChanged: api.onAuthStateChanged
+    };
 
-/* =========================================================
-   YAM AUTO-LOCK — 15 MINUTES INACTIVITY
-   ========================================================= */
-(function () {
-  "use strict";
+    return new Promise(function (resolve, reject) {
+      let unsubscribe = null;
 
-  const AUTO_LOCK_MS = 15 * 60 * 1000;
-  let autoLockTimer = null;
-
-  function resetAutoLockTimer() {
-    clearTimeout(autoLockTimer);
-
-    autoLockTimer = setTimeout(async () => {
-      try {
-        if (window.yamAuth && typeof window.yamAuth.signOut === "function") {
-          await window.yamAuth.signOut(window.yamAuth.auth);
-        }
-      } catch (error) {
-        console.error("❌ Auto-Lock logout failed:", error);
-      } finally {
-        window.location.replace("login.html");
-      }
-    }, AUTO_LOCK_MS);
-  }
-
-  [
-    "click",
-    "touchstart",
-    "keydown",
-    "mousemove",
-    "scroll"
-  ].forEach(eventName => {
-    window.addEventListener(eventName, resetAutoLockTimer, {
-      passive: true
+      unsubscribe = api.onAuthStateChanged(
+        auth,
+        function (user) {
+          if (unsubscribe) unsubscribe();
+          resolve({ auth: auth, api: api, user: user || null });
+        },
+        reject
+      );
     });
   });
 
-  resetAutoLockTimer();
+  window.fetch = async function (input, init) {
+    if (!protectedApi(input)) {
+      return originalFetch(input, init);
+    }
 
-  console.log("🔐 YamGiftET Auto-Lock: 15 minutes");
+    const session = await sessionReady;
+
+    if (!session.user) {
+      throw new Error("Authentication required");
+    }
+
+    const token = await session.user.getIdToken();
+
+    const existingHeaders =
+      init && init.headers
+        ? init.headers
+        : (input instanceof Request ? input.headers : undefined);
+
+    const headers = new Headers(existingHeaders);
+    headers.set("Authorization", "Bearer " + token);
+
+    return originalFetch(input, {
+      ...(init || {}),
+      headers: headers
+    });
+  };
+
+  sessionReady.then(function (session) {
+    if (!session.user) {
+      window.location.replace("login.html");
+      return;
+    }
+
+    console.log("YamGiftET Firebase session verified:", session.user.uid);
+
+    let lastActivity = Date.now();
+    let locking = false;
+
+    ["click", "keydown", "touchstart", "scroll"].forEach(function (event) {
+      document.addEventListener(event, function () {
+        lastActivity = Date.now();
+      }, { passive: true });
+    });
+
+    window.setInterval(async function () {
+      if (locking || Date.now() - lastActivity < 15 * 60 * 1000) return;
+
+      locking = true;
+
+      try {
+        await session.api.signOut(session.auth);
+      } finally {
+        window.location.replace("login.html");
+      }
+    }, 30000);
+  }).catch(function (error) {
+    console.error("YamGiftET authentication initialization failed:", error);
+    window.location.replace("login.html");
+  });
 })();

@@ -1,4 +1,6 @@
 const { db } = require("./firebase");
+const fs = require("fs");
+const path = require("path");
 
 function clean(value) {
     return String(value ?? "").trim();
@@ -44,6 +46,226 @@ async function moveToUniversalTrash({
     };
 }
 
+async function moveReservationToUniversalTrash({
+    id,
+    data = {},
+    displayName = "",
+    previousSection = "history"
+}) {
+    const reservationId = clean(id);
+    if (!reservationId) throw new Error("Reservation ID ያስፈልጋል።");
+
+    const originalRef = db.collection("stockReservations").doc(reservationId);
+    const trashRef = db.collection("universalTrash").doc();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async transaction => {
+        const originalSnap = await transaction.get(originalRef);
+        if (!originalSnap.exists) throw new Error("Reservation አልተገኘም.");
+
+        const original = originalSnap.data() || {};
+        if (previousSection !== "history" || original.recordSection !== "history") {
+            throw new Error("ወደ Trash ለመላክ Reservation በHistory ውስጥ መሆን አለበት።");
+        }
+
+        if (original.recordSection === "trash" || original.universalTrashId) {
+            throw new Error("Reservation አስቀድሞ Trash ውስጥ ነው።");
+        }
+
+        transaction.set(trashRef, {
+            originalId: reservationId,
+            sourceCollection: "stockReservations",
+            trashType: "reservation",
+            displayName: clean(displayName || data.reservationNumber || reservationId),
+            deletedAt: now,
+            trashStatus: "deleted",
+            deletedFrom: "stockReservations",
+            previousRecordSection: previousSection,
+            reservationNumber: original.reservationNumber || data.reservationNumber || "",
+            status: original.status || data.status || "",
+            customerName: original.customerName || data.customerName || ""
+        });
+
+        transaction.update(originalRef, {
+            recordSection: "trash",
+            previousRecordSection: previousSection,
+            universalTrashId: trashRef.id,
+            trashedAt: now
+        });
+    });
+
+    return { success: true, id: reservationId, trashId: trashRef.id };
+}
+
+
+async function moveSelfProductToUniversalTrash({ id, displayName = "" }) {
+    const productId = clean(id);
+    if (!productId) throw new Error("የምርት ID ያስፈልጋል።");
+
+    const originalRef = db.collection("selfProducts").doc(productId);
+    const trashRef = db.collection("universalTrash").doc();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async transaction => {
+        const originalSnap = await transaction.get(originalRef);
+        if (!originalSnap.exists) throw new Error("Self Product አልተገኘም።");
+
+        const original = originalSnap.data() || {};
+        if (original.recordSection === "trash" || original.universalTrashId) {
+            throw new Error("Self Product አስቀድሞ Trash ውስጥ ነው።");
+        }
+
+        transaction.set(trashRef, {
+            originalId: productId,
+            sourceCollection: "selfProducts",
+            trashType: "selfProduct",
+            displayName: clean(
+                displayName ||
+                original.productName ||
+                original.name ||
+                original.title ||
+                productId
+            ),
+            deletedAt: now,
+            trashStatus: "deleted",
+            previousRecordSection: "active",
+            productName: clean(original.productName || original.name || original.title)
+        });
+
+        transaction.update(originalRef, {
+            recordSection: "trash",
+            previousRecordSection: "active",
+            universalTrashId: trashRef.id,
+            trashedAt: now
+        });
+    });
+
+    return {
+        success: true,
+        id: productId,
+        trashId: trashRef.id,
+        collection: "selfProducts",
+        type: "selfProduct"
+    };
+}
+
+
+async function moveOrderToUniversalTrash({ id, sourceCollection, displayName = "" }) {
+    const orderId = clean(id);
+    const collection = clean(sourceCollection);
+
+    if (!orderId) throw new Error("Order ID ያስፈልጋል።");
+    if (!["orders", "orderHistory"].includes(collection)) {
+        throw new Error("የOrder source collection አይፈቀድም።");
+    }
+
+    const originalRef = db.collection(collection).doc(orderId);
+    const trashRef = db.collection("universalTrash").doc();
+    const now = new Date().toISOString();
+    const previousSection = collection === "orderHistory" ? "history" : "active";
+
+    await db.runTransaction(async transaction => {
+        const originalSnap = await transaction.get(originalRef);
+        if (!originalSnap.exists) throw new Error("Order አልተገኘም።");
+
+        const original = originalSnap.data() || {};
+        if (original.recordSection === "trash" || original.universalTrashId) {
+            throw new Error("Order አስቀድሞ Trash ውስጥ ነው።");
+        }
+        if (
+            collection === "orderHistory" &&
+            original.recordSection &&
+            original.recordSection !== "history"
+        ) {
+            throw new Error("Order History መዝገቡ በተጠበቀው ክፍል ውስጥ አይደለም።");
+        }
+
+        transaction.set(trashRef, {
+            originalId: orderId,
+            sourceCollection: collection,
+            trashType: "order",
+            displayName: clean(displayName || original.customerName || original.productName || orderId),
+            deletedAt: now,
+            trashStatus: "deleted",
+            previousRecordSection: previousSection,
+            customerName: clean(original.customerName),
+            productName: clean(original.productName),
+            status: clean(original.status)
+        });
+
+        transaction.update(originalRef, {
+            recordSection: "trash",
+            previousRecordSection: previousSection,
+            universalTrashId: trashRef.id,
+            trashedAt: now
+        });
+    });
+
+    return { success: true, id: orderId, trashId: trashRef.id, collection, type: "order" };
+}
+
+
+async function moveRawMaterialToUniversalTrash({
+    id,
+    displayName = ""
+}) {
+    const materialId = clean(id);
+    if (!materialId) throw new Error("Raw Material ID ያስፈልጋል።");
+
+    const originalRef = db.collection("rawMaterials").doc(materialId);
+    const trashRef = db.collection("universalTrash").doc();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async transaction => {
+        const originalSnap = await transaction.get(originalRef);
+        if (!originalSnap.exists) throw new Error("Raw Material አልተገኘም።");
+
+        const original = originalSnap.data() || {};
+        if (original.recordSection === "trash" || original.universalTrashId) {
+            throw new Error("Raw Material አስቀድሞ Trash ውስጥ ነው።");
+        }
+
+        const previousSection =
+            clean(original.recordSection) || "active";
+
+        transaction.set(trashRef, {
+            originalId: materialId,
+            sourceCollection: "rawMaterials",
+            trashType: "rawMaterial",
+            displayName: clean(
+                displayName ||
+                original.materialName ||
+                original.name ||
+                original.title ||
+                materialId
+            ),
+            deletedAt: now,
+            trashStatus: "deleted",
+            previousRecordSection: previousSection,
+            materialName: clean(
+                original.materialName ||
+                original.name ||
+                original.title
+            )
+        });
+
+        transaction.update(originalRef, {
+            recordSection: "trash",
+            previousRecordSection: previousSection,
+            universalTrashId: trashRef.id,
+            trashedAt: now
+        });
+    });
+
+    return {
+        success: true,
+        id: materialId,
+        trashId: trashRef.id,
+        collection: "rawMaterials",
+        type: "rawMaterial"
+    };
+}
+
 async function restoreFromUniversalTrash(trashId) {
     const id = clean(trashId);
 
@@ -62,6 +284,232 @@ async function restoreFromUniversalTrash(trashId) {
     }
 
     const trashData = trashSnap.data() || {};
+
+    if (trashData.trashType === "order") {
+        const originalId = clean(trashData.originalId);
+        const collection = clean(trashData.sourceCollection);
+
+        if (!originalId || !["orders", "orderHistory"].includes(collection)) {
+            throw new Error("የOrder Trash መረጃ ትክክል አይደለም።");
+        }
+
+        const originalRef = db.collection(collection).doc(originalId);
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            if (!currentTrashSnap.exists) throw new Error("Trash መዝገቡ አልተገኘም።");
+
+            const currentTrash = currentTrashSnap.data() || {};
+            if (
+                currentTrash.trashType !== "order" ||
+                currentTrash.originalId !== originalId ||
+                currentTrash.sourceCollection !== collection
+            ) {
+                throw new Error("የOrder Trash ግንኙነት አልተረጋገጠም።");
+            }
+
+            const originalSnap = await transaction.get(originalRef);
+            if (!originalSnap.exists) throw new Error("ዋናው Order የለም፤ Restore ተከልክሏል።");
+
+            const original = originalSnap.data() || {};
+            if (original.universalTrashId !== id || original.recordSection !== "trash") {
+                throw new Error("የTrash እና Order ግንኙነት አልተረጋገጠም።");
+            }
+
+            const expected = collection === "orderHistory" ? "history" : "active";
+            if (currentTrash.previousRecordSection !== expected) {
+                throw new Error("የOrder ቀድሞ ክፍል መረጃ አይዛመድም።");
+            }
+
+            transaction.update(originalRef, {
+                recordSection: expected,
+                previousRecordSection: null,
+                universalTrashId: null,
+                trashedAt: null,
+                restoredAt: new Date().toISOString()
+            });
+            transaction.delete(trashRef);
+        });
+
+        return { success: true, id: originalId, collection, type: "order" };
+    }
+
+
+    if (trashData.trashType === "selfProduct") {
+        const originalId = clean(trashData.originalId);
+        const collection = clean(trashData.sourceCollection);
+
+        if (!originalId || collection !== "selfProducts") {
+            throw new Error("የSelf Product Trash መረጃ ትክክል አይደለም።");
+        }
+
+        const originalRef = db.collection("selfProducts").doc(originalId);
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            if (!currentTrashSnap.exists) {
+                throw new Error("Trash መዝገቡ አልተገኘም።");
+            }
+
+            const currentTrash = currentTrashSnap.data() || {};
+            if (
+                currentTrash.trashType !== "selfProduct" ||
+                currentTrash.originalId !== originalId ||
+                currentTrash.sourceCollection !== "selfProducts"
+            ) {
+                throw new Error("የSelf Product Trash ግንኙነት አልተረጋገጠም።");
+            }
+
+            const originalSnap = await transaction.get(originalRef);
+            if (!originalSnap.exists) {
+                throw new Error("ዋናው Self Product የለም፤ Restore ተከልክሏል።");
+            }
+
+            const original = originalSnap.data() || {};
+            if (
+                original.universalTrashId !== id ||
+                original.recordSection !== "trash"
+            ) {
+                throw new Error("የTrash እና Self Product ግንኙነት አልተረጋገጠም።");
+            }
+
+            if (currentTrash.previousRecordSection !== "active") {
+                throw new Error("የSelf Product ቀድሞ ክፍል መረጃ አይዛመድም።");
+            }
+
+            transaction.update(originalRef, {
+                recordSection: "active",
+                previousRecordSection: null,
+                universalTrashId: null,
+                trashedAt: null,
+                restoredAt: new Date().toISOString()
+            });
+            transaction.delete(trashRef);
+        });
+
+        return {
+            success: true,
+            id: originalId,
+            collection: "selfProducts",
+            type: "selfProduct"
+        };
+    }
+
+
+    if (trashData.trashType === "reservation") {
+        const originalId = clean(trashData.originalId);
+        if (!originalId || trashData.sourceCollection !== "stockReservations") {
+            throw new Error("የReservation Trash መረጃ ትክክል አይደለም።");
+        }
+
+        const originalRef = db.collection("stockReservations").doc(originalId);
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            if (!currentTrashSnap.exists) {
+                throw new Error("Trash መዝገቡ አልተገኘም፤ Restore ተከልክሏል።");
+            }
+
+            const currentTrash = currentTrashSnap.data() || {};
+            if (
+                currentTrash.trashType !== "reservation" ||
+                currentTrash.originalId !== originalId ||
+                currentTrash.sourceCollection !== "stockReservations"
+            ) {
+                throw new Error("የReservation Trash ግንኙነት አልተረጋገጠም።");
+            }
+
+            const originalSnap = await transaction.get(originalRef);
+            if (!originalSnap.exists) {
+                throw new Error("ዋናው Reservation የለም፤ Restore ተከልክሏል።");
+            }
+
+            const original = originalSnap.data() || {};
+            if (original.universalTrashId !== id || original.recordSection !== "trash") {
+                throw new Error("የTrash እና Reservation ግንኙነት አልተረጋገጠም።");
+            }
+
+            const previous = ["active", "history"].includes(currentTrash.previousRecordSection)
+                ? currentTrash.previousRecordSection
+                : "history";
+
+            transaction.update(originalRef, {
+                recordSection: previous,
+                previousRecordSection: null,
+                universalTrashId: null,
+                trashedAt: null,
+                restoredAt: new Date().toISOString()
+            });
+            transaction.delete(trashRef);
+        });
+
+        return {
+            success: true,
+            id: originalId,
+            collection: "stockReservations",
+            type: "reservation"
+        };
+    }
+
+
+    if (trashData.trashType === "rawMaterial") {
+        const originalId = clean(trashData.originalId);
+        if (!originalId || trashData.sourceCollection !== "rawMaterials") {
+            throw new Error("የRaw Material Trash መረጃ ትክክል አይደለም።");
+        }
+
+        const originalRef = db.collection("rawMaterials").doc(originalId);
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            if (!currentTrashSnap.exists) {
+                throw new Error("Trash መዝገቡ አልተገኘም።");
+            }
+
+            const currentTrash = currentTrashSnap.data() || {};
+            if (
+                currentTrash.trashType !== "rawMaterial" ||
+                currentTrash.originalId !== originalId ||
+                currentTrash.sourceCollection !== "rawMaterials"
+            ) {
+                throw new Error("የRaw Material Trash ግንኙነት አልተረጋገጠም።");
+            }
+
+            const originalSnap = await transaction.get(originalRef);
+            if (!originalSnap.exists) {
+                throw new Error("ዋናው Raw Material የለም፤ Restore ተከልክሏል።");
+            }
+
+            const original = originalSnap.data() || {};
+            if (
+                original.universalTrashId !== id ||
+                original.recordSection !== "trash"
+            ) {
+                throw new Error("የTrash እና Raw Material ግንኙነት አልተረጋገጠም።");
+            }
+
+            const previous = clean(currentTrash.previousRecordSection) || "active";
+            if (!["active", "history"].includes(previous)) {
+                throw new Error("የRaw Material ቀድሞ ክፍል መረጃ አይዛመድም።");
+            }
+
+            transaction.update(originalRef, {
+                recordSection: previous,
+                previousRecordSection: null,
+                universalTrashId: null,
+                trashedAt: null,
+                restoredAt: new Date().toISOString()
+            });
+            transaction.delete(trashRef);
+        });
+
+        return {
+            success: true,
+            id: originalId,
+            collection: "rawMaterials",
+            type: "rawMaterial"
+        };
+    }
 
     const collection = clean(
         trashData.sourceCollection
@@ -124,6 +572,76 @@ async function restoreFromUniversalTrash(trashId) {
     };
 }
 
+
+async function removeContactUpload(filename, kind) {
+    const name = clean(filename);
+
+    if (!name || path.basename(name) !== name) return;
+
+    const config = {
+        photo: {
+            directory: path.join(__dirname, "uploads", "contacts"),
+            prefix: "contact-"
+        },
+        recording: {
+            directory: path.join(__dirname, "uploads", "contacts", "recordings"),
+            prefix: "recording-"
+        }
+    }[kind];
+
+    if (!config || !name.startsWith(config.prefix)) return;
+
+    const filePath = path.join(config.directory, name);
+
+    try {
+        await fs.promises.unlink(filePath);
+    } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+    }
+}
+
+async function cleanupContactTrash(trashData) {
+    const source = clean(trashData.sourceCollection);
+    const type = clean(trashData.trashType);
+    const originalId = clean(trashData.originalId);
+
+    if (type === "contact-recording" &&
+        /^contacts\/[^/]+\/recordings$/.test(source)) {
+        await removeContactUpload(trashData.fileName, "recording");
+        return;
+    }
+
+    if (type !== "contact" || source !== "contacts" || !originalId) {
+        return;
+    }
+
+    const recordingsRef = db.collection("contacts")
+        .doc(originalId)
+        .collection("recordings");
+
+    const recordingsSnap = await recordingsRef.get();
+
+    for (let start = 0; start < recordingsSnap.docs.length; start += 400) {
+        const docs = recordingsSnap.docs.slice(start, start + 400);
+        const batch = db.batch();
+
+        for (const doc of docs) {
+            const recording = doc.data() || {};
+            await removeContactUpload(recording.fileName, "recording");
+            batch.delete(doc.ref);
+        }
+
+        await batch.commit();
+    }
+
+    const photoName = clean(trashData.photoUrl)
+        .startsWith("/uploads/contacts/")
+        ? clean(trashData.photoUrl).slice("/uploads/contacts/".length)
+        : "";
+
+    await removeContactUpload(photoName, "photo");
+}
+
 async function permanentlyDeleteFromUniversalTrash(
     trashId
 ) {
@@ -145,6 +663,22 @@ async function permanentlyDeleteFromUniversalTrash(
         );
     }
 
+    const trashData = trashSnap.data() || {};
+    if (trashData.trashType === "selfProduct") {
+        throw new Error("Self Product Trash በቋሚነት መሰረዝ አይፈቀድም።");
+    }
+    if (trashData.trashType === "order") {
+        throw new Error("Order Trash በቋሚነት መሰረዝ አይፈቀድም።");
+    }
+    if (trashData.trashType === "reservation") {
+        throw new Error("Reservation Trash በቋሚነት መሰረዝ አይፈቀድም።");
+    }
+
+    if (trashData.trashType === "rawMaterial") {
+        throw new Error("Raw Material Trash በቋሚነት መሰረዝ አይፈቀድም።");
+    }
+
+    await cleanupContactTrash(trashData);
     await trashRef.delete();
 
     return {
@@ -156,6 +690,10 @@ async function permanentlyDeleteFromUniversalTrash(
 
 module.exports = {
     moveToUniversalTrash,
+    moveReservationToUniversalTrash,
+    moveOrderToUniversalTrash,
+    moveSelfProductToUniversalTrash,
+    moveRawMaterialToUniversalTrash,
     restoreFromUniversalTrash,
     permanentlyDeleteFromUniversalTrash
 };

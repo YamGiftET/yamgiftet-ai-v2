@@ -3,112 +3,245 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>YamGiftET AI — Customers</title>
+<title>YamGiftET AI — Customer Center</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<header>
-  <div class="logo">
-    <h1>🎁 YamGiftET AI</h1>
-    <p>Made with ❤️ in Ethiopia</p>
-  </div>
 
-  <nav>
-    <a href="index.html">🏠 Home</a>
-    <a href="products.html">📦 Products</a>
-    <a href="self-products.html">🛍️ የራሴ ምርቶች</a>
-    <a href="orders.html">🧾 Orders</a>
-    <a href="customers.html">👥 Customers</a>
-    <a href="appointments.html">📅 Appointments</a>
-    <a href="notes.html">📝 Notes</a>
-    <a href="quote-library.html">💬 Quote Library</a>
-    <a href="ai.html">🤖 AI</a>
-    <a href="dashboard.html">📊 Dashboard</a>
-    <a href="contact.html">📞 Contact</a>
-  </nav>
-</header>
 
-<main style="padding:24px;">
+<main class="customer-center-page">
 
-<section>
-  <h2>👥 የደንበኞች ማዕከል</h2>
-  <p>ከትዕዛዞች የተሰበሰቡ የደንበኞች መረጃ</p>
-
-  <input
-    type="search"
-    id="customerSearch"
-    placeholder="🔎 በስም ወይም በስልክ ፈልግ..."
-    style="width:100%;max-width:500px;padding:12px;margin:15px 0;"
-  >
-
-  <p>👥 ጠቅላላ ደንበኞች፦ <strong id="customersTotal">0</strong></p>
-
-  <div style="overflow-x:auto;">
-    <table>
-      <thead>
-        <tr>
-          <th>ስም</th>
-          <th>ስልክ</th>
-          <th>ትዕዛዞች</th>
-          <th>ገቢ</th>
-          <th>የመጨረሻ ቀን</th>
-          <th>ዝርዝር</th>
-        </tr>
-      </thead>
-      <tbody id="customersBody"></tbody>
-    </table>
-  </div>
-</section>
-
-<div
-  id="customerDetailsModal"
-  style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;align-items:center;justify-content:center;padding:20px;"
->
-  <div style="background:white;width:100%;max-width:900px;max-height:90vh;overflow:auto;border-radius:16px;padding:20px;">
-
-    <button
-      type="button"
-      onclick="document.getElementById('customerDetailsModal').style.display='none'"
-      style="float:right;"
-    >
-      ✖️ ዝጋ
-    </button>
-
-    <h2 id="customerDetailsName">👤</h2>
-    <p id="customerDetailsPhone">📞</p>
-
+  <section class="customer-center-hero">
     <div>
-      <p>🧾 ትዕዛዞች፦ <strong id="customerDetailsOrders">0</strong></p>
-      <p>💰 ጠቅላላ ገቢ፦ <strong id="customerDetailsIncome">0 ብር</strong></p>
-      <p>💳 የሚቀረው፦ <strong id="customerDetailsRemaining">0 ብር</strong></p>
+      <span class="customer-center-eyebrow">YamGiftET AI</span>
+      <h2>👥 የደንበኞች ማዕከል</h2>
+      <p>የደንበኛ መረጃ፣ ትዕዛዝ፣ ክፍያ፣ ሪከርድ እና 360° ታሪክ በአንድ ቦታ።</p>
     </div>
 
-    <h3>📦 የትዕዛዝ ታሪክ</h3>
+    <div class="customer-total-card">
+      <span>👥</span>
+      <small>ጠቅላላ ደንበኞች</small>
+      <strong id="customersTotal">0</strong>
+    </div>
+  </section>
 
-    <div style="overflow-x:auto;">
+  <section class="customer-search-panel">
+    <div>
+      <h3>🔎 ደንበኛ ፈልግ</h3>
+      <p>በስም ወይም በስልክ መፈለግ ይችላሉ።</p>
+    </div>
+
+    <input
+      type="search"
+      id="customerSearch"
+      placeholder="🔎 በስም ወይም በስልክ ፈልግ..."
+      autocomplete="off"
+    >
+  </section>
+
+  <section class="customer-table-card">
+    <div class="customer-table-header">
+      <div>
+        <h3>👥 የደንበኞች ዝርዝር</h3>
+        <p>ከOrders እና Contacts የተሰበሰበ መረጃ</p>
+      </div>
+    </div>
+
+    <div class="customer-table-wrap">
       <table>
         <thead>
           <tr>
-            <th>ምርት</th>
-            <th>ብዛት / Unit</th>
-            <th>ቀን</th>
-            <th>ጠቅላላ</th><th>የተከፈለ</th>
-            <th>ቀሪ</th><th>ትርፍ</th>
-            <th>ሁኔታ</th>
+            <th>ስም</th>
+            <th>ስልክ</th>
+            <th>ትዕዛዞች</th>
+            <th>ጠቅላላ ዋጋ</th>
+            <th>የመጨረሻ ቀን</th>
+            <th>ድርጊት</th>
           </tr>
         </thead>
-        <tbody id="customerHistoryBody"></tbody>
+        <tbody id="customersBody"></tbody>
       </table>
     </div>
+  </section>
+
+</main>
+
+<!-- Customer 360 Modal -->
+<div id="customerDetailsModal" class="customer-details-modal" style="display:none;">
+  <div class="customer-details-card">
+
+    <div class="customer-details-header">
+      <div class="customer-details-identity">
+        <div id="customerDetailsPhoto" class="customer-details-photo" aria-hidden="true">
+          <span>👤</span>
+        </div>
+        <div>
+          <span class="customer-center-eyebrow">CUSTOMER 360°</span>
+          <h2 id="customerDetailsName">👤</h2>
+          <p id="customerDetailsPhone" class="customer-phone-display">📞</p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        id="customerDetailsClose"
+        class="customer-details-close"
+        aria-label="ዝጋ"
+      >✕</button>
+    </div>
+
+    <div class="customer-profile-actions">
+      <a id="customerCallBtn" class="contact-call-btn" href="#">📞 ደውል</a>
+      <a id="customerSmsBtn" class="contact-message-btn" href="#">💬 SMS</a>
+    </div>
+
+    <!-- 360 Summary -->
+    <section class="customer-360-summary">
+      <h3>📊 የደንበኛ 360° ማጠቃለያ</h3>
+
+      <div class="customer-360-grid">
+        <div class="customer-360-box">
+          <span>📦</span>
+          <small>ትዕዛዞች</small>
+          <strong id="customerDetailsOrders">0</strong>
+        </div>
+
+        <div class="customer-360-box">
+          <span>💰</span>
+          <small>ጠቅላላ ዋጋ</small>
+          <strong id="customerDetailsIncome">0 ብር</strong>
+        </div>
+
+        <div class="customer-360-box">
+          <span>💳</span>
+          <small>የተከፈለ</small>
+          <strong id="customerDetailsPaid">0 ብር</strong>
+        </div>
+
+        <div class="customer-360-box">
+          <span>💵</span>
+          <small>የሚቀረው</small>
+          <strong id="customerDetailsRemaining">0 ብር</strong>
+        </div>
+
+        <div class="customer-360-box">
+          <span>📈</span>
+          <small>ትርፍ</small>
+          <strong id="customerDetailsProfit">0 ብር</strong>
+        </div>
+
+        <div class="customer-360-box">
+          <span>🎁</span>
+          <small>የተረከበ</small>
+          <strong id="customerDetailsDelivered">0 ብር</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Order History -->
+    <section class="customer-history-section">
+      <div class="customer-section-heading">
+        <h3>📦 የትዕዛዝ ታሪክ</h3>
+      </div>
+
+      <div class="customer-history-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ምርት</th>
+              <th>ብዛት / Unit</th>
+              <th>ቀን</th>
+              <th>ጠቅላላ</th>
+              <th>የተከፈለ</th>
+              <th>ቀሪ</th>
+              <th>ትርፍ</th>
+              <th>ፎቶ</th>
+              <th>ሁኔታ</th>
+            </tr>
+          </thead>
+          <tbody id="customerHistoryBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Order Photo Viewer -->
+    <section id="customerOrderPhotosSection" class="customer-media-section">
+      <div class="customer-section-heading">
+        <h3>🖼️ የትዕዛዝ ፎቶዎች</h3>
+      </div>
+      <div id="customerOrderPhotosBody" class="customer-media-grid">
+        <p>ምንም ፎቶ የለም።</p>
+      </div>
+    </section>
+
+    <!-- Payment Receipts -->
+    <section id="customerReceiptsSection" class="customer-media-section">
+      <div class="customer-section-heading">
+        <h3>🧾 የክፍያ ደረሰኞች</h3>
+      </div>
+      <div id="customerReceiptsBody" class="customer-media-grid">
+        <p>የደረሰኝ ፎቶ መረጃ ካለ እዚህ ይታያል።</p>
+      </div>
+    </section>
+
+    <!-- Call Recordings -->
+    <section id="customerRecordingsSection" class="customer-media-section">
+      <div class="customer-section-heading">
+        <h3>🎙️ የጥሪ ሪከርዶች</h3>
+      </div>
+
+      <div class="customer-recording-upload">
+        <input
+          id="customerRecordingName"
+          type="text"
+          placeholder="የሪከርዱ ስም"
+        >
+
+        <label class="contact-audio-picker">
+          📁 File Choose
+          <input
+            id="customerRecordingFile"
+            type="file"
+            accept=".mp3,.wav,.m4a,.aac,.ogg,.opus,.amr,audio/*"
+          >
+        </label>
+
+        <button
+          type="button"
+          id="customerRecordingUploadBtn"
+        >⬆️ ሪከርድ አስገባ</button>
+      </div>
+
+      <div id="customerRecordingsBody" class="customer-recordings-body">
+        <p>⏳ ሪከርዶችን በመጫን ላይ...</p>
+      </div>
+    </section>
+
+    <!-- Timeline -->
+    <section class="customer-timeline-section">
+      <div class="customer-section-heading">
+        <h3>🕒 የደንበኛ የጊዜ መስመር</h3>
+      </div>
+
+      <div id="customerTimelineBody" class="customer-timeline-body">
+        <p>⏳ በመጫን ላይ...</p>
+      </div>
+    </section>
 
   </div>
 </div>
 
-</main>
+<!-- Order Photo Modal -->
+<div id="customerPhotoModal" class="customer-photo-modal" style="display:none;">
+  <div class="customer-photo-card">
+    <button type="button" id="customerPhotoClose">✕</button>
+    <img id="customerPhotoImage" src="" alt="Order Photo">
+  </div>
+</div>
 
 <script src="js/customer.js"></script>
-
 <script src="js/auth-guard.js"></script>
+
 </body>
 </html>

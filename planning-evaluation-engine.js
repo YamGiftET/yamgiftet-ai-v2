@@ -134,13 +134,21 @@ async function calculateExpenseActual(db, startDate, endDate) {
 
 module.exports.calculateExpenseActual = calculateExpenseActual;
 
-async function calculatePurchaseActual(db, startDate, endDate) {
+async function calculatePurchaseActual(db, startDate, endDate, supplierId = "") {
     const snap = await db.collection("materialPurchases").get();
+    const selectedSupplierId = String(supplierId ?? "").trim();
 
     let total = 0;
 
     snap.docs.forEach(doc => {
         const data = doc.data() || {};
+
+        if (
+            selectedSupplierId &&
+            String(data.supplierId ?? "").trim() !== selectedSupplierId
+        ) {
+            return;
+        }
 
         if (
             isDateInPeriod(
@@ -260,7 +268,7 @@ async function calculateOrderActual(db, startDate, endDate) {
 
 module.exports.calculateOrderActual = calculateOrderActual;
 
-async function calculateMetricActual(db, metric, startDate, endDate) {
+async function calculateMetricActual(db, metric, startDate, endDate, supplierId = "") {
     const normalizedMetric = String(metric ?? "").trim().toLowerCase();
 
     switch (normalizedMetric) {
@@ -275,7 +283,7 @@ async function calculateMetricActual(db, metric, startDate, endDate) {
 
         case "purchases":
         case "raw_material_purchases":
-            return calculatePurchaseActual(db, startDate, endDate);
+            return calculatePurchaseActual(db, startDate, endDate, supplierId);
 
         case "production":
             return calculateProductionActual(db, startDate, endDate);
@@ -286,6 +294,61 @@ async function calculateMetricActual(db, metric, startDate, endDate) {
 }
 
 module.exports.calculateMetricActual = calculateMetricActual;
+
+function getAddisAbabaISODate(now = new Date()) {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Addis_Ababa",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).formatToParts(now);
+
+    const values = Object.fromEntries(
+        parts.filter(part => part.type !== "literal")
+            .map(part => [part.type, part.value])
+    );
+
+    return `${values.year}-${values.month}-${values.day}`;
+}
+
+function dateDifferenceInDays(fromDate, toDate) {
+    const from = Date.parse(`${fromDate}T00:00:00.000Z`);
+    const to = Date.parse(`${toDate}T00:00:00.000Z`);
+
+    if (!Number.isFinite(from) || !Number.isFinite(to)) {
+        throw new Error("Invalid planning date");
+    }
+
+    return Math.round((to - from) / 86400000);
+}
+
+function evaluatePlanningStatus(achievement, startDate, endDate, today = getAddisAbabaISODate()) {
+    const value = Number(achievement);
+
+    if (!Number.isFinite(value) || value < 0) {
+        throw new Error("Invalid planning achievement");
+    }
+
+    if (value >= 100) return "achieved";
+
+    if (!startDate || !endDate) {
+        if (value > 0) return "in_progress";
+        return "not_started";
+    }
+
+    if (today > endDate) return "overdue";
+    if (today < startDate) return value > 0 ? "in_progress" : "not_started";
+
+    const totalDays = Math.max(dateDifferenceInDays(startDate, endDate), 1);
+    const elapsedDays = Math.max(0, dateDifferenceInDays(startDate, today));
+    const timeProgress = Math.min(100, (elapsedDays / totalDays) * 100);
+
+    if (value > 0 && timeProgress - value >= 20) return "at_risk";
+    if (value > 0) return "in_progress";
+    return "not_started";
+}
+
+module.exports.evaluatePlanningStatus = evaluatePlanningStatus;
 
 async function calculatePlanningEvaluation(db, plan) {
     if (!plan || typeof plan !== "object") {
@@ -304,17 +367,30 @@ async function calculatePlanningEvaluation(db, plan) {
         throw new Error("Invalid planning period");
     }
 
-    const actual = await calculateMetricActual(
-        db,
-        metric,
-        startDate,
-        endDate
-    );
+    const actual = await calculateMetricActual(db, metric, startDate, endDate, plan.supplierId || "");
+    const result = calculatePlanningResult(plan.target, actual);
+    const today = getAddisAbabaISODate();
+    const totalDays = Math.max(dateDifferenceInDays(startDate, endDate), 1);
+    const elapsedDays = dateDifferenceInDays(startDate, today);
+    const timeProgress = today < startDate
+        ? 0
+        : today > endDate
+            ? 100
+            : Number(Math.min(100, Math.max(0, elapsedDays / totalDays * 100)).toFixed(2));
 
-    const result = calculatePlanningResult(
-        plan.target,
-        actual
-    );
+    const daysRemaining = Math.max(0, dateDifferenceInDays(today, endDate));
+    const overdueDays = today > endDate
+        ? dateDifferenceInDays(endDate, today)
+        : 0;
+    const status = evaluatePlanningStatus(result.achievement, startDate, endDate, today);
+
+    const statusReason = {
+        achieved: "የዕቅዱ ግብ ተሳክቷል።",
+        overdue: "የዕቅዱ የመጨረሻ ቀን አልፏል፣ ግን ግቡ አልተሟላም።",
+        at_risk: "የጊዜ እድገት ከግብ ስኬት በ20 መቶኛ ነጥብ ወይም ከዚያ በላይ ቀድሟል።",
+        in_progress: "ዕቅዱ በሂደት ላይ ነው።",
+        not_started: "እስካሁን የግብ ስኬት አልተመዘገበም።"
+    }[status];
 
     return {
         planId: plan.id || null,
@@ -325,28 +401,13 @@ async function calculatePlanningEvaluation(db, plan) {
         startDate,
         endDate,
         ...result,
-        status: evaluatePlanningStatus(result.achievement)
+        today,
+        timeProgress: timeProgress,
+        daysRemaining,
+        overdueDays,
+        status,
+        statusReason
     };
 }
 
 module.exports.calculatePlanningEvaluation = calculatePlanningEvaluation;
-
-function evaluatePlanningStatus(achievement) {
-    const value = Number(achievement);
-
-    if (!Number.isFinite(value) || value < 0) {
-        throw new Error("Invalid planning achievement");
-    }
-
-    if (value >= 100) {
-        return "achieved";
-    }
-
-    if (value > 0) {
-        return "in_progress";
-    }
-
-    return "not_started";
-}
-
-module.exports.evaluatePlanningStatus = evaluatePlanningStatus;

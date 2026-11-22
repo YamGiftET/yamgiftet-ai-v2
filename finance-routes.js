@@ -20,13 +20,37 @@ router.get("/finance/health", async (req, res) => {
 
 router.get("/finance/summary", async (req, res) => {
     try {
-        const [ordersSnap, deliveredSnap, purchasesSnap, expensesSnap] =
-            await Promise.all([
-                db.collection("orders").get(),
-                db.collection("deliveredOrders").get(),
-                db.collection("materialPurchases").get(),
-                db.collection("expenses").get()
-            ]);
+        const [
+            ordersSnap,
+            deliveredSnap,
+            purchasesSnap,
+            expensesSnap,
+            paymentReceiptsSnap,
+            supplierPaymentsSnap
+        ] = await Promise.all([
+            db.collection("orders").get(),
+            db.collection("deliveredOrders").get(),
+            db.collection("materialPurchases").get(),
+            db.collection("expenses").get(),
+            db.collection("paymentReceipts").get(),
+            db.collection("supplierPayments").get()
+        ]);
+
+        const resaleSalesSnap = await db.collection("resaleSales").get();
+        let resaleSales = 0;
+        let resaleReceived = 0;
+        let resaleReceivable = 0;
+        let resaleCost = 0;
+        let resaleProfit = 0;
+
+        resaleSalesSnap.forEach(doc => {
+            const d = doc.data() || {};
+            resaleSales += number(d.totalSales);
+            resaleReceived += number(d.received);
+            resaleReceivable += number(d.receivable);
+            resaleCost += number(d.totalCost);
+            resaleProfit += number(d.totalProfit);
+        });
 
         const selfProductsSnap =
             await db.collection("selfProducts").get();
@@ -104,19 +128,25 @@ router.get("/finance/summary", async (req, res) => {
 
         const totalExpenses = calculator.add(
             calculator.add(workCost, materialCost),
-            calculator.add(otherExpenses, selfProductCost)
+            calculator.add(
+                calculator.add(otherExpenses, selfProductCost),
+                resaleCost
+            )
         );
 
-        const universalSales = calculator.add(sales, selfProductSales);
+        const universalSales = calculator.add(
+            calculator.add(sales, selfProductSales),
+            resaleSales
+        );
 
         received = calculator.add(
-            received,
-            selfProductReceived
+            calculator.add(received, selfProductReceived),
+            resaleReceived
         );
 
         receivable = calculator.add(
-            receivable,
-            selfProductReceivable
+            calculator.add(receivable, selfProductReceivable),
+            resaleReceivable
         );
 
         const netProfit = calculator.subtract(universalSales, totalExpenses);
@@ -124,7 +154,38 @@ router.get("/finance/summary", async (req, res) => {
         const profitMargin =
             universalSales > 0 ? calculator.multiply(calculator.divide(netProfit, universalSales), 100) : 0;
 
-        const cashFlow = calculator.subtract(received, totalExpenses);
+        let recordedCashIn = 0;
+        paymentReceiptsSnap.forEach(doc => {
+            recordedCashIn += number((doc.data() || {}).amount);
+        });
+
+        let recordedCashOut = 0;
+        supplierPaymentsSnap.forEach(doc => {
+            recordedCashOut += number((doc.data() || {}).amount);
+        });
+
+        const cashFlow = calculator.subtract(
+            recordedCashIn,
+            recordedCashOut
+        );
+
+        const cashFlowDetails = {
+            recordedCashIn,
+            recordedCashOut,
+            orderReceipts: recordedCashIn,
+            supplierPayments: recordedCashOut,
+            unverifiedExpenseRecords: otherExpenses,
+            unverifiedWorkCost: workCost,
+            unverifiedResaleReceiptFields: resaleReceived,
+            unverifiedSelfProductReceiptFields: selfProductReceived,
+            coverageStatus: "partial",
+            limitations: [
+                "Cash In includes only paymentReceipts ledger entries",
+                "Cash Out includes only supplierPayments ledger entries",
+                "Expense records and work cost are not confirmed payment events",
+                "Resale and self-product received fields are not verified receipt ledgers"
+            ]
+        };
 
         const financeResult = {
             sales: universalSales,
@@ -135,13 +196,15 @@ router.get("/finance/summary", async (req, res) => {
                 materialCost,
                 otherExpenses,
                 selfProductCost,
+                resaleCost,
                 total: totalExpenses
             },
             profit: {
                 net: netProfit,
                 margin: profitMargin
-            },
-            cashFlow
+            }, 
+            cashFlow,
+            cashFlowDetails
         };
 
         const calculationControl = validateSummary(financeResult);
@@ -159,6 +222,13 @@ router.get("/finance/summary", async (req, res) => {
                     profit: selfProductProfit,
                     received: selfProductReceived,
                     receivable: selfProductReceivable
+                },
+                resale: {
+                    sales: resaleSales,
+                    received: resaleReceived,
+                    receivable: resaleReceivable,
+                    cost: resaleCost,
+                    profit: resaleProfit
                 }
             },
             receivable,
@@ -167,13 +237,15 @@ router.get("/finance/summary", async (req, res) => {
                 materialCost,
                 otherExpenses,
                 selfProductCost,
+                resaleCost,
                 total: totalExpenses
             },
             profit: {
                 net: netProfit,
                 margin: profitMargin
             },
-            cashFlow
+            cashFlow,
+            cashFlowDetails
         });
 
     } catch (error) {
@@ -316,13 +388,21 @@ router.get("/stock-movements", async (req, res) => {
 
 router.get("/finance/history", async (req, res) => {
     try {
-        const [ordersSnap, deliveredSnap, purchasesSnap, expensesSnap] =
-            await Promise.all([
-                db.collection("orders").get(),
-                db.collection("deliveredOrders").get(),
-                db.collection("materialPurchases").get(),
-                db.collection("expenses").get()
-            ]);
+        const [
+            ordersSnap,
+            deliveredSnap,
+            purchasesSnap,
+            expensesSnap,
+            resalePurchasesSnap,
+            resaleSalesHistorySnap
+        ] = await Promise.all([
+            db.collection("orders").get(),
+            db.collection("deliveredOrders").get(),
+            db.collection("materialPurchases").get(),
+            db.collection("expenses").get(),
+            db.collection("resalePurchases").get(),
+            db.collection("resaleSales").get()
+        ]);
 
         const history = [];
         const deliveredOriginalIds = new Set();
@@ -383,6 +463,8 @@ router.get("/finance/history", async (req, res) => {
                 typeLabel: "ጥሬ እቃ ግዢ",
                 date: d.purchaseDate || d.createdAt || null,
                 title: d.materialName || "ጥሬ እቃ",
+                supplierId: d.supplierId || "",
+                supplierName: d.supplierName || d.supplier || "",
                 customerName: "",
                 phone: "",
                 income: 0,
@@ -390,6 +472,48 @@ router.get("/finance/history", async (req, res) => {
                 remaining: 0,
                 expense: number(d.totalCost),
                 source: "materialPurchases"
+            });
+        });
+
+        resalePurchasesSnap.forEach(doc => {
+            const d = doc.data() || {};
+
+            history.push({
+                id: doc.id,
+                type: "purchase",
+                typeLabel: "የዳግም ሽያጭ ምርት ግዢ",
+                date: d.purchaseDate || d.createdAt || null,
+                title: d.productName || "የResale ምርት",
+                supplierId: d.supplierId || "",
+                supplierName: d.supplierName || d.supplier || "",
+                customerName: "",
+                phone: "",
+                income: 0,
+                received: 0,
+                remaining: 0,
+                expense: number(d.totalCost),
+                source: "resalePurchases"
+            });
+        });
+
+        resaleSalesHistorySnap.forEach(doc => {
+            const d = doc.data() || {};
+
+            history.push({
+                id: doc.id,
+                type: "sale",
+                typeLabel: "የዳግም ሽያጭ",
+                date: d.saleDate || d.createdAt || null,
+                title: d.productName || "የResale ምርት",
+                customerName: d.customerName || "",
+                phone: d.phone || "",
+                income: number(d.totalSales),
+                received: number(d.received),
+                remaining: number(d.receivable),
+                expense: number(d.totalCost),
+                profit: number(d.totalProfit),
+                source: "resaleSales",
+                productId: d.productId || ""
             });
         });
 

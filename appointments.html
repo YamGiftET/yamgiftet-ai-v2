@@ -7,30 +7,239 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@bekim_2121/ethiopian-datepicker@1.1.6/dist/ethiopian-datepicker.css">
 <script src="https://cdn.jsdelivr.net/npm/@bekim_2121/ethiopian-datepicker@1.1.6/dist/ethiopian-datepicker.js"></script>
+
+<style>
+
+/* Hide global navigation on Appointments page only */
+body > header {
+    display: none !important;
+}
+
+
+.appointment-accordion {
+    margin-top: 18px;
+}
+.appointment-accordion > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 48px;
+    padding: 12px 16px;
+    border: 1px solid #d8dee8;
+    border-radius: 12px;
+    background: #f8fafc;
+    cursor: pointer;
+    font-weight: 700;
+    list-style: none;
+}
+.appointment-accordion > summary::-webkit-details-marker {
+    display: none;
+}
+.appointment-accordion > summary::after {
+    content: "+";
+    font-size: 22px;
+}
+.appointment-accordion[open] > summary::after {
+    content: "−";
+}
+.appointment-accordion-content {
+    padding: 14px 4px 4px;
+}
+
+.appointment-history-section {
+    margin-top: 28px;
+    padding: 18px;
+    border: 1px solid #d8dee8;
+    border-radius: 14px;
+    background: #fff;
+}
+.appointment-history-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 14px 0;
+}
+.appointment-history-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 12px;
+}
+.appointment-history-card {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid #e1e5eb;
+    border-radius: 12px;
+    overflow-wrap: anywhere;
+    background: #f8fafc;
+}
+.appointment-history-card h3 {
+    margin: 0 0 10px;
+}
+.appointment-history-card p {
+    margin: 7px 0;
+}
+#appointmentHistoryMessage {
+    margin: 12px 0;
+}
+#refreshAppointmentHistory {
+    min-height: 40px;
+    padding: 8px 14px;
+    cursor: pointer;
+}
+@media (max-width: 600px) {
+    .appointment-history-section {
+        padding: 12px;
+    }
+    .appointment-history-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+    #refreshAppointmentHistory {
+        width: 100%;
+    }
+}
+
+/* Appointment form mobile UI polish */
+#appointmentForm {
+    display: grid;
+    gap: 18px !important;
+    width: 100%;
+    max-width: 680px !important;
+    box-sizing: border-box;
+    margin: 20px auto;
+    padding: 22px;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    background: #ffffff;
+    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.07);
+}
+
+#appointmentForm label {
+    display: grid;
+    gap: 9px;
+    min-width: 0;
+    color: #334155;
+    font-size: 15px;
+    font-weight: 650;
+}
+
+#appointmentForm input:not([type="hidden"]),
+#appointmentForm select,
+#appointmentForm textarea {
+    width: 100% !important;
+    min-height: 50px;
+    box-sizing: border-box;
+    padding: 13px 14px !important;
+    border: 1px solid #cbd5e1;
+    border-radius: 11px;
+    background: #fff;
+    color: #0f172a;
+    font: inherit;
+    font-size: 16px;
+}
+
+#appointmentForm textarea {
+    min-height: 112px;
+    line-height: 1.6;
+    resize: vertical;
+}
+
+#appointmentForm input:focus,
+#appointmentForm select:focus,
+#appointmentForm textarea:focus {
+    outline: none;
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+#appointmentForm input[readonly] {
+    cursor: pointer;
+    background: #f8fafc;
+}
+
+#appointmentForm small {
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.6;
+}
+
+#appointmentForm button[type="submit"] {
+    width: 100%;
+    min-height: 56px;
+    margin-top: 4px;
+    padding: 14px 18px;
+    border: 0;
+    border-radius: 12px;
+    background: #2563eb;
+    color: #fff;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+}
+
+#appointmentForm button[type="submit"]:active {
+    transform: scale(0.99);
+}
+
+@media (max-width: 600px) {
+    #appointmentForm {
+        gap: 16px !important;
+        margin: 14px auto;
+        padding: 16px;
+        border-radius: 14px;
+    }
+
+    #appointmentForm label {
+        font-size: 14px;
+    }
+
+    #appointmentForm button[type="submit"] {
+        min-height: 58px;
+        font-size: 16px;
+    }
+}
+
+
+/* Appointment table notes wrapping */
+#appointmentsBody td:first-child {
+    vertical-align: top;
+}
+
+#appointmentsBody .appointment-customer-cell {
+    display: block;
+    width: max-content;
+    max-width: min(250px, calc(100vw - 48px));
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+#appointmentsBody td:nth-child(5) {
+    vertical-align: top;
+}
+
+#appointmentsBody .appointment-note-cell {
+    display: block;
+    width: max-content;
+    max-width: min(600px, calc(100vw - 48px));
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    line-height: 1.6;
+}
+
+</style>
+
 </head>
 
 <body>
 
-<header>
-  <div class="logo">
-    <h1>🎁 YamGiftET AI</h1>
-    <p>Made with ❤️ in Ethiopia</p>
-  </div>
 
-  <nav>
-    <a href="index.html">🏠 Home</a>
-    <a href="products.html">📦 Products</a>
-    <a href="self-products.html">🛍️ የራሴ ምርቶች</a>
-    <a href="orders.html">🧾 Orders</a>
-    <a href="customers.html">👥 Customers</a>
-    <a href="appointments.html">📅 Appointments</a>
-    <a href="notes.html">📝 Notes</a>
-    <a href="quote-library.html">💬 Quote Library</a>
-    <a href="ai.html">🤖 AI</a>
-    <a href="dashboard.html">📊 Dashboard</a>
-    <a href="contact.html">📞 Contact</a>
-  </nav>
-</header>
 
 <main style="padding:24px;">
 
@@ -66,6 +275,18 @@
         >
       </label>
 
+                <label>
+                    🧾 ከOrder ጋር ማገናኘት (አማራጭ)
+                    <select id="appointmentOrderId" style="width:100%;padding:12px;">
+                        <option value="">ያለ Order / Standalone Appointment</option>
+                    </select>
+                    <small id="appointmentOrderHint">ስልክ ቁጥር ካስገቡ በኋላ የዚያ ደንበኛ Orders ይታያሉ።</small>
+                    <div id="appointmentOrderDetails" hidden style="width:100%;box-sizing:border-box;padding:16px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;overflow-wrap:anywhere;">
+                        <h3 style="margin:0 0 12px;">🧾 የተመረጠ Order ዝርዝር</h3>
+                        <div id="appointmentOrderDetailsBody" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;"></div>
+                    </div>
+                </label>
+
       <label>
         📅 ቀን
         <input
@@ -77,6 +298,7 @@
             placeholder="የኢትዮጵያ ቀን ይምረጡ..."
             style="width:100%;padding:12px;cursor:pointer;"
           >
+<input id="appointmentGregorianDate" type="hidden">
       </label>
 
       <label>
@@ -88,6 +310,12 @@
           style="width:100%;padding:12px;"
         >
       </label>
+<label>
+  📝 የቀጠሮ ማስታወሻ (አማራጭ)
+  <textarea id="appointmentNotes" rows="4" maxlength="2000"
+    placeholder="ስለ ቀጠሮው ማስታወሻ እዚህ ይጻፉ..."
+    style="width:100%;padding:12px;box-sizing:border-box;resize:vertical;"></textarea>
+</label>
 
       <button type="submit">
         ➕ ቀጠሮ መዝግብ
@@ -98,8 +326,9 @@
 
   <hr>
 
-  <section>
-    <h2>📋 የተመዘገቡ ቀጠሮዎች</h2>
+  <details class="appointment-accordion">
+<summary>📋 የተመዘገቡ ቀጠሮዎች</summary>
+<div class="appointment-accordion-content">
 
     <p>
       📅 ጠቅላላ ቀጠሮ፦
@@ -110,10 +339,13 @@
       <table>
         <thead>
           <tr>
+            <th>ተ.ቁ</th>
             <th>ደንበኛ</th>
             <th>ስልክ</th>
             <th>ቀን</th>
             <th>ሰዓት</th>
+            <th>ማስታወሻ</th>
+            <th>የቀረው ቀን</th>
             <th>ተግባር</th>
           </tr>
         </thead>
@@ -121,13 +353,85 @@
         <tbody id="appointmentsBody"></tbody>
       </table>
     </div>
-  </section>
+  
+</div>
+</details>
+
+
+<hr>
+
+<details id="appointmentHistorySection" class="appointment-history-section appointment-accordion">
+<summary>📚 የተመዘገቡ ታሪኮች</summary>
+<div class="appointment-accordion-content">
+    <p>የተጠናቀቁ፣ ያልተከናወኑ እና የተሰረዙ ቀጠሮዎች</p>
+    <div class="appointment-history-toolbar">
+        <strong>📋 ጠቅላላ የታሪክ መዝገብ፦
+            <span id="appointmentHistoryTotal">0</span>
+        </strong>
+        <button type="button" id="refreshAppointmentHistory">
+            🔄 ታሪክን አድስ
+        </button>
+    </div>
+    <div id="appointmentHistoryMessage" role="status" aria-live="polite">
+        የታሪክ መረጃ በመጫን ላይ...
+    </div>
+    <div class="appointment-history-list" id="appointmentHistoryList"></div>
+
+</div>
+</details>
 
 </main>
 
 <script src="js/appointment.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const phoneInput = document.getElementById("appointmentPhone");
+    if (phoneInput) {
+        phoneInput.addEventListener("input", filterAppointmentOrders);
+    }
+    loadAppointmentOrders();
+});
+</script>
 
 <script>
+function formatAppointmentTime12(value) {
+  const raw = String(value || "").trim();
+  const match = /^(\d{1,2}):(\d{2})$/.exec(raw);
+  if (!match) return raw || "-";
+
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return raw;
+
+  const suffix = hour < 12 ? "AM" : "PM";
+  const displayHour = hour % 12 || 12;
+  return `${displayHour}:${String(minute).padStart(2, "0")} ${suffix}`;
+}
+
+function getAppointmentCountdown(gregorianDate) {
+  const value = String(gregorianDate || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return "ቀን አልታወቀም";
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const target = Date.UTC(year, month - 1, day);
+  const ethiopiaNow = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const today = Date.UTC(
+    ethiopiaNow.getUTCFullYear(),
+    ethiopiaNow.getUTCMonth(),
+    ethiopiaNow.getUTCDate()
+  );
+  const days = Math.round((target - today) / 86400000);
+
+  if (days < 0) return "🔴 ቀጠሮው አልፏል (" + Math.abs(days) + " ቀን)";
+  if (days === 0) return "📅 ዛሬ ነው";
+  if (days <= 3) return "⚠️ ቀሪ ቀን፦ " + days;
+  return "ቀሪ ቀን፦ " + days;
+}
+
+let editingAppointmentId = null;
+
 async function renderAppointmentsPage() {
   const tbody = document.getElementById("appointmentsBody");
   const total = document.getElementById("appointmentsTotal");
@@ -139,45 +443,155 @@ async function renderAppointmentsPage() {
     if (total) total.textContent = list.length;
 
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="5">📭 ምንም ቀጠሮ አልተመዘገበም።</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8">📭 ምንም ቀጠሮ አልተመዘገበም።</td></tr>';
       return;
     }
 
-    tbody.innerHTML = list.map((item) =>
+    tbody.innerHTML = list.map((item, index) =>
       '<tr>' +
-      '<td>' + escapeAppointmentHTML(item.name || '-') + '</td>' +
+      '<td>' + (list.length - index) + '</td>' +
+      '<td><div class="appointment-customer-cell">' + escapeAppointmentHTML(item.name || '-') + '</div></td>' +
       '<td>' + escapeAppointmentHTML(item.phone || '-') + '</td>' +
       '<td>' + escapeAppointmentHTML(item.date || '-') + '</td>' +
-      '<td>' + escapeAppointmentHTML(item.time || '-') + '</td>' +
-      '<td><button type="button" onclick="deleteAppointmentFromPage(\'' +
-      String(item.id || '') + '\')">🗑️ ሰርዝ</button></td>' +
+      '<td>' + escapeAppointmentHTML(formatAppointmentTime12(item.time)) + '</td>' +
+      '<td><div class="appointment-note-cell">' + escapeAppointmentHTML(item.notes || '-') + '</div></td>' +
+      '<td>' + escapeAppointmentHTML(getAppointmentCountdown(item.gregorianDate)) + '</td>' +
+      '<td>' +
+      '<button type="button" onclick="editAppointmentFromPage(\'' + String(item.id || '') + '\')">✏️ አስተካክል</button> ' +
+      '<button type="button" onclick="setAppointmentStatusFromPage(\'' + String(item.id || '') + '\', this.dataset.status)" data-status="completed">✅ ተከናውኗል</button> ' +
+      '<button type="button" onclick="setAppointmentStatusFromPage(\'' + String(item.id || '') + '\', this.dataset.status)" data-status="no_show">⚠️ ቀርቷል</button> ' +
+      '<button type="button" onclick="setAppointmentStatusFromPage(\'' + String(item.id || '') + '\', this.dataset.status)" data-status="cancelled">❌ ተሰርዟል</button> ' +
+      '<button type="button" onclick="deleteAppointmentFromPage(\'' + String(item.id || '') + '\')">🗑️ ወደ ቆሻሻ መያዣ</button>' +
+      '</td>' +
       '</tr>'
     ).join('');
 
   } catch (error) {
     console.error("Appointments Render Error:", error);
     if (total) total.textContent = '0';
-    tbody.innerHTML = '<tr><td colspan="5">❌ ቀጠሮዎችን ማምጣት አልተቻለም።</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6">❌ ቀጠሮዎችን ማምጣት አልተቻለም።</td></tr>';
   }
 }
 
 async function handleAppointmentSubmit(event) {
   event.preventDefault();
+
   const name = document.getElementById("appointmentName")?.value.trim();
   const phone = document.getElementById("appointmentPhone")?.value.trim();
   const date = document.getElementById("appointmentDate")?.value;
   const time = document.getElementById("appointmentTime")?.value;
+  const gregorianDate = document.getElementById("appointmentGregorianDate")?.value || "";
+  const orderId = document.getElementById("appointmentOrderId")?.value || "";
+  const notes = document.getElementById("appointmentNotes")?.value.trim() || "";
+const form = document.getElementById("appointmentForm");
+  const submitButton = form?.querySelector('button[type="submit"]');
 
   if (!name || !phone || !date || !time) return;
 
   try {
-    await addAppointment(name, phone, date, time);
-    event.target.reset();
+    if (editingAppointmentId) {
+      await updateAppointment(
+        editingAppointmentId, name, phone, date, time, orderId, gregorianDate, notes
+      );
+      editingAppointmentId = null;
+      alert("✅ የቀጠሮው ለውጥ ተቀምጧል።");
+    } else {
+      await addAppointment(name, phone, date, time, orderId, gregorianDate, notes);
+      alert("✅ ቀጠሮው ተመዝግቧል።");
+    }
+
+    form?.reset();
+    if (submitButton) submitButton.textContent = "➕ ቀጠሮ መዝግብ";
     await renderAppointmentsPage();
-    alert('✅ ቀጠሮው ተመዝግቧል።');
   } catch (error) {
     console.error("Appointment Submit Error:", error);
-    alert('❌ ቀጠሮውን ማስቀመጥ አልተቻለም።\n' + (error.message || ''));
+    alert("❌ ቀጠሮውን ማስቀመጥ አልተቻለም።\n" + (error.message || ""));
+  }
+}
+
+async function editAppointmentFromPage(id) {
+  if (!id) return;
+
+  try {
+    await loadAppointments();
+    const item = appointments.find(entry => String(entry.id) === String(id));
+    if (!item) throw new Error("ቀጠሮው አልተገኘም።");
+
+    document.getElementById("appointmentName").value = item.name || "";
+    document.getElementById("appointmentPhone").value = item.phone || "";
+    document.getElementById("appointmentNotes").value = item.notes || "";
+document.getElementById("appointmentTime").value = item.time || "";
+
+    const dateInput = document.getElementById("appointmentDate");
+    const gregorianInput = document.getElementById("appointmentGregorianDate");
+    const gregorianDate = String(item.gregorianDate || "");
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(gregorianDate)) {
+      throw new Error("የቀጠሮው Gregorian ቀን ትክክለኛ አይደለም።");
+    }
+    if (!appointmentDatePicker?.calendar?.gregorianToEthiopian) {
+      throw new Error("የኢትዮጵያ ቀን መቀየሪያ አልተዘጋጀም።");
+    }
+
+    const converted = appointmentDatePicker.calendar.gregorianToEthiopian(
+      new Date(gregorianDate + "T12:00:00")
+    );
+    appointmentDatePicker.setDate(converted.year, converted.month, converted.day);
+    gregorianInput.value = gregorianDate;
+
+    const orderSelect = document.getElementById("appointmentOrderId");
+    const orderId = String(item.orderId || "");
+    if (orderSelect) {
+      if (orderId && !Array.from(orderSelect.options).some(option => option.value === orderId)) {
+        const option = document.createElement("option");
+        option.value = orderId;
+        option.textContent = "የቀድሞ Order (" + orderId + ")";
+        orderSelect.appendChild(option);
+      }
+      orderSelect.value = orderId;
+    }
+
+    editingAppointmentId = String(item.id);
+    const submitButton = document.querySelector('#appointmentForm button[type="submit"]');
+    if (submitButton) submitButton.textContent = "💾 ለውጡን አስቀምጥ";
+
+    document.getElementById("appointmentForm")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start"
+    });
+  } catch (error) {
+    console.error("Appointment Edit Load Error:", error);
+    alert("❌ የቀጠሮ መረጃውን ማምጣት አልተቻለም።\n" + (error.message || ""));
+  }
+}
+
+async function setAppointmentStatusFromPage(id, status) {
+  const labels = {
+    completed: "ተከናውኗል",
+    no_show: "ቀርቷል",
+    cancelled: "ተሰርዟል"
+  };
+
+  if (!id || !Object.prototype.hasOwnProperty.call(labels, status)) {
+    alert("❌ የቀጠሮ ሁኔታው ትክክለኛ አይደለም።");
+    return;
+  }
+
+  if (!confirm("ይህን ቀጠሮ «" + labels[status] + "» ብለው ወደ History ማስገባት ይፈልጋሉ?")) {
+    return;
+  }
+
+  const outcomeNote = prompt("የቀጠሮው ውጤት ማስታወሻ (አማራጭ):");
+  if (outcomeNote === null) return;
+
+  try {
+    await updateAppointmentStatus(id, status, outcomeNote);
+    await renderAppointmentsPage();
+    await loadAppointmentHistory();
+    alert("✅ ቀጠሮው «" + labels[status] + "» ተብሎ ወደ History ተዛውሯል።");
+  } catch (error) {
+    console.error("Appointment Status Error:", error);
+    alert("❌ የቀጠሮውን ሁኔታ ማዘመን አልተቻለም።\n" + (error.message || ""));
   }
 }
 
@@ -195,6 +609,130 @@ async function deleteAppointmentFromPage(id) {
   }
 }
 
+
+async function deleteAppointmentHistoryFromPage(id) {
+    if (!id) return;
+    if (!confirm("ይህን የቀጠሮ ታሪክ ወደ Universal Trash መውሰድ ይፈልጋሉ?")) return;
+
+    try {
+        const response = await fetch("/api/appointments/history/" + encodeURIComponent(id), {
+            method: "DELETE"
+        });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "የቀጠሮ ታሪኩን ማጥፋት አልተቻለም።");
+        }
+
+        await loadAppointmentHistory();
+        alert("🗑️ የቀጠሮ ታሪኩ ወደ Universal Trash ተወስዷል።");
+    } catch (error) {
+        console.error("Appointment History Delete Error:", error);
+        alert("❌ " + (error.message || "የቀጠሮ ታሪኩን ማጥፋት አልተቻለም።"));
+    }
+}
+
+async function saveAppointmentHistoryNotes(id) {
+    if (!id) {
+        alert("የHistory ID አልተገኘም።");
+        return;
+    }
+
+    const textarea = document.getElementById("history-notes-" + id);
+    if (!textarea) {
+        alert("የማስታወሻ መጻፊያው አልተገኘም።");
+        return;
+    }
+
+    try {
+        const response = await fetch("/api/appointments/history/" + encodeURIComponent(id), {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ notes: textarea.value })
+        });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "ማስታወሻውን ማስቀመጥ አልተቻለም።");
+        }
+
+        await loadAppointmentHistory();
+        alert("✅ የHistory ማስታወሻ ተቀምጧል።");
+    } catch (error) {
+        console.error("Appointment History Notes Save Error:", error);
+        alert("❌ " + (error.message || "ማስታወሻውን ማስቀመጥ አልተቻለም።"));
+    }
+}
+
+async function loadAppointmentHistory() {
+    const listElement = document.getElementById("appointmentHistoryList");
+    const totalElement = document.getElementById("appointmentHistoryTotal");
+    const messageElement = document.getElementById("appointmentHistoryMessage");
+
+    if (!listElement || !totalElement || !messageElement) return;
+
+    messageElement.textContent = "የታሪክ መረጃ በመጫን ላይ...";
+    listElement.innerHTML = "";
+
+    try {
+        const response = await fetch("/api/appointments/history");
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            throw new Error(data.error || "የታሪክ መረጃን ማምጣት አልተቻለም።");
+        }
+
+        const history = Array.isArray(data.history) ? data.history : [];
+        totalElement.textContent = history.length;
+
+        if (!history.length) {
+            messageElement.textContent = "📭 ገና የተመዘገበ የቀጠሮ ታሪክ የለም።";
+            return;
+        }
+
+        messageElement.textContent = "የቀጠሮ ታሪክ ተጭኗል።";
+
+        const statusLabels = {
+            completed: "ተጠናቋል",
+            no_show: "አልተከናወነም",
+            cancelled: "ተሰርዟል"
+        };
+
+        listElement.innerHTML = history.map(item => {
+            const status = String(item.status || "").toLowerCase();
+            const statusLabel = statusLabels[status] || "ሌላ";
+            return `
+                <article class="appointment-history-card">
+                    <h3>${escapeAppointmentHTML(item.name || "-")}</h3>
+                    <p>📞 ${escapeAppointmentHTML(item.phone || "-")}</p>
+                    <p>📅 ${escapeAppointmentHTML(item.date || "-")}</p>
+                    <p>🕒 ${escapeAppointmentHTML(formatAppointmentTime12(item.time))}</p>
+                    <label>📝 የቀጠሮ ማስታወሻ
+                        <textarea id="history-notes-${escapeAppointmentHTML(item.id || "")}" class="appointment-history-notes" maxlength="2000" rows="3" style="width:auto;max-width:min(600px,100%);box-sizing:border-box;display:block;resize:vertical;">${escapeAppointmentHTML(item.notes || "")}</textarea>
+                    </label>
+                    <button type="button" onclick="saveAppointmentHistoryNotes('${escapeAppointmentHTML(item.id || "")}')">💾 ማስታወሻ አስቀምጥ</button>
+                    <p>📌 ሁኔታ፦ ${escapeAppointmentHTML(statusLabel)}</p>
+                    <p>📝 የውጤት ማስታወሻ፦ ${escapeAppointmentHTML(item.outcomeNote || "-")}</p>
+                    <button type="button" onclick="deleteAppointmentHistoryFromPage('${escapeAppointmentHTML(item.id || "")}')">🗑️ ከHistory ወደ ቆሻሻ መያዣ</button>
+                </article>
+            `;
+        }).join("");
+
+    } catch (error) {
+        console.error("Appointment History Load Error:", error);
+        totalElement.textContent = "0";
+        messageElement.textContent = "❌ " + (error.message || "የታሪክ መረጃን ማምጣት አልተቻለም።");
+    }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const refreshButton = document.getElementById("refreshAppointmentHistory");
+    if (refreshButton) {
+        refreshButton.addEventListener("click", loadAppointmentHistory);
+    }
+    loadAppointmentHistory();
+});
+
 function escapeAppointmentHTML(value) {
   return String(value)
     .replace(/&/g, '&amp;')
@@ -204,15 +742,62 @@ function escapeAppointmentHTML(value) {
     .replace(/'/g, '&#039;');
 }
 
+let appointmentDatePicker = null;
+
 document.addEventListener('DOMContentLoaded', () => {
   try {
     if (typeof EthiopianDatePicker !== "undefined") {
-      new EthiopianDatePicker('#appointmentDate', {
+      appointmentDatePicker = new EthiopianDatePicker('#appointmentDate', {
         locale: 'am',
         darkMode: false,
         highlightHolidays: true,
         onChange: (date) => {
-          console.log("📅 Ethiopian appointment date:", date);
+          const eth = date && date.ethiopian;
+          const hiddenDate = document.getElementById("appointmentGregorianDate");
+
+          if (
+            hiddenDate &&
+            eth &&
+            Number.isInteger(Number(eth.year)) &&
+            Number.isInteger(Number(eth.month)) &&
+            Number.isInteger(Number(eth.day))
+          ) {
+            const year = Number(eth.year);
+            const month = Number(eth.month);
+            const day = Number(eth.day);
+
+            if (year > 0 && month >= 1 && month <= 13 && day >= 1 && day <= 30) {
+              const jdn =
+                1724221 +
+                365 * (year - 1) +
+                Math.floor((year - 1) / 4) +
+                30 * (month - 1) +
+                day - 1;
+
+              const a = jdn + 32044;
+              const b = Math.floor((4 * a + 3) / 146097);
+              const c = a - Math.floor((146097 * b) / 4);
+              const d = Math.floor((4 * c + 3) / 1461);
+              const e = c - Math.floor((1461 * d) / 4);
+              const m = Math.floor((5 * e + 2) / 153);
+              const gregorianDay = e - Math.floor((153 * m + 2) / 5) + 1;
+              const gregorianMonth = m + 3 - 12 * Math.floor(m / 10);
+              const gregorianYear =
+                100 * b + d - 4800 + Math.floor(m / 10);
+
+              hiddenDate.value =
+                `${gregorianYear}-${String(gregorianMonth).padStart(2, "0")}-${String(gregorianDay).padStart(2, "0")}`;
+            } else {
+              hiddenDate.value = "";
+              console.error("Invalid Ethiopian appointment date:", eth);
+            }
+          } else if (hiddenDate) {
+            hiddenDate.value = "";
+            console.error("Missing Ethiopian date from DatePicker:", date);
+          }
+
+          console.log("📅 Ethiopian appointment date:", eth);
+          console.log("📅 Gregorian appointment date:", hiddenDate?.value);
         }
       });
 

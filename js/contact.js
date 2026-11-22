@@ -60,11 +60,7 @@ async function loadContacts() {
 
     if (body) {
         body.innerHTML = `
-            <tr>
-                <td colspan="5" class="contact-empty">
-                    ⏳ Contacts በመጫን ላይ...
-                </td>
-            </tr>
+            <div class="contact-state">⏳ Contacts በመጫን ላይ...</div>
         `;
     }
 
@@ -101,11 +97,7 @@ async function loadContacts() {
 
         if (body) {
             body.innerHTML = `
-                <tr>
-                    <td colspan="5" class="contact-empty">
-                        ❌ Contacts ማምጣት አልተቻለም።
-                    </td>
-                </tr>
+                <div class="contact-state">❌ Contacts ማምጣት አልተቻለም።</div>
             `;
         }
 
@@ -122,92 +114,82 @@ async function loadContacts() {
 
 function renderContacts() {
     const body = document.getElementById("contactsBody");
-
     if (!body) return;
 
+    const groupCount = document.getElementById("contactGroupCount");
+    if (groupCount) {
+        groupCount.textContent = filteredContacts.length;
+    }
+
     if (!filteredContacts.length) {
-
-        body.innerHTML = `
-            <tr>
-                <td colspan="5" class="contact-empty">
-                    📭 Contact አልተገኘም።
-                </td>
-            </tr>
-        `;
-
+        body.innerHTML = '<div class="contact-state">📭 Contact አልተገኘም።</div>';
         return;
     }
 
-    body.innerHTML = filteredContacts
-        .map((contact, index) => {
+    body.innerHTML = filteredContacts.map((contact, index) => {
+        const id = escapeHtml(contact.id || "");
+        const name = escapeHtml(contact.name || "ያልተጠቀሰ");
+        const phone = escapeHtml(contact.phone || "—");
+        const created = formatDate(contact.createdAt);
+        const updated = formatDate(contact.updatedAt || contact.lastSeenAt);
+        const initial = escapeHtml((contact.name || "?").trim().charAt(0) || "?");
+        const detailsId = `contact-details-${index}`;
 
-            const name =
-                escapeHtml(
-                    contact.name || "ያልተጠቀሰ"
-                );
-
-            const phone =
-                escapeHtml(
-                    contact.phone || "—"
-                );
-
-            const updated =
-                formatDate(
-                    contact.updatedAt ||
-                    contact.lastSeenAt
-                );
-
-            return `
-                <tr>
-
-                    <td>${index + 1}</td>
-
-                    <td>
-                        <strong>${name}</strong>
-                    </td>
-
-                    <td>
-                        📞 ${phone}
-                    </td>
-
-                    <td>
-                        ${updated}
-                    </td>
-
-                    <td>
-                        <div class="contact-actions">
-
-                            <button
-                                type="button"
-                                onclick="editContact('${escapeHtml(contact.id)}')"
-                            >
-                                ✏️
-                            </button>
-
-                            <button
-                                type="button"
-                                onclick="viewContact('${escapeHtml(contact.id)}')"
-                            >
-                                👁️
-                            </button>
-
-                            <button
-                                type="button"
-                                onclick="deleteContact('${escapeHtml(contact.id)}')"
-                            >
-                                🗑️
-                            </button>
-
+        return `
+            <article class="contact-card">
+                <button class="contact-card-toggle" type="button"
+                    aria-expanded="false" aria-controls="${detailsId}"
+                    onclick="toggleContactCard(this)">
+                    <span class="contact-card-avatar" aria-hidden="true">${initial}</span>
+                    <span class="contact-card-heading">
+                        <span class="contact-card-name">${name}</span>
+                        <span class="contact-card-phone">📞 ${phone}</span>
+                    </span>
+                    <span class="contact-card-chevron" aria-hidden="true">⌄</span>
+                </button>
+                <div id="${detailsId}" class="contact-card-details" hidden>
+                    <div class="contact-card-info">
+                        <div class="contact-card-info-item">
+                            <span class="contact-card-info-label">📅 የተመዘገበበት ጊዜ</span>
+                            <span class="contact-card-info-value">${created}</span>
                         </div>
-                    </td>
-
-                </tr>
-            `;
-        })
-        .join("");
+                        <div class="contact-card-info-item">
+                            <span class="contact-card-info-label">🕒 የመጨረሻ ማዘመኛ</span>
+                            <span class="contact-card-info-value">${updated}</span>
+                        </div>
+                    </div>
+                    <div class="contact-actions">
+                        <button type="button" onclick="editContact('${id}')">✏️ Edit</button>
+                        <button type="button" onclick="viewContact('${id}')">👁️ View</button>
+                        <button type="button" onclick="deleteContact('${id}')">🗑️ Delete</button>
+                    </div>
+                </div>
+            </article>
+        `;
+    }).join("");
 }
 
-// =====================================
+function toggleContactGroup(button) {
+    const panel = document.getElementById("contactGroupPanel");
+    if (!panel) return;
+
+    const willExpand = panel.hidden;
+    panel.hidden = !willExpand;
+    button.setAttribute("aria-expanded", String(willExpand));
+}
+
+function toggleContactCard(button) {
+    const card = button.closest(".contact-card");
+    if (!card) return;
+
+    const details = card.querySelector(".contact-card-details");
+    if (!details) return;
+
+    const willExpand = details.hidden;
+    details.hidden = !willExpand;
+    button.setAttribute("aria-expanded", String(willExpand));
+}
+
 // SEARCH
 // =====================================
 
@@ -1122,7 +1104,7 @@ function viewContact(id) {
     fetch("/api/orders")
       .then(r => r.json())
       .then(data => {
-        const matched = orders.filter(order =>
+        const matched = (Array.isArray(data.orders) ? data.orders : []).filter(order =>
           normalizeContactPhone(order.phone) === contactPhone
         );
 

@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172554">
+  <title>Stock Reservation | YamGiftET AI</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .reservation-page{max-width:1500px;margin:auto;padding:20px;color:var(--text-color,#172033)}
+    .reservation-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+    .reservation-header h1{margin:0;font-size:1.55rem}
+    .reservation-clock{padding:12px 16px;border-radius:12px;background:#172554;color:white;text-align:right}
+    .reservation-clock strong{display:block;font-size:1.2rem}
+    .reservation-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0}
+    .reservation-stat,.reservation-panel{background:var(--card-bg,#fff);border:1px solid #dbe2ea;border-radius:14px;padding:16px;box-shadow:0 3px 12px #0000000a}
+    .reservation-stat strong{display:block;font-size:1.65rem;margin-top:7px}
+    .reservation-stat small,.muted{color:#64748b}
+    .reservation-panel{margin:16px 0}
+    .reservation-panel h2{font-size:1.15rem;margin:0 0 14px}
+    .reservation-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+    .reservation-page label{display:block;font-weight:600;font-size:.9rem;margin-bottom:5px}
+    .reservation-page input,.reservation-page select,.reservation-page textarea{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:9px;background:var(--input-bg,#fff);color:inherit}
+    .reservation-page textarea{min-height:75px;resize:vertical}
+    .reservation-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+    .reservation-btn{border:0;border-radius:9px;padding:10px 15px;background:#1d4ed8;color:white;font-weight:700;cursor:pointer}
+    .reservation-btn.secondary{background:#475569}
+    .reservation-btn.warning{background:#b45309}
+    .reservation-btn.danger{background:#b91c1c}
+    .reservation-btn:disabled{opacity:.45;cursor:not-allowed}
+    .reservation-notice{padding:12px;border-radius:10px;margin:12px 0;background:#eff6ff;color:#1e40af}
+    .reservation-notice.error{background:#fef2f2;color:#991b1b}
+    .reservation-notice.success{background:#f0fdf4;color:#166534}
+    .reservation-table-wrap{overflow:auto}
+    .reservation-table{width:100%;border-collapse:collapse;min-width:900px}
+    .reservation-table th,.reservation-table td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:top}
+    .reservation-table th{background:#f8fafc;position:sticky;top:0}
+    .reservation-status{display:inline-block;padding:4px 8px;border-radius:20px;background:#e2e8f0;font-size:.78rem;font-weight:700}
+    .reservation-status.reserved{background:#dbeafe;color:#1e40af}
+    .reservation-status.processing{background:#fef3c7;color:#92400e}
+    .reservation-status.finalized{background:#dcfce7;color:#166534}
+    .reservation-status.released,.reservation-status.expired{background:#fee2e2;color:#991b1b}
+    .reservation-row-actions{display:flex;gap:5px;flex-wrap:wrap}
+    .reservation-row-actions button{font-size:.78rem;padding:7px}
+    .reservation-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+    .reservation-toolbar>div{min-width:160px;flex:1}
+    .reservation-pagination{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}
+    .reservation-hidden{display:none!important}
+    @media(max-width:600px){.reservation-page{padding:12px}.reservation-clock{text-align:left;width:100%}.reservation-header h1{font-size:1.25rem}}
+  </style>
+</head>
+<body>
+<main class="reservation-page">
+  <header class="reservation-header">
+    <div>
+      <button class="reservation-btn secondary" type="button" onclick="location.href='dashboard.html'">← ወደ Dashboard</button>
+      <h1>🗓️ Stock Reservation Management</h1>
+      <p class="muted">የStock ማስያዣ • FIFO • Partial Pickup • Release • Audit</p>
+    </div>
+    <div class="reservation-clock">
+      <strong id="reservationClock">--:--:--</strong>
+      <span id="reservationEthiopianDate">የኢትዮጵያ ቀን</span>
+    </div>
+  </header>
+
+  <div id="reservationNotice" class="reservation-notice" role="status" aria-live="polite">Reservation መረጃ በመጫን ላይ…</div>
+
+  <section class="reservation-grid" aria-label="Reservation summary">
+    <article class="reservation-stat"><span>ጠቅላላ በተጫነው ገጽ</span><strong id="statTotal">0</strong><small>Current page records</small></article>
+    <article class="reservation-stat"><span>የተያዙ</span><strong id="statReserved">0</strong><small>RESERVED</small></article>
+    <article class="reservation-stat"><span>በከፊል የተሰጡ</span><strong id="statProcessing">0</strong><small>PROCESSING</small></article>
+    <article class="reservation-stat"><span>የተጠናቀቁ</span><strong id="statFinalized">0</strong><small>FINALIZED</small></article>
+    <article class="reservation-stat"><span>የተለቀቁ / ጊዜ ያለፈባቸው</span><strong id="statClosed">0</strong><small>RELEASED / EXPIRED</small></article>
+  </section>
+
+  <section class="reservation-panel">
+    <h2>⚙️ የስርዓቱ ሁኔታ</h2>
+    <p id="reservationHealth">Health በመፈተሽ ላይ…</p>
+    <p class="muted">የFirestore Write ፈቃድ ከBackend ይነበባል። በBackend የተዘጋ ከሆነ የማስቀመጫ ተግባራት አይከናወኑም።</p>
+  </section>
+
+  <section class="reservation-panel">
+    <h2>➕ አዲስ Reservation</h2>
+    <form id="reservationCreateForm">
+      <div class="reservation-form-grid">
+        <div><label for="createStockType">Stock Type</label>
+          <select id="createStockType" required>
+            <option value="">ይምረጡ</option>
+            <option value="rawMaterial">Raw Material</option>
+            <option value="resaleProduct">Resale Product</option>
+            <option value="giftPackage">Gift Package</option>
+            <option value="selfProduct">Self Product</option>
+          </select>
+        </div>
+        <div><label for="createItem">Stock Item</label><select id="createItem" required disabled><option value="">መጀመሪያ Stock Type ይምረጡ</option></select></div>
+        <div><label for="createQuantity">የሚያዝ መጠን</label><input id="createQuantity" type="number" min="0.000001" step="any" required></div>
+        <div><label for="createSourceType">Source Type</label>
+          <select id="createSourceType" required>
+            <option value="ORDER">ORDER</option><option value="RESALE">RESALE</option>
+            <option value="PACKAGE_ASSEMBLY">PACKAGE_ASSEMBLY</option>
+            <option value="PACKAGE_SALE">PACKAGE_SALE</option><option value="PRODUCTION">PRODUCTION</option>
+          </select>
+        </div>
+        <div><label for="createSourceId">Source ID</label><input id="createSourceId" maxlength="200" required></div>
+        <div><label for="createExpiresAt">የማስያዣ ማብቂያ ቀንና ሰዓት</label><input id="createExpiresAt" type="datetime-local" required></div>
+        <div><label for="createRequestId">Request ID (Idempotency)</label><input id="createRequestId" maxlength="200" required></div>
+      </div>
+      <p class="muted">ማስታወሻ፦ Customer መረጃ በአሁኑ Create API አይቀበልም፤ ስለዚህ የሌለ የCustomer መስክ አንጨምርም።</p>
+      <div class="reservation-actions"><button class="reservation-btn" id="createReservationBtn" type="submit" disabled>Reservation ፍጠር</button></div>
+    </form>
+  </section>
+
+  <section class="reservation-panel">
+    <h2>🔎 የStock Availability (Read-only)</h2>
+    <div class="reservation-form-grid">
+      <div><label for="availabilityType">Stock Type</label><select id="availabilityType">
+        <option value="rawMaterial">Raw Material</option><option value="resaleProduct">Resale Product</option>
+        <option value="giftPackage">Gift Package</option><option value="selfProduct">Self Product</option>
+      </select></div>
+      <div><label for="availabilityItem">Item</label><select id="availabilityItem"></select></div>
+    </div>
+    <div class="reservation-actions"><button class="reservation-btn secondary" id="checkAvailabilityBtn" type="button">Availability ፈትሽ</button></div>
+    <pre id="availabilityResult" class="muted" style="white-space:pre-wrap"></pre>
+  </section>
+
+  <section class="reservation-panel">
+    <h2>📋 Reservation ዝርዝር</h2>
+    <div id="reservationSectionTabs" class="reservation-actions" role="group" aria-label="Reservation sections" style="margin-bottom:12px">
+      <button class="reservation-btn secondary" id="reservationActiveTab" type="button" data-reservation-section="active" aria-pressed="true">ንቁ Reservations</button>
+      <button class="reservation-btn secondary" id="reservationHistoryTab" type="button" data-reservation-section="history" aria-pressed="false">የተመዘገቡ History</button>
+    </div>
+    <div class="reservation-toolbar">
+      <div><label for="reservationSearch">ፈልግ (ID / Item / Source)</label><input id="reservationSearch" type="search" placeholder="Search…"></div>
+      <div><label for="reservationStatusFilter">Status</label><select id="reservationStatusFilter">
+        <option value="">ሁሉም</option><option>RESERVED</option><option>PROCESSING</option><option>FINALIZED</option><option>RELEASED</option><option>EXPIRED</option><option>CANCELLED</option>
+      </select></div>
+      <div><label for="reservationTypeFilter">Stock Type</label><select id="reservationTypeFilter">
+        <option value="">ሁሉም</option><option value="rawMaterial">Raw Material</option><option value="resaleProduct">Resale Product</option><option value="giftPackage">Gift Package</option><option value="selfProduct">Self Product</option>
+      </select></div>
+      <div><button class="reservation-btn secondary" id="refreshReservationsBtn" type="button">↻ Refresh</button></div>
+    </div>
+    <div class="reservation-table-wrap" style="margin-top:14px">
+      <table class="reservation-table">
+        <thead><tr><th>Reservation / Status</th><th>Stock Item</th><th>Quantity</th><th>Pickup Progress</th><th>Source</th><th>Expiry / Countdown</th><th>Release / Expiry History</th><th>Actions</th></tr></thead>
+        <tbody id="reservationTableBody"><tr><td colspan="8">መረጃ በመጫን ላይ…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="reservation-pagination">
+      <span id="reservationPageInfo">Page 1</span>
+      <div class="reservation-actions">
+        <button class="reservation-btn secondary" id="previousPageBtn" type="button" disabled>← Previous</button>
+        <button class="reservation-btn secondary" id="nextPageBtn" type="button" disabled>Next →</button>
+      </div>
+    </div>
+    <p class="muted">ስታቲስቲክሶቹ በአሁኑ ገጽ የተጫኑ መዝገቦች ላይ ብቻ ይመሰረታሉ፤ ሁሉንም ገጾች የሚያጠቃልል ጠቅላላ ሪፖርት አይደሉም።</p>
+  </section>
+
+  <section class="reservation-panel" id="handoverHistoryPanel">
+    <h2>📜 የHandover History (Read-only)</h2>
+    <p class="muted">ከReservation ዝርዝር ውስጥ Select በማድረግ የተረከቡ መዝገቦችን ይመልከቱ።</p>
+    <div class="reservation-form-grid">
+      <div><label for="handoverHistoryReservationId">Reservation ID</label><input id="handoverHistoryReservationId" readonly placeholder="Select a reservation"></div>
+      <div><label>ጠቅላላ Handover ብዛት</label><strong id="handoverHistoryCount">—</strong></div>
+      <div><label>ጠቅላላ የተረከበ Quantity</label><strong id="handoverHistoryQuantity">—</strong></div>
+      <div><button class="reservation-btn secondary" id="loadHandoverHistoryBtn" type="button" disabled>History አሳይ</button></div>
+    </div>
+    <div class="reservation-table-wrap" style="margin-top:14px">
+      <table class="reservation-table">
+        <thead><tr><th>ቀን / ሰዓት</th><th>Quantity</th><th>Received By</th><th>Handed Over By</th><th>Notes</th></tr></thead>
+        <tbody id="handoverHistoryTableBody"><tr><td colspan="5">Reservation ይምረጡ።</td></tr></tbody>
+      </table>
+    </div>
+    <div class="reservation-pagination">
+      <span id="handoverHistoryPageInfo">Page 1</span>
+      <button class="reservation-btn secondary" id="previousHandoverHistoryPageBtn" type="button" disabled>← Previous</button>
+      <button class="reservation-btn secondary" id="nextHandoverHistoryPageBtn" type="button" disabled>Next →</button>
+    </div>
+  </section>
+
+  <section class="reservation-panel" id="auditHistoryPanel">
+    <h2>📜 የReservation ሙሉ የክስተት ታሪክ (Read-only)</h2>
+    <p class="muted">ከReservation ዝርዝር ውስጥ መዝገብ በመምረጥ ሁሉንም የተመዘገቡ ክስተቶች ይመልከቱ። መዝገቦች አይቀየሩም፣ አይሰረዙም።</p>
+    <div class="reservation-form-grid">
+      <div>
+        <label for="auditHistoryReservationId">የReservation መለያ</label>
+        <input id="auditHistoryReservationId" readonly placeholder="Reservation ይምረጡ">
+      </div>
+      <div>
+        <button class="reservation-btn secondary" id="loadAuditHistoryBtn" type="button" disabled>የታሪክ መዝገቦችን አሳይ</button>
+      </div>
+    </div>
+    <div class="reservation-table-wrap" style="margin-top:14px">
+      <table class="reservation-table">
+        <thead>
+          <tr>
+            <th>ተ.ቁ</th>
+            <th>ድርጊት</th>
+            <th>ቀን / ሰዓት</th>
+            <th>ተጠቃሚ</th>
+            <th>ብዛት</th>
+            <th>ሙሉ መረጃ</th>
+          </tr>
+        </thead>
+        <tbody id="auditHistoryTableBody">
+          <tr><td colspan="6">Reservation ይምረጡ።</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="reservation-pagination">
+      <span id="auditHistoryPageInfo">ገጽ 1</span>
+      <button class="reservation-btn secondary" id="previousAuditHistoryPageBtn" type="button" disabled>← ቀዳሚ</button>
+      <button class="reservation-btn secondary" id="nextAuditHistoryPageBtn" type="button" disabled>ቀጣይ →</button>
+    </div>
+  </section>
+
+  <section class="reservation-panel">
+    <h2>🧰 የReservation አስተዳደር</h2>
+    <div class="reservation-form-grid">
+      <div><label for="actionReservationId">Reservation ID</label><input id="actionReservationId" placeholder="Reservation ID"></div>
+      <div><label for="actionRequestId">Request ID (ለእያንዳንዱ action ልዩ)</label><input id="actionRequestId" maxlength="200" placeholder="Unique request ID"></div>
+      <div><label for="pickupQuantity">Pickup Quantity</label><input id="pickupQuantity" type="number" min="0.000001" step="any"></div>
+      <div><label for="handedBy">Handed By</label><input id="handedBy" maxlength="120"></div>
+      <div><label for="customerConfirmed">Customer Confirmation</label><select id="customerConfirmed"><option value="false">Not confirmed</option><option value="true">Confirmed</option></select></div>
+      <div><label for="handoverQuantity">Handover Quantity</label><input id="handoverQuantity" type="number" min="0.000001" step="any"></div>
+      <div><label for="handoverReceivedBy">Received By (Customer)</label><input id="handoverReceivedBy" maxlength="120"></div>
+      <div><label for="handoverBy">Handed Over By</label><input id="handoverBy" maxlength="120"></div>
+      <div><label for="handoverCustomerConfirmed">Handover Customer Confirmation</label><select id="handoverCustomerConfirmed"><option value="false">Not confirmed</option><option value="true">Confirmed</option></select></div>
+      <div><label for="actionNotes">Notes</label><textarea id="actionNotes" maxlength="1000"></textarea></div>
+    </div>
+    <div class="reservation-actions">
+      <button class="reservation-btn" id="pickupBtn" type="button" disabled>Pickup</button>
+      <button class="reservation-btn secondary" id="finalizeBtn" type="button" disabled>Finalize</button>
+      <button class="reservation-btn warning" id="releaseBtn" type="button" disabled>Release Remaining</button>
+      <button class="reservation-btn" id="handoverBtn" type="button" disabled>Handover</button>
+    </div>
+  </section>
+
+  <section class="reservation-panel">
+    <h2>⏱️ Expiry & Recovery</h2>
+    <div class="reservation-form-grid">
+      <div><label for="recoveryRequestId">Recovery Request ID</label><input id="recoveryRequestId" maxlength="200"></div>
+    </div>
+    <div class="reservation-actions">
+      <button class="reservation-btn warning" id="expireBtn" type="button" disabled>Expired Reservations አስተካክል</button>
+      <button class="reservation-btn secondary" id="recoverBtn" type="button">Recovery ፈትሽ (Read-only)</button>
+    </div>
+    <pre id="recoveryResult" class="muted" style="white-space:pre-wrap"></pre>
+  </section>
+</main>
+
+<script src="js/auth-guard.js"></script>
+<script src="js/reservations.js"></script>
+</body>
+</html>

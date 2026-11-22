@@ -5,7 +5,7 @@ const fs = require("fs");
 
 const router = express.Router();
 const { db } = require("./firebase");
-const { moveToUniversalTrash } = require("./trash-helper");
+const { moveOrderToUniversalTrash } = require("./trash-helper");
 const { ensureContact } = require("./contacts-routes");
 const calculator = require("./universal-calculator");
 const {
@@ -49,9 +49,7 @@ const storage = multer.diskStorage({
 const upload = multer({
     storage,
 
-    limits: {
-        fileSize: 5 * 1024 * 1024
-    },
+
 
     fileFilter: (req, file, cb) => {
         if (
@@ -181,7 +179,10 @@ function buildDeliveryFields(status, oldOrder = {}) {
 
 router.post(
     "/orders",
-    upload.single("photo"),
+    upload.fields([
+        { name: "photo", maxCount: 1 },
+        { name: "depositReceipt", maxCount: 1 }
+    ]),
     async (req, res) => {
         try {
             const {
@@ -239,7 +240,28 @@ router.post(
 
             const now = new Date().toISOString();
 
-            const order = {
+            const orderPhotoFile = req.files?.photo?.[0] || null;
+    const depositReceiptFile = req.files?.depositReceipt?.[0] || null;
+
+    if (orderPhotoFile && orderPhotoFile.size > 5 * 1024 * 1024) {
+        if (orderPhotoFile.path) {
+            try {
+                fs.unlinkSync(orderPhotoFile.path);
+            } catch (_) {}
+        }
+        if (depositReceiptFile?.path) {
+            try {
+                fs.unlinkSync(depositReceiptFile.path);
+            } catch (_) {}
+        }
+        return res.status(400).json({
+            success: false,
+            error: "የOrder ፎቶ መጠን ከ5MB መብለጥ አይችልም።"
+        });
+    }
+
+
+    const order = {
                 customerName: clean(customerName),
                 phone: clean(phone),
 
@@ -262,9 +284,9 @@ router.post(
                 notes: clean(notes),
 
                 photoUrl:
-                    req.file
+                    orderPhotoFile
                         ? "/uploads/orders/" +
-                          req.file.filename
+                          orderPhotoFile.filename
                         : clean(photoUrl),
 
                 ...delivery,
@@ -273,16 +295,67 @@ router.post(
                 updatedAt: now
             };
 
+              let orderContact = null;
               try {
-                  await ensureContact(customerName, phone);
+                  orderContact = await ensureContact(order.customerName, order.phone);
+                  if (orderContact?.id) order.contactId = orderContact.id;
               } catch (contactError) {
                   console.error("⚠️ Contact Auto-Sync Error:", contactError);
               }
 
-            const doc =
-                await db
-                    .collection("orders")
-                    .add(order);
+            if (depositReceiptFile) {
+                if (number(order.deposit) <= 0) {
+                    try {
+                        fs.unlinkSync(depositReceiptFile.path);
+                    } catch (_) {}
+                    return res.status(400).json({
+                        success: false,
+                        error: "የቀብድ ደረሰኝ ለመጨመር የቀብድ መጠን ከ0 በላይ መሆን አለበት።"
+                    });
+                }
+
+                const paymentFileName = "payment-" +
+                    Date.now() + "-" +
+                    Math.random().toString(36).slice(2, 10) +
+                    path.extname(depositReceiptFile.originalname || "").toLowerCase();
+
+                const paymentFilePath = path.join(paymentDir, paymentFileName);
+                fs.renameSync(depositReceiptFile.path, paymentFilePath);
+
+                depositReceiptFile.paymentFileName = paymentFileName;
+                depositReceiptFile.paymentFilePath = paymentFilePath;
+            }
+
+            const doc = db.collection("orders").doc();
+            const paymentRef = db.collection("paymentReceipts").doc();
+
+            await db.runTransaction(async transaction => {
+                transaction.set(doc, order);
+
+                if (number(order.deposit) > 0) {
+                    transaction.set(paymentRef, {
+                        orderId: doc.id,
+                        orderRecordId: doc.id,
+                        orderCollection: "orders",
+                        customerName: order.customerName,
+                        phone: order.phone,
+                        amount: number(order.deposit),
+                        paymentType: "initial_deposit",
+                        paymentDate: order.orderDate,
+                        paymentInfo: "",
+                        paymentMethod: "",
+                        note: "Initial deposit",
+                        receiptUrl: depositReceiptFile
+                            ? "/uploads/payment-receipts/" + depositReceiptFile.paymentFileName
+                            : "",
+                        originalName: depositReceiptFile?.originalname || "",
+                        mimeType: depositReceiptFile?.mimetype || "",
+                        size: depositReceiptFile?.size || 0,
+                        createdAt: now,
+                        updatedAt: now
+                    });
+                }
+            });
 
             res.status(201).json({
                 success: true,
@@ -332,8 +405,12 @@ router.get(
                     )
                     .get();
 
+            const visibleDocs = snapshot.docs.filter(doc =>
+                (doc.data() || {}).recordSection !== "trash"
+            );
+
             const orders =
-                snapshot.docs.map(doc => {
+                visibleDocs.map(doc => {
 
                     const data = doc.data() || {};
 
@@ -399,14 +476,20 @@ router.get(
         try {
 
 
-            const doc =
+            let doc =
                 await db
                     .collection("orders")
                     .doc(req.params.id)
                     .get();
 
             if (!doc.exists) {
+                doc = await db
+                    .collection("orderHistory")
+                    .doc(req.params.id)
+                    .get();
+            }
 
+            if (!doc.exists) {
                 return res.status(404).json({
                     success: false,
                     error:
@@ -416,6 +499,13 @@ router.get(
 
             const data =
                 doc.data() || {};
+
+            if (data.recordSection === "trash" || data.universalTrashId) {
+                return res.status(404).json({
+                    success: false,
+                    error: "ትዕዛዙ በTrash ውስጥ ነው።"
+                });
+            }
 
             const money =
                 calculateOrder(
@@ -483,11 +573,21 @@ router.patch(
                 });
             }
 
-            const oldRef = db
+            let oldRef = db
                 .collection("orders")
                 .doc(orderId);
 
-            const oldDoc = await oldRef.get();
+            let oldDoc = await oldRef.get();
+            let sourceCollection = "orders";
+
+            if (!oldDoc.exists) {
+                oldRef = db
+                    .collection("orderHistory")
+                    .doc(orderId);
+
+                oldDoc = await oldRef.get();
+                sourceCollection = "orderHistory";
+            }
 
             if (!oldDoc.exists) {
                 return res.status(404).json({
@@ -498,6 +598,16 @@ router.patch(
 
             const oldOrder = oldDoc.data() || {};
             const body = req.body || {};
+
+            if (
+                sourceCollection === "orderHistory" &&
+                clean(body.status) !== "ተሰጥቷል"
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    error: "የHistory ትዕዛዝ ሊዘመን የሚችለው እንደተረከበ ሲመዘገብ ብቻ ነው።"
+                });
+            }
 
             /*
              * Preserve existing order data.
@@ -595,8 +705,10 @@ router.patch(
              * 4. Delete the active order
              * =====================================================
              */
+              let orderContact = null;
               try {
-                  await ensureContact(orderData.customerName, orderData.phone);
+                  orderContact = await ensureContact(orderData.customerName, orderData.phone);
+                  if (orderContact?.id) orderData.contactId = orderContact.id;
               } catch (contactError) {
                   console.error("⚠️ Contact Update Auto-Sync Error:", contactError);
               }
@@ -728,11 +840,23 @@ router.delete("/orders/:id", async (req, res) => {
             });
         }
 
-        const orderRef = db
+        let sourceCollection = "orders";
+
+        let orderRef = db
             .collection("orders")
             .doc(orderId);
 
-        const orderSnap = await orderRef.get();
+        let orderSnap = await orderRef.get();
+
+        if (!orderSnap.exists) {
+            sourceCollection = "orderHistory";
+
+            orderRef = db
+                .collection("orderHistory")
+                .doc(orderId);
+
+            orderSnap = await orderRef.get();
+        }
 
         if (!orderSnap.exists) {
             return res.status(404).json({
@@ -743,19 +867,14 @@ router.delete("/orders/:id", async (req, res) => {
 
         const orderData = orderSnap.data() || {};
 
-        const result = await moveToUniversalTrash({
-            collection: "orders",
+        const result = await moveOrderToUniversalTrash({
             id: orderId,
-            data: orderData,
-            type: "order",
+            sourceCollection,
             displayName:
                 orderData.customerName ||
                 orderData.name ||
                 orderData.productName ||
-                "Order",
-            extra: {
-                deletedFrom: "orders"
-            }
+                "Order"
         });
 
         return res.json({
@@ -901,7 +1020,17 @@ router.post(
             delete restoredOrder.trashStatus;
             delete restoredOrder.deletedFrom;
 
-            await db.runTransaction(async (transaction) => {
+            const restoreResult = await db.runTransaction(async (transaction) => {
+                const currentTrashSnap = await transaction.get(trashRef);
+                if (!currentTrashSnap.exists) {
+                    return "TRASH_MISSING";
+                }
+
+                const existingOrderSnap = await transaction.get(orderRef);
+                if (existingOrderSnap.exists) {
+                    return "ORDER_EXISTS";
+                }
+
                 transaction.set(
                     orderRef,
                     restoredOrder
@@ -910,7 +1039,25 @@ router.post(
                 transaction.delete(
                     trashRef
                 );
+
+                return "RESTORED";
             });
+
+            if (restoreResult === "ORDER_EXISTS") {
+                return res.status(409).json({
+                    success: false,
+                    restored: false,
+                    error: "ይህ Order ID ቀድሞ አለ። Trash አልተሰረዘም።"
+                });
+            }
+
+            if (restoreResult === "TRASH_MISSING") {
+                return res.status(404).json({
+                    success: false,
+                    restored: false,
+                    error: "በTrash ውስጥ ይህ ትዕዛዝ አልተገኘም።"
+                });
+            }
 
             return res.json({
                 success: true,
@@ -947,43 +1094,360 @@ router.post(
  */
 router.delete(
     "/deleted-orders/:id/permanent",
+    async (_req, res) => {
+        return res.status(403).json({
+            success: false,
+            permanentlyDeleted: false,
+            error: "የቆየው Permanent Delete መንገድ ተዘግቷል። Universal Trash እና የእቃው ግልጽ ፈቃድ ይጠቀሙ።"
+        });
+    }
+);
+
+/* =========================================================
+   💰 PAYMENT ENGINE
+   Initial Deposit + Later Payments + Receipt Photo
+   ========================================================= */
+
+const paymentDir = path.join(__dirname, "uploads", "payment-receipts");
+if (!fs.existsSync(paymentDir)) {
+    fs.mkdirSync(paymentDir, { recursive: true });
+}
+
+const paymentStorage = multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, paymentDir),
+    filename: (_req, file, cb) => {
+        const ext = path.extname(file.originalname || "").toLowerCase();
+        cb(
+            null,
+            "payment-" +
+                Date.now() +
+                "-" +
+                Math.random().toString(36).slice(2, 10) +
+                ext
+        );
+    }
+});
+
+const paymentUpload = multer({
+    storage: paymentStorage,
+    fileFilter: (_req, file, cb) => {
+        if (!String(file.mimetype || "").startsWith("image/")) {
+            return cb(new Error("የክፍያ ደረሰኝ ፎቶ ብቻ ይፈቀዳል።"));
+        }
+        cb(null, true);
+    }
+});
+
+async function resolvePaymentOrder(orderId) {
+    const cleanId = clean(orderId);
+
+    if (!cleanId) {
+        return null;
+    }
+
+    const activeRef = db.collection("orders").doc(cleanId);
+    const activeSnap = await activeRef.get();
+
+    if (activeSnap.exists) {
+        return {
+            ref: activeRef,
+            collection: "orders",
+            id: cleanId,
+            data: activeSnap.data() || {},
+            canonicalOrderId: cleanId
+        };
+    }
+
+    const deliveredSnap = await db
+        .collection("deliveredOrders")
+        .where("originalOrderId", "==", cleanId)
+        .limit(1)
+        .get();
+
+    if (!deliveredSnap.empty) {
+        const doc = deliveredSnap.docs[0];
+
+        return {
+            ref: doc.ref,
+            collection: "deliveredOrders",
+            id: doc.id,
+            data: doc.data() || {},
+            canonicalOrderId:
+                clean(doc.data()?.originalOrderId) || doc.id
+        };
+    }
+
+    const deliveredRef = db.collection("deliveredOrders").doc(cleanId);
+    const deliveredById = await deliveredRef.get();
+
+    if (deliveredById.exists) {
+        const data = deliveredById.data() || {};
+
+        return {
+            ref: deliveredRef,
+            collection: "deliveredOrders",
+            id: cleanId,
+            data,
+            canonicalOrderId:
+                clean(data.originalOrderId) || cleanId
+        };
+    }
+
+    const historyRef = db.collection("orderHistory").doc(cleanId);
+    const historySnap = await historyRef.get();
+
+    if (historySnap.exists) {
+        return {
+            ref: historyRef,
+            collection: "orderHistory",
+            id: cleanId,
+            data: historySnap.data() || {},
+            canonicalOrderId: cleanId
+        };
+    }
+
+    return null;
+}
+
+/* ---------------------------------------------------------
+   POST /orders/:id/payments
+   --------------------------------------------------------- */
+
+router.post(
+    "/orders/:id/payments",
+    paymentUpload.single("receipt"),
     async (req, res) => {
+        let uploadedFilePath = "";
+
         try {
             const orderId = clean(req.params.id);
+            const amount = number(req.body?.amount);
+            const paymentDate =
+                clean(req.body?.paymentDate) ||
+                new Date().toISOString();
+            const paymentInfo = clean(req.body?.paymentInfo);
+            const note = clean(req.body?.note);
+            const paymentMethod = clean(req.body?.paymentMethod);
+
+            if (req.file?.path) {
+                uploadedFilePath = req.file.path;
+            }
 
             if (!orderId) {
                 return res.status(400).json({
                     success: false,
-                    error: "የትዕዛዝ ID የለም።"
+                    error: "የትዕዛዝ ID አልተገኘም።"
                 });
             }
 
-            const trashRef = db
-                .collection("deletedOrders")
-                .doc(orderId);
+            if (!Number.isFinite(amount) || amount <= 0) {
+                return res.status(400).json({
+                    success: false,
+                    error: "የክፍያ መጠን ከ0 በላይ መሆን አለበት።"
+                });
+            }
 
-            const trashSnap = await trashRef.get();
+            const resolved = await resolvePaymentOrder(orderId);
 
-            if (!trashSnap.exists) {
+            if (!resolved) {
                 return res.status(404).json({
                     success: false,
-                    error:
-                        "በTrash ውስጥ ይህ ትዕዛዝ አልተገኘም።"
+                    error: "ትዕዛዙ አልተገኘም።"
                 });
             }
 
-            await trashRef.delete();
+            const paymentRef = db.collection("paymentReceipts").doc();
+            const orderRef = resolved.ref;
+            const now = new Date().toISOString();
+
+            let result;
+
+            await db.runTransaction(async transaction => {
+                const freshSnap = await transaction.get(orderRef);
+
+                if (!freshSnap.exists) {
+                    throw new Error("ORDER_NOT_FOUND");
+                }
+
+                const order = freshSnap.data() || {};
+
+                const total = Math.max(
+                    number(order.totalAmount),
+                    0
+                );
+
+                const currentPaid = Math.max(
+                    number(order.deposit),
+                    0
+                );
+
+                const currentRemaining = Math.max(
+                    calculator.subtract(total, currentPaid),
+                    0
+                );
+
+                if (amount > currentRemaining) {
+                    throw new Error("PAYMENT_EXCEEDS_REMAINING");
+                }
+
+                const newPaid = calculator.add(
+                    currentPaid,
+                    amount
+                );
+
+                const newRemaining = Math.max(
+                    calculator.subtract(total, newPaid),
+                    0
+                );
+
+                const payment = {
+                    orderId: resolved.canonicalOrderId,
+                    orderRecordId: resolved.id,
+                    orderCollection: resolved.collection,
+                    customerName: clean(order.customerName),
+                    phone: clean(order.phone),
+                    amount,
+                    paymentType: "additional",
+                    paymentDate,
+                    paymentInfo,
+                    paymentMethod,
+                    note,
+                    receiptUrl: req.file
+                        ? "/uploads/payment-receipts/" +
+                          req.file.filename
+                        : "",
+                    originalName: req.file?.originalname || "",
+                    mimeType: req.file?.mimetype || "",
+                    size: req.file?.size || 0,
+                    createdAt: now,
+                    updatedAt: now
+                };
+
+                transaction.update(orderRef, {
+                    deposit: newPaid,
+                    remaining: newRemaining,
+                    updatedAt: now
+                });
+
+                transaction.set(paymentRef, payment);
+
+                if (
+                    newRemaining <= 0 &&
+                    resolved.collection === "orders"
+                ) {
+                    const historyRef = db
+                        .collection("orderHistory")
+                        .doc(resolved.canonicalOrderId);
+
+                    transaction.set(historyRef, {
+                        ...order,
+                        id: resolved.canonicalOrderId,
+                        deposit: newPaid,
+                        remaining: 0,
+                        paymentCompleted: true,
+                        paymentCompletedAt: now,
+                        historySource: "payment_completed",
+                        historyArchivedAt: now,
+                        updatedAt: now
+                    });
+
+                    transaction.delete(orderRef);
+                }
+
+                result = {
+                    deposit: newPaid,
+                    remaining: newRemaining,
+                    payment,
+                    movedToHistory:
+                        newRemaining <= 0 &&
+                        resolved.collection === "orders"
+                };
+            });
+
+            return res.status(201).json({
+                success: true,
+                message: "ክፍያው በትክክል ተመዝግቧል።",
+                paymentId: paymentRef.id,
+                ...result
+            });
+        } catch (error) {
+            if (uploadedFilePath && fs.existsSync(uploadedFilePath)) {
+                try {
+                    fs.unlinkSync(uploadedFilePath);
+                } catch (_) {}
+            }
+
+            if (error.message === "ORDER_NOT_FOUND") {
+                return res.status(404).json({
+                    success: false,
+                    error: "ትዕዛዙ አልተገኘም።"
+                });
+            }
+
+            if (error.message === "PAYMENT_EXCEEDS_REMAINING") {
+                return res.status(400).json({
+                    success: false,
+                    error: "የክፍያው መጠን ከቀሪ ክፍያው መብለጥ አይችልም።"
+                });
+            }
+
+            console.error("❌ Payment Engine Error:", error);
+
+            return res.status(500).json({
+                success: false,
+                error:
+                    error.message ||
+                    "ክፍያውን መመዝገብ አልተቻለም።"
+            });
+        }
+    }
+);
+
+/* ---------------------------------------------------------
+   GET /orders/:id/payments
+   --------------------------------------------------------- */
+
+router.get(
+    "/orders/:id/payments",
+    async (req, res) => {
+        try {
+            const orderId = clean(req.params.id);
+            const resolved = await resolvePaymentOrder(orderId);
+
+            if (!resolved) {
+                return res.status(404).json({
+                    success: false,
+                    error: "ትዕዛዙ አልተገኘም።"
+                });
+            }
+
+            const canonicalId = resolved.canonicalOrderId;
+
+            const snap = await db
+                .collection("paymentReceipts")
+                .where("orderId", "==", canonicalId)
+                .get();
+
+            const payments = snap.docs
+                .map(doc => ({
+                    id: doc.id,
+                    ...doc.data()
+                }))
+                .sort((a, b) =>
+                    String(a.paymentDate || a.createdAt || "")
+                        .localeCompare(
+                            String(b.paymentDate || b.createdAt || "")
+                        )
+                );
 
             return res.json({
                 success: true,
-                permanentlyDeleted: true,
-                message:
-                    "🗑️ ትዕዛዙ በቋሚነት ተሰርዟል።"
+                orderId: canonicalId,
+                payments
             });
-
         } catch (error) {
             console.error(
-                "Permanent Order Delete Error:",
+                "❌ Payment History Error:",
                 error
             );
 
@@ -991,10 +1455,40 @@ router.delete(
                 success: false,
                 error:
                     error.message ||
-                    "ትዕዛዙን በቋሚነት መሰረዝ አልተቻለም።"
+                    "የክፍያ ታሪክ መጫን አልተቻለም።"
             });
         }
     }
 );
+
+
+router.get("/order-history", async (req, res) => {
+    try {
+        const snap = await db
+            .collection("orderHistory")
+            .orderBy("historyArchivedAt", "desc")
+            .get();
+
+        const orders = snap.docs
+            .filter(doc => (doc.data() || {}).recordSection !== "trash")
+            .map(doc => ({
+                ...doc.data(),
+                id: doc.id
+            }));
+
+        return res.json({
+            success: true,
+            orders
+        });
+    } catch (error) {
+        console.error("❌ Order History Error:", error);
+
+        return res.status(500).json({
+            success: false,
+            error: error.message || "የትዕዛዝ ሂስትሪ መጫን አልተቻለም።"
+        });
+    }
+});
+
 
 module.exports = router;

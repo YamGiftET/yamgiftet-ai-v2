@@ -6,6 +6,7 @@
 const dashboard = {
 
     orders: [],
+    deliveredOrders: [],
 
     // =====================================
     // Firebase ላይ ያሉ ትዕዛዞችን አምጣ
@@ -15,11 +16,21 @@ const dashboard = {
 
         try {
 
-            const response =
-                await fetch("/api/orders");
+            const [response, deliveredResponse, historyResponse] =
+                await Promise.all([
+                    fetch("/api/orders"),
+                    fetch("/api/delivered-orders"),
+                    fetch("/api/order-history")
+                ]);
 
             const data =
                 await response.json();
+
+            const deliveredData =
+                await deliveredResponse.json();
+
+            const historyData =
+                await historyResponse.json();
 
             if (!response.ok || !data.success) {
 
@@ -32,6 +43,16 @@ const dashboard = {
 
             this.orders =
                 data.orders || [];
+
+            this.deliveredOrders =
+                deliveredResponse.ok && deliveredData.success
+                    ? (deliveredData.orders || [])
+                    : [];
+
+            this.historyOrders =
+                historyResponse.ok && historyData.success
+                    ? (historyData.orders || [])
+                    : [];
 
             this.update();
 
@@ -137,7 +158,12 @@ const dashboard = {
 
             totalWorkCost,
 
-            totalProfit
+            totalProfit,
+
+            totalDelivered:
+                Array.isArray(this.deliveredOrders)
+                    ? this.deliveredOrders.length
+                    : 0
 
         };
 
@@ -165,10 +191,42 @@ const dashboard = {
             data.totalCustomers
         );
 
+        setDashboardValue(
+            "dashboardIncome",
+            data.totalIncome
+        );
 
+        setDashboardValue(
+            "dashboardDeposit",
+            data.totalDeposit
+        );
 
-        renderOrdersTable(
+        setDashboardValue(
+            "dashboardRemaining",
+            data.totalRemaining
+        );
+
+        setDashboardValue(
+            "dashboardWorkCost",
+            data.totalWorkCost
+        );
+
+        setDashboardValue(
+            "dashboardProfit",
+            data.totalProfit
+        );
+
+        setDashboardValue(
+            "dashboardDelivered",
+            data.totalDelivered
+        );
+
+        window.renderOrdersTable(
             this.orders
+        );
+
+        renderOrderHistoryTable(
+            this.historyOrders || []
         );
 
     }
@@ -517,6 +575,120 @@ function renderOrdersTable(
 }
 
 
+function renderOrderHistoryTable(
+    orders
+) {
+
+    const tbody =
+        document.getElementById(
+            "dashboardHistoryBody"
+        );
+
+    if (!tbody) {
+        return;
+    }
+
+    tbody.innerHTML = "";
+
+    if (!orders.length) {
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="9">
+                    ምንም የተጠናቀቀ የትዕዛዝ ሂስትሪ አልተገኘም።
+                </td>
+            </tr>
+        `;
+
+        return;
+    }
+
+    orders.forEach(
+        order => {
+
+            const row =
+                document.createElement("tr");
+
+            const completedAt =
+                order.paymentCompletedAt ||
+                order.historyArchivedAt ||
+                order.updatedAt ||
+                "";
+
+            row.innerHTML = `
+                <td>
+                    ${escapeHTML(
+                        order.customerName || ""
+                    )}
+                </td>
+
+                <td>
+                    ${escapeHTML(
+                        order.phone || ""
+                    )}
+                </td>
+
+                <td>
+                    ${escapeHTML(
+                        order.productName || ""
+                    )}
+                </td>
+
+                <td>
+                    ${formatBirr(
+                        order.totalAmount
+                    )}
+                </td>
+
+                <td>
+                    ${formatBirr(
+                        order.deposit
+                    )}
+                </td>
+
+                <td>
+                    ${formatBirr(
+                        order.remaining
+                    )}
+                </td>
+
+                <td>
+                    ${escapeHTML(
+                        formatDashboardEthiopianDate(
+                            completedAt
+                        )
+                    )}
+                </td>
+
+                <td>
+                    <span class="order-status">
+                        ተከፍሎ ተጠናቋል
+                    </span>
+                </td>
+
+                <td>
+                    <div class="yam-order-actions">
+                        <button
+                            type="button"
+                            onclick="markYamOrderDelivered('${String(order.id)}')"
+                            title="📦 ተረክቧል"
+                        >📦</button>
+
+                        <button
+                            type="button"
+                            onclick="deleteYamOrder('${String(order.id)}')"
+                            title="🗑️ ወደ Universal Trash"
+                        >🗑️</button>
+                    </div>
+                </td>
+            `;
+
+            tbody.appendChild(row);
+        }
+    );
+}
+
+
 // =====================================
 // HTML Security
 // =====================================
@@ -546,6 +718,53 @@ document.addEventListener(
         console.log(
             "📊 YamGiftET Firebase Dashboard ተጀምሯል።"
         );
+
+
+        const ordersToggle = document.getElementById("dashboardOrdersToggle");
+        const ordersContent = document.getElementById("dashboardOrdersContent");
+
+        if (ordersToggle && ordersContent) {
+            ordersToggle.addEventListener("click", () => {
+                const isOpen = ordersToggle.getAttribute("aria-expanded") === "true";
+                const nextOpen = !isOpen;
+
+                ordersToggle.setAttribute("aria-expanded", String(nextOpen));
+                ordersContent.hidden = !nextOpen;
+
+                const icon = ordersToggle.querySelector(".dashboard-orders-toggle-icon");
+                if (icon) {
+                    icon.textContent = nextOpen ? "−" : "＋";
+                }
+            });
+        }
+
+
+        const historyToggle = document.getElementById("dashboardHistoryToggle");
+        const historyContent = document.getElementById("dashboardHistoryContent");
+
+        if (historyToggle && historyContent) {
+            historyToggle.addEventListener("click", () => {
+                const isOpen =
+                    historyToggle.getAttribute("aria-expanded") === "true";
+                const nextOpen = !isOpen;
+
+                historyToggle.setAttribute(
+                    "aria-expanded",
+                    String(nextOpen)
+                );
+
+                historyContent.hidden = !nextOpen;
+
+                const icon =
+                    historyToggle.querySelector(
+                        ".dashboard-orders-toggle-icon"
+                    );
+
+                if (icon) {
+                    icon.textContent = nextOpen ? "−" : "＋";
+                }
+            });
+        }
 
 
         dashboard.loadOrders();
@@ -1856,6 +2075,241 @@ dashboard.update =
        📦 MARK ORDER AS DELIVERED
        ===================================================== */
 
+    window.openYamOrderPayment = async function(orderId) {
+        const id = String(orderId ?? "").trim();
+
+        if (!id) {
+            alert("❌ የትዕዛዝ ID አልተገኘም።");
+            return;
+        }
+
+        const order = await yamFetchOrderById(id);
+
+        if (!order) {
+            alert("❌ ትዕዛዙ አልተገኘም።");
+            return;
+        }
+
+        const remaining = Math.max(Number(order.remaining || 0), 0);
+
+        if (remaining <= 0) {
+            alert("ℹ️ ይህ ትዕዛዝ ሙሉ ተከፍሏል።");
+            return;
+        }
+
+        document.getElementById("yamOrderPaymentModal")?.remove();
+
+        const modal = document.createElement("div");
+        modal.id = "yamOrderPaymentModal";
+
+        modal.innerHTML = `
+            <div class="yam-order-modal-overlay">
+                <div class="yam-order-modal">
+                    <div class="yam-order-modal-header">
+                        <h3>💰 የትዕዛዝ ክፍያ</h3>
+                        <button type="button"
+                            onclick="document.getElementById('yamOrderPaymentModal')?.remove()">
+                            ✕
+                        </button>
+                    </div>
+
+                    <div class="yam-order-form">
+                        <p><strong>👤 ደንበኛ:</strong>
+                            ${escapeHTML(order.customerName || "")}
+                        </p>
+
+                        <p><strong>🎁 ምርት:</strong>
+                            ${escapeHTML(
+                                order.productName ||
+                                order.product ||
+                                "ያልተጠቀሰ ምርት"
+                            )}
+                        </p>
+
+                        <p><strong>💵 የቀረው:</strong>
+                            <span id="yamPaymentRemaining">
+                                ${escapeHTML(formatBirr(remaining))}
+                            </span>
+                        </p>
+
+                        <label>
+                            💰 የክፍያ መጠን
+                            <input type="number"
+                                id="yamPaymentAmount"
+                                min="0.01"
+                                max="${remaining}"
+                                step="0.01"
+                                required>
+                        </label>
+
+                        <label>
+                            📅 የክፍያ ቀን
+                            <input type="date"
+                                id="yamPaymentDate"
+                                value="${new Date().toISOString().slice(0, 10)}"
+                                required>
+                        </label>
+
+                        <label>
+                            💳 የክፍያ ዘዴ
+                            <input type="text"
+                                id="yamPaymentMethod"
+                                placeholder="ጥሬ ገንዘብ / ባንክ / Telebirr">
+                        </label>
+
+                        <label>
+                            ℹ️ የክፍያ መረጃ
+                            <input type="text" id="yamPaymentInfo">
+                        </label>
+
+                        <label>
+                            📝 ማስታወሻ
+                            <textarea id="yamPaymentNote" rows="2"></textarea>
+                        </label>
+
+                        <label>
+                            🧾 የክፍያ ደረሰኝ ፎቶ
+                            <input type="file"
+                                id="yamPaymentReceipt"
+                                accept="image/*">
+                        </label>
+
+                        <div class="yam-order-modal-actions">
+                            <button type="button"
+                                id="yamPaymentSubmitBtn"
+                                class="yam-save-edit">
+                                💾 ክፍያውን መዝግብ
+                            </button>
+
+                            <button type="button"
+                                class="yam-cancel-edit"
+                                onclick="document.getElementById('yamOrderPaymentModal')?.remove()">
+                                መሰረዝ
+                            </button>
+                        </div>
+
+                        <p id="yamPaymentMessage"></p>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(modal);
+
+        document.getElementById("yamPaymentSubmitBtn").onclick =
+            async function() {
+                const amountInput =
+                    document.getElementById("yamPaymentAmount");
+                const amount = Number(amountInput?.value || 0);
+
+                if (!Number.isFinite(amount) || amount <= 0) {
+                    alert("❌ የክፍያ መጠን ከ0 በላይ ይሁን።");
+                    return;
+                }
+
+                if (amount > remaining) {
+                    alert(
+                        "❌ ከቀሪው በላይ መክፈል አይቻልም።\n" +
+                        "የቀረው: " + formatBirr(remaining)
+                    );
+                    return;
+                }
+
+                const formData = new FormData();
+
+                formData.append("amount", String(amount));
+                formData.append(
+                    "paymentDate",
+                    document.getElementById("yamPaymentDate").value
+                );
+                formData.append(
+                    "paymentMethod",
+                    document.getElementById("yamPaymentMethod").value
+                );
+                formData.append(
+                    "paymentInfo",
+                    document.getElementById("yamPaymentInfo").value
+                );
+                formData.append(
+                    "note",
+                    document.getElementById("yamPaymentNote").value
+                );
+
+                const receipt =
+                    document.getElementById("yamPaymentReceipt")
+                        .files?.[0];
+
+                if (receipt) {
+                    formData.append("receipt", receipt);
+                }
+
+                const button =
+                    document.getElementById("yamPaymentSubmitBtn");
+                const message =
+                    document.getElementById("yamPaymentMessage");
+
+                button.disabled = true;
+                message.textContent =
+                    "⏳ ክፍያው እየተመዘገበ ነው...";
+
+                try {
+                    const response = await fetch(
+                        "/api/orders/" +
+                            encodeURIComponent(id) +
+                            "/payments",
+                        {
+                            method: "POST",
+                            body: formData
+                        }
+                    );
+
+                    const data = await response.json();
+
+                    if (!response.ok || !data.success) {
+                        throw new Error(
+                            data.error ||
+                            "ክፍያውን መመዝገብ አልተቻለም።"
+                        );
+                    }
+
+                    message.textContent =
+                        "✅ ክፍያው ተመዝግቧል። ቀሪ: " +
+                        formatBirr(data.remaining);
+
+                    if (
+                        typeof window.dashboard?.loadOrders ===
+                        "function"
+                    ) {
+                        await window.dashboard.loadOrders();
+                    }
+
+                    if (Number(data.remaining || 0) <= 0) {
+                        document.getElementById(
+                            "yamOrderPaymentModal"
+                        )?.remove();
+                    } else {
+                        amountInput.value = "";
+                        amountInput.max = String(data.remaining);
+                        document.getElementById(
+                            "yamPaymentRemaining"
+                        ).textContent =
+                            formatBirr(data.remaining);
+                        button.disabled = false;
+                    }
+                } catch (error) {
+                    console.error(
+                        "❌ Order Payment Error:",
+                        error
+                    );
+                    message.textContent =
+                        "❌ " +
+                        (error.message ||
+                            "ክፍያውን መመዝገብ አልተቻለም።");
+                    button.disabled = false;
+                }
+            };
+    };
+
     window.markYamOrderDelivered = async function(orderId) {
 
         const id = String(orderId ?? "").trim();
@@ -2203,6 +2657,14 @@ dashboard.update =
 
                                     
 
+
+                                    <button
+                                        type="button"
+                                        onclick="openYamOrderPayment('${String(order.id)}')"
+                                        title="ክፍያ መመዝገብ"
+                                    >
+                                        💰
+                                    </button>
 
                                     <button
                                         type="button"
@@ -3016,6 +3478,7 @@ console.log(
 
         section.className =
             "yam-delivered-dashboard-section";
+        section.hidden = false;
 
         const ordersTable =
             document.querySelector(
@@ -3188,7 +3651,9 @@ console.log(
 
                             <th>ሽያጭ</th>
 
-                            <th>ወጪ</th>
+                            <th>የተከፈለው</th>
+                                            <th>ቀሪ ክፍያ</th>
+                                            <th>ወጪ</th>
 
                             <th>ትርፍ</th>
 
@@ -3293,6 +3758,8 @@ console.log(
                                                     order.totalAmount
                                                 )}
                                             </td>
+                                            <td>${formatBirr(order.deposit)}</td>
+                                            <td>${formatBirr(order.remaining)}</td>
 
 
                                             <td>
@@ -3336,7 +3803,7 @@ console.log(
                                 <tr>
 
                                     <td
-                                        colspan="11"
+                                        colspan="13"
                                         class="yam-delivered-empty"
                                     >
                                         📦 እስካሁን የተረከበ ስራ የለም።
@@ -3790,32 +4257,38 @@ console.log(
        INIT
        ===================================================== */
 
-    function initYamDeliveredDashboard() {
-
-        addYamDeliveredStyles();
-
-        loadYamDeliveredOrders();
-
-    }
 
 
-    if (
-        document.readyState ===
-        "loading"
-    ) {
-
-        document.addEventListener(
-            "DOMContentLoaded",
-            initYamDeliveredDashboard
-        );
-
-    } else {
-
-        initYamDeliveredDashboard();
-
-    }
 
 
+/* =====================================================
+   DELIVERY MODULE INITIALIZATION
+   ===================================================== */
+function initYamDeliveredDashboard() {
+    addYamDeliveredStyles();
+
+    const section = getYamDeliveredSection();
+    section.hidden = false;
+    section.style.display = "block";
+    section.setAttribute("aria-live", "polite");
+    section.innerHTML = `
+        <div class="yam-delivered-dashboard-header">
+            <h2>📦 የተረከቡ ስራዎች</h2>
+            <p>የተረከቡ ትዕዛዞች መረጃ እየተጫነ ነው...</p>
+        </div>
+    `;
+
+    loadYamDeliveredOrders();
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener(
+        "DOMContentLoaded",
+        initYamDeliveredDashboard
+    );
+} else {
+    initYamDeliveredDashboard();
+}
 
 /* =====================================================
    YAM SELF PRODUCTS DASHBOARD
@@ -4205,12 +4678,6 @@ async function loadYamSelfProductsDashboard() {
 window.loadYamSelfProductsDashboard =
     loadYamSelfProductsDashboard;
 
-document.addEventListener(
-    "DOMContentLoaded",
-    () => {
-        loadYamSelfProductsDashboard();
-    }
-);
 
 })();
 
@@ -4264,15 +4731,16 @@ document.addEventListener(
             return;
         }
 
-        const ordersSection =
-            document.querySelector(".dashboard-orders-section");
+        const dashboardCard = document.querySelector(
+            "#yamDashboardLauncher .dashboard-main-card"
+        );
 
-        if (!ordersSection) {
+        if (!dashboardCard) {
             setTimeout(createUniversalTrashUI, 500);
             return;
         }
 
-        const header = ordersSection.querySelector("h3");
+        const header = dashboardCard.querySelector("h3");
 
         if (!header) {
             setTimeout(createUniversalTrashUI, 500);
@@ -4315,7 +4783,7 @@ document.addEventListener(
                 '<p class="yam-universal-trash-empty">መጣያ እየተጫነ ነው...</p>' +
             '</div>';
 
-        ordersSection.insertAdjacentElement("afterend", panel);
+        dashboardCard.insertAdjacentElement("afterend", panel);
 
         document
             .getElementById("yamUniversalTrashClose")

@@ -3,7 +3,7 @@ const crypto = require("crypto");
 const router = express.Router();
 const { db } = require("./firebase");
 const { FieldValue } = require("firebase-admin/firestore");
-const { moveToUniversalTrash } = require("./trash-helper");
+const { moveSelfProductToUniversalTrash } = require("./trash-helper");
 const calculator = require("./universal-calculator");
 const {
   normalizeUnit,
@@ -135,15 +135,20 @@ router.get("/self-products", async (req, res) => {
             .orderBy("createdAt", "desc")
             .get();
 
-        const products = snapshot.docs.map(doc => {
-            const data = doc.data() || {};
+        const products = snapshot.docs
+            .filter(doc => {
+                const data = doc.data() || {};
+                return data.recordSection !== "trash" && !data.universalTrashId;
+            })
+            .map(doc => {
+                const data = doc.data() || {};
 
-            return {
-                id: doc.id,
-                ...data,
-                ...calculateProduct(data)
-            };
-        });
+                return {
+                    id: doc.id,
+                    ...data,
+                    ...calculateProduct(data)
+                };
+            });
 
         res.json({
             success: true,
@@ -189,6 +194,13 @@ router.get("/self-products/:id", async (req, res) => {
         }
 
         const data = doc.data() || {};
+
+        if (data.recordSection === "trash" || data.universalTrashId) {
+            return res.status(404).json({
+                success: false,
+                error: "ምርቱ አልተገኘም።"
+            });
+        }
 
         res.json({
             success: true,
@@ -270,6 +282,7 @@ router.post("/self-products", async (req, res) => {
             productType: clean(productType),
             productDescription: clean(productDescription),
             unit: normalizedUnit,
+            reservedQuantity: 0,
 
             ...money,
 
@@ -343,6 +356,14 @@ router.patch("/self-products/:id", async (req, res) => {
         }
 
         const old = existing.data() || {};
+
+        if (old.recordSection === "trash" || old.universalTrashId) {
+            return res.status(404).json({
+                success: false,
+                error: "ምርቱ አልተገኘም።"
+            });
+        }
+
         const body = req.body || {};
 
         const requestedUnit = Object.prototype.hasOwnProperty.call(body, "unit")
@@ -541,6 +562,12 @@ router.post("/self-products/:id/sales", async (req, res) => {
             }
 
             const product = productSnap.data() || {};
+
+            if (product.recordSection === "trash" || product.universalTrashId) {
+                const error = new Error("ምርቱ በTrash ውስጥ ስለሆነ ሽያጭ አይፈቀድም።");
+                error.statusCode = 404;
+                throw error;
+            }
 
             let productUnit;
             try {
@@ -792,6 +819,14 @@ router.get("/self-products/:id/sales", async (req, res) => {
             });
         }
 
+        const productData = productSnap.data() || {};
+        if (productData.recordSection === "trash" || productData.universalTrashId) {
+            return res.status(404).json({
+                success: false,
+                error: "ምርቱ አልተገኘም።"
+            });
+        }
+
         const snapshot = await productRef
             .collection("sales")
             .orderBy("saleDate", "desc")
@@ -870,19 +905,13 @@ router.delete("/self-products/:id", async (req, res) => {
 
         const data = existing.data() || {};
 
-        const result = await moveToUniversalTrash({
-            collection: "selfProducts",
+        const result = await moveSelfProductToUniversalTrash({
             id,
-            data,
-            type: "selfProduct",
             displayName:
                 data.name ||
                 data.productName ||
                 data.title ||
-                "Self Product",
-            extra: {
-                deletedFrom: "selfProducts"
-            }
+                "Self Product"
         });
 
         return res.json({

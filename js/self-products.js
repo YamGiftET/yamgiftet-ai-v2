@@ -1312,7 +1312,7 @@ async function getProduct(id) {
 
     window.deleteSelfProduct = async function(id) {
         const ok = confirm(
-            "ይህን ምርት ለመሰረዝ እርግጠኛ ነዎት?"
+            "ይህን ምርት ወደ Trash ለማዛወር እርግጠኛ ነዎት? ዋናው ምርትና የSales History መረጃዎች አይጠፉም።"
         );
 
         if (!ok) return;
@@ -1333,7 +1333,7 @@ async function getProduct(id) {
                 );
             }
 
-            alert("✅ ምርቱ ተሰርዟል።");
+            alert("✅ ምርቱ ወደ Universal Trash ተወስዷል።");
 
             await loadProducts();
 

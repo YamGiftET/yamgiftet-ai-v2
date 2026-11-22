@@ -3,7 +3,8 @@ const crypto = require("crypto");
 
 const router = express.Router();
 const { db } = require("./firebase");
-const { allocateFIFO } = require("./fifo-engine");
+const { ensureContact } = require("./contacts-routes");
+const { allocateAvailableFIFO } = require("./fifo-engine");
 const {
     normalizeUnit,
     getUnitFamily,
@@ -486,7 +487,7 @@ router.post("/productions", async (req, res) => {
                     requiredStockQuantity * unitCost;
 
                 if (trackedBatches.length > 0) {
-                    const fifoResult = allocateFIFO(
+                    const fifoResult = allocateAvailableFIFO(
                         trackedBatches,
                         requiredStockQuantity
                     );
@@ -548,7 +549,8 @@ router.post("/productions", async (req, res) => {
                             availableQuantity:
                                 newBatchQuantity,
                             status:
-                                newBatchQuantity === 0
+                                newBatchQuantity === 0 &&
+                                Number(batchDoc.reservedQuantity ?? 0) === 0
                                     ? "depleted"
                                     : "available",
                             updatedAt:
@@ -741,6 +743,27 @@ router.post("/productions", async (req, res) => {
                 duplicate: true,
                 productionId: result.productionId
             });
+        }
+
+        if (
+            sourceType === "customer_order" &&
+            result.production?.customer
+        ) {
+            try {
+                const contact = await ensureContact(
+                    result.production.customer.name,
+                    result.production.customer.phone
+                );
+                if (contact?.id) {
+                    await db.collection("productions").doc(result.productionId).update({
+                        contactId: contact.id,
+                        updatedAt: new Date().toISOString()
+                    });
+                    result.production.contactId = contact.id;
+                }
+            } catch (contactError) {
+                console.error("⚠️ Production Contact Link Error:", contactError);
+            }
         }
 
         return res.status(201).json({

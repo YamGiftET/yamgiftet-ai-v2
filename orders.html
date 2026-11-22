@@ -11,6 +11,7 @@
 
 <body>
 
+<!--
      YamGiftET Order Form
 ===================================== -->
 
@@ -179,6 +180,15 @@
                 min="0"
                 value="0"
                 oninput="calculateOrderAmounts()"
+            >
+        </div>
+
+        <div class="form-group">
+            <label>🧾 የቀብድ ደረሰኝ ፎቶ (ካለ)</label>
+            <input
+                type="file"
+                id="orderDepositReceipt"
+                accept="image/*"
             >
         </div>
 
@@ -373,7 +383,81 @@
 </section>
 
 
+
+<section id="orders-list-module" class="dashboard-orders-module">
+  <div class="dashboard-orders-section">
+    <h2>📦 የአሁኑ ትዕዛዞች</h2>
+    <div class="dashboard-table-wrapper">
+      <table class="dashboard-orders-table">
+        <thead>
+          <tr>
+            <th>ደንበኛ</th><th>ስልክ</th><th>ምርት</th>
+            <th>ብዛት / Unit</th><th>የትዕዛዝ ቀን</th>
+            <th>የመረከቢያ ቀን</th><th>⏳ ቀን ቀረ</th>
+            <th>ጠቅላላ</th><th>ተከፍሏል</th><th>ቀሪ</th>
+            <th>ትርፍ</th><th>ሁኔታ</th><th>📸 ፎቶ</th><th>⚙️ እርምጃ</th>
+          </tr>
+        </thead>
+        <tbody id="dashboardOrdersBody">
+          <tr><td colspan="14">ዝርዝሩ እየተጫነ ነው...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <section class="dashboard-orders-section dashboard-history-section">
+    <h2>📜 የትዕዛዝ ሂስትሪ</h2>
+    <div class="dashboard-table-wrapper">
+      <table class="dashboard-orders-table">
+        <thead>
+          <tr>
+            <th>ደንበኛ</th><th>ስልክ</th><th>ምርት</th>
+            <th>ጠቅላላ</th><th>የተከፈለ</th><th>ቀሪ</th>
+            <th>የተሟላበት ቀን</th><th>ሁኔታ</th><th>እርምጃ</th>
+          </tr>
+        </thead>
+        <tbody id="dashboardHistoryBody">
+          <tr><td colspan="9">የትዕዛዝ ሂስትሪ እየተጫነ ነው...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+
+
+<section id="delivered-orders" class="dashboard-orders-section">
+  <h2>📦 የተሰጡ ትዕዛዞች (Delivered Orders)</h2>
+  <div class="dashboard-orders-table-wrapper">
+    <table class="dashboard-orders-table">
+      <thead><tr>
+        <th>ደንበኛ</th><th>ስልክ</th><th>ምርት</th>
+        <th>ጠቅላላ ዋጋ</th><th>የተሰጠበት ቀን</th><th>ሁኔታ</th>
+      </tr></thead>
+      <tbody id="dashboardDeliveredBody">
+        <tr><td colspan="6">በመጫን ላይ...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="dashboard-orders-section">
+  <h2>🗑️ Universal Trash</h2>
+  <div class="dashboard-orders-table-wrapper">
+    <table class="dashboard-orders-table">
+      <thead><tr>
+        <th>መረጃ</th><th>ዓይነት</th><th>የተወሰደበት ቦታ</th>
+        <th>የተሰረዘበት ቀን</th>
+      </tr></thead>
+      <tbody id="universalTrashBody">
+        <tr><td colspan="4">በመጫን ላይ...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<script src="js/orders-list.js"></script>
 <script src="js/ethiopian-calendar.js"></script>
+<script src="js/orders-actions.js"></script>
 <script src="js/orders.js"></script>
 
 <script src="js/universal-calculator-ui.js"></script>

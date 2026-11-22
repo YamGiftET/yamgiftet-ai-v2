@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#123b32">
+<title>YamGiftET AI — የአቅራቢዎች ማዕከል</title>
+<link rel="stylesheet" href="style.css">
+
+<style>
+.supplier-page {
+    width: 100%;
+    max-width: 1500px;
+    box-sizing: border-box;
+    margin: 0 auto;
+    padding: 20px;
+    color: #172033;
+}
+.supplier-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 22px;
+}
+.supplier-header h1 {
+    margin: 0;
+    font-size: clamp(23px, 3vw, 32px);
+}
+.supplier-header p {
+    margin: 7px 0 0;
+    color: #64748b;
+}
+.supplier-panel {
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid #e1e7ed;
+    border-radius: 17px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgba(20,40,60,.05);
+}
+.supplier-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+}
+.supplier-stat {
+    min-width: 0;
+    padding: 17px;
+    border: 1px solid #e5eaf0;
+    border-radius: 14px;
+    background: #fff;
+}
+.supplier-stat span {
+    display: block;
+    color: #64748b;
+    font-size: 14px;
+}
+.supplier-stat strong {
+    display: block;
+    margin-top: 8px;
+    font-size: clamp(20px, 2.5vw, 27px);
+    overflow-wrap: anywhere;
+}
+.supplier-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin: 18px 0;
+}
+.supplier-search {
+    flex: 1;
+    min-width: 200px;
+}
+.supplier-search input,
+.supplier-form input,
+.supplier-form textarea {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 13px 14px;
+    border: 1px solid #d6dee8;
+    border-radius: 11px;
+    background: #fff;
+    font: inherit;
+    font-size: 16px;
+}
+.supplier-form label {
+    display: block;
+    min-width: 0;
+    font-weight: 650;
+}
+.supplier-form label input,
+.supplier-form label textarea {
+    display: block;
+    margin-top: 7px;
+    font-weight: 400;
+}
+.supplier-form textarea {
+    min-height: 85px;
+    resize: vertical;
+}
+.supplier-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 16px;
+}
+.supplier-form-grid .full-width {
+    grid-column: 1 / -1;
+}
+.supplier-btn {
+    min-height: 46px;
+    padding: 11px 17px;
+    border: 0;
+    border-radius: 11px;
+    background: #155b45;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.supplier-btn.secondary {
+    background: #edf2f7;
+    color: #263548;
+}
+.supplier-btn:focus-visible,
+.supplier-search input:focus-visible,
+.supplier-form input:focus-visible,
+.supplier-form textarea:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 2px;
+}
+.supplier-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,310px),1fr));
+    gap: 14px;
+}
+.supplier-card.expanded {
+    grid-column: 1 / -1;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.supplier-card {
+    min-width: 0;
+    padding: 17px;
+    border: 1px solid #e1e7ed;
+    border-radius: 15px;
+    background: #fff;
+}
+.supplier-name-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    max-width: 100%;
+    padding: 9px 15px;
+    border: 1px solid #cce5d9;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #eaf7f0, #f5faf7);
+    color: #155b45;
+    font: inherit;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: .2px;
+    text-align: left;
+    cursor: pointer;
+    transition: background .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.supplier-name-toggle:hover {
+    background: #dff1e7;
+    box-shadow: 0 4px 12px rgba(21,91,69,.12);
+    transform: translateY(-1px);
+}
+.supplier-name-toggle:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 3px;
+}
+.supplier-card.expanded .supplier-name-toggle {
+    background: linear-gradient(135deg, #155b45, #237a5d);
+    border-color: #155b45;
+    color: #fff;
+}
+
+.supplier-card h3 {
+    margin: 0 0 9px;
+    overflow-wrap: anywhere;
+}
+.supplier-card p {
+    margin: 7px 0;
+    color: #526174;
+    overflow-wrap: anywhere;
+}
+.supplier-section-title {
+    margin: 0 0 14px;
+    font-size: 20px;
+}
+.supplier-empty {
+    padding: 25px 14px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 13px;
+    color: #64748b;
+    text-align: center;
+}
+.supplier-hidden {
+    display: none !important;
+}
+@media (max-width: 760px) {
+    .supplier-page { padding: 13px; }
+    .supplier-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .supplier-panel { padding: 15px; }
+}
+@media (max-width: 420px) {
+    .supplier-form-grid { grid-template-columns: 1fr; }
+    .supplier-form-grid .full-width { grid-column: auto; }
+    .supplier-toolbar { align-items: stretch; }
+    .supplier-search { min-width: 100%; }
+    .supplier-toolbar .supplier-btn { width: 100%; }
+}
+@media (orientation: landscape) and (max-width: 950px) {
+    .supplier-page { padding: 12px; }
+    .supplier-stats { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .supplier-form-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (min-width: 1100px) {
+    .supplier-page { padding: 28px; }
+    .supplier-main-grid {
+        display: grid;
+        grid-template-columns: minmax(300px, .8fr) minmax(0, 1.7fr);
+        align-items: start;
+        gap: 20px;
+    }
+}
+
+/* Initial supplier payment date and time layout */
+.supplier-card #supplierPurchasePaymentDate {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin: 7px 0 12px;
+}
+.supplier-payment-time {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+    margin: 7px 0 14px;
+    align-items: center;
+}
+.supplier-payment-time select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 12px 7px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #fff;
+    font-size: 15px;
+}
+@media (max-width: 360px) {
+    .supplier-payment-time {
+        gap: 5px;
+    }
+    .supplier-payment-time select {
+        padding: 11px 3px;
+        font-size: 14px;
+    }
+}
+
+
+/* Modern supplier purchase and payment forms */
+form.supplier-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: clamp(16px, 3vw, 25px);
+    border: 1px solid #dce8e3;
+    border-radius: 18px;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbfa 100%);
+    box-shadow: 0 8px 24px rgba(18, 59, 50, .07);
+}
+form.supplier-card > label {
+    display: block;
+    margin-top: 8px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid #e8efec;
+    color: #24483d;
+    font-size: 14px;
+    font-weight: 700;
+}
+form.supplier-card > input:not([type="hidden"]),
+form.supplier-card > select,
+form.supplier-card > textarea,
+form.supplier-card div:not([hidden]) > input,
+form.supplier-card div:not([hidden]) > select {
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    box-sizing: border-box;
+    padding: 11px 13px;
+    border: 1px solid #d4e0da;
+    border-radius: 11px;
+    background: #fff;
+    color: #172033;
+    font: inherit;
+    font-size: 15px;
+}
+form.supplier-card input:focus,
+form.supplier-card select:focus,
+form.supplier-card textarea:focus {
+    outline: 3px solid rgba(21, 91, 69, .14);
+    border-color: #27785d;
+}
+form.supplier-card h4 {
+    margin: 20px 0 5px;
+    padding: 12px 13px;
+    border-left: 4px solid #27815f;
+    border-radius: 8px;
+    background: #edf7f1;
+    color: #155b45;
+    font-size: 16px;
+}
+form.supplier-card > button {
+    width: 100%;
+    min-height: 49px;
+    margin-top: 15px;
+    padding: 12px 16px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #17664d, #104b3b);
+    color: #fff;
+    font: inherit;
+    font-weight: 750;
+    cursor: pointer;
+    box-shadow: 0 5px 13px rgba(21, 91, 69, .17);
+}
+form.supplier-card > button:active {
+    transform: translateY(1px);
+}
+form.supplier-card #supplierPaymentPurchaseInfo {
+    margin: 8px 0;
+    padding: 12px;
+    border-color: #dce8e3;
+    background: #f1f8f4;
+}
+form.supplier-card .supplier-payment-time,
+form.supplier-card .supplier-form-grid {
+    min-width: 0;
+}
+@media (max-width: 420px) {
+    form.supplier-card {
+        padding: 13px;
+        gap: 8px;
+    }
+    form.supplier-card > label {
+        font-size: 13px;
+    }
+}
+
+
+/* Modern supplier payment history title */
+.supplier-history-section {
+    margin: 16px 0;
+    border: 1px solid #cfe5d8;
+    border-radius: 15px;
+    overflow: hidden;
+    background: #f7fbf8;
+    box-shadow: 0 5px 16px rgba(21, 91, 69, .08);
+}
+.supplier-history-section > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 15px 17px;
+    background: linear-gradient(135deg, #e5f4eb, #f4faf6);
+    color: #155b45;
+    font-size: 17px;
+    font-weight: 800;
+    cursor: pointer;
+    list-style: none;
+}
+.supplier-history-section > summary::-webkit-details-marker {
+    display: none;
+}
+.supplier-history-section > summary::after {
+    content: "＋";
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    border-radius: 50%;
+    background: #d2eadb;
+    color: #155b45;
+    font-size: 18px;
+}
+.supplier-history-section[open] > summary {
+    background: linear-gradient(135deg, #155b45, #237a5d);
+    color: #fff;
+}
+.supplier-history-section[open] > summary::after {
+    content: "−";
+    background: rgba(255,255,255,.2);
+    color: #fff;
+}
+.supplier-history-content {
+    padding: 12px;
+}
+
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@bekim_2121/ethiopian-datepicker@1.1.6/dist/ethiopian-datepicker.css">
+<script src="https://cdn.jsdelivr.net/npm/@bekim_2121/ethiopian-datepicker@1.1.6/dist/ethiopian-datepicker.js"></script>
+</head>
+
+<body>
+<main class="supplier-page">
+
+    <header class="supplier-header">
+        <div>
+            <h1>🏭 የአቅራቢዎች ማዕከል</h1>
+            <p>የአቅራቢ መረጃ • ግዢ • ክፍያ • የዕዳ ቁጥጥር</p>
+        </div>
+        <button class="supplier-btn secondary" type="button"
+            onclick="window.location.href='dashboard.html'">← ወደ Dashboard</button>
+    </header>
+
+    <section class="supplier-stats" aria-label="የአቅራቢ ማጠቃለያ">
+        <article class="supplier-stat">
+            <span>🏭 ጠቅላላ አቅራቢዎች</span>
+            <strong id="supplierTotal">0</strong>
+        </article>
+        <article class="supplier-stat">
+            <span>🛒 ጠቅላላ ግዢ</span>
+            <strong id="supplierPurchaseTotal">0.00 ብር</strong>
+        </article>
+        <article class="supplier-stat">
+            <span>💵 ጠቅላላ ክፍያ</span>
+            <strong id="supplierPaidTotal">0.00 ብር</strong>
+        </article>
+        <article class="supplier-stat">
+            <span>⏳ ቀሪ ዕዳ</span>
+            <strong id="supplierDueTotal">0.00 ብር</strong>
+        </article>
+    </section>
+
+    <div class="supplier-main-grid">
+
+        <section class="supplier-panel">
+            <h2 class="supplier-section-title" id="supplierFormTitle">➕ አዲስ አቅራቢ መመዝገብ</h2>
+
+            <form id="supplierForm" class="supplier-form">
+                <div class="supplier-form-grid">
+                    <label class="full-width">
+                        የአቅራቢ ሙሉ ስም *
+                        <input id="supplierName" name="name" type="text"
+                            maxlength="120" required placeholder="የአቅራቢውን ስም ያስገቡ">
+                    </label>
+
+                    <label>
+                        ስልክ ቁጥር
+                        <input id="supplierPhone" name="phone" type="tel"
+                            maxlength="30" placeholder="09...">
+                    </label>
+
+                    <label>
+                        ኢሜይል
+                        <input id="supplierEmail" name="email" type="email"
+                            maxlength="160" placeholder="example@email.com">
+                    </label>
+
+                    <label class="full-width">
+                        አድራሻ
+                        <textarea id="supplierAddress" name="address"
+                            maxlength="500" placeholder="የአቅራቢው አድራሻ"></textarea>
+                    </label>
+                </div>
+
+                <div class="supplier-toolbar">
+                    <button class="supplier-btn" id="supplierSaveBtn" type="submit">
+                        💾 አቅራቢ አስቀምጥ
+                    </button>
+                    <button class="supplier-btn secondary" id="supplierCancelEdit"
+                        type="button" hidden>ሰርዝ</button>
+                </div>
+                <p id="supplierFormMessage" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+
+        <section class="supplier-panel">
+            <h2 class="supplier-section-title">📋 የአቅራቢዎች ዝርዝር</h2>
+
+            <div class="supplier-toolbar">
+                <div class="supplier-search">
+                    <input id="supplierSearch" type="search"
+                        placeholder="🔎 በስም ወይም በስልክ ፈልግ"
+                        aria-label="አቅራቢ ፈልግ">
+                </div>
+                <button class="supplier-btn secondary" id="supplierRefresh"
+                    type="button">🔄 አድስ</button>
+            </div>
+
+            <div id="supplierList" class="supplier-list" aria-live="polite">
+                <div class="supplier-empty">የአቅራቢ መረጃ በመጫን ላይ...</div>
+            </div>
+        </section>
+
+    </div>
+
+    <section id="supplierDetailsPanel" class="supplier-panel" style="margin-top:20px">
+        <h2 class="supplier-section-title">📚 የአቅራቢ ግዢና ክፍያ ታሪክ</h2>
+        <div id="supplierDetails" class="supplier-empty">
+            ዝርዝሩን ለማየት ከላይ ያለውን አቅራቢ ይምረጡ።
+        </div>
+    </section>
+
+</main>
+
+<script src="js/suppliers.js"></script>
+<script src="js/auth-guard.js"></script>
+</body>
+</html>

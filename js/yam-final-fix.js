@@ -86,99 +86,57 @@
        ========================================================= */
 
     window.markYamOrderDelivered = async function (orderId) {
+        const id = String(orderId ?? "").trim();
+
+        if (!id) {
+            alert("❌ የትዕዛዝ ID አልተገኘም።");
+            return;
+        }
+
+        if (!window.confirm("📦 ይህ ስራ ለደንበኛው ተረክቧል?")) {
+            return;
+        }
+
         try {
-            const orders = await getOrdersFromAPI();
-
-            const order = orders.find(
-                item =>
-                    String(item.id) === String(orderId)
-            );
-
-            if (!order) {
-                alert("❌ ትዕዛዙ አልተገኘም።");
-                return;
-            }
-
-            const confirmed = confirm(
-                "📦 ይህ ስራ ለደንበኛው ተረክቧል?"
-            );
-
-            if (!confirmed) {
-                return;
-            }
-
-            const now = new Date().toISOString();
-
-            const updatedOrder = {
-                ...order,
-
-                status: "ተሰጥቷል",
-
-                deliveryStatus: "delivered",
-
-                orderStatus: "ተሰጥቷል",
-
-                delivered: true,
-
-                isDelivered: true,
-
-                completed: true,
-
-                deliveredAt: now,
-
-                deliveryDate: now,
-
-                deliveredDate: now
-            };
-
             const response = await fetch(
-                "/api/orders/" +
-                encodeURIComponent(orderId),
+                "/api/orders/" + encodeURIComponent(id),
                 {
                     method: "PATCH",
-
                     headers: {
-                        "Content-Type":
-                            "application/json"
+                        "Content-Type": "application/json"
                     },
-
-                    body: JSON.stringify(
-                        updatedOrder
-                    )
+                    body: JSON.stringify({
+                        status: "ተሰጥቷል"
+                    })
                 }
             );
 
-            const result = await response.json();
+            const data = await response.json();
 
-            if (!response.ok || !result.success) {
+            if (!response.ok || !data.success) {
                 throw new Error(
-                    result.error ||
-                    "Delivery update failed"
+                    data.error || "Delivered update failed"
                 );
             }
 
             alert(
                 "✅ ስራው ተረክቧል።\n\n" +
-                "📦 ወደ 'የተረከቡ ስራዎች' ይገባል።"
+                "📦 ወደ የተረከቡ ስራዎች ተዛውሯል።"
             );
 
-            /*
-             * እዚህ reload እናደርጋለን።
-             * Firebase/API ላይ የተመዘገበውን
-             * አዲስ status እንዲያነብ።
-             */
-            window.location.reload();
-
+            if (
+                window.dashboard &&
+                typeof window.dashboard.loadOrders === "function"
+            ) {
+                await window.dashboard.loadOrders();
+            } else {
+                window.location.reload();
+            }
         } catch (error) {
-
-            console.error(
-                "❌ FINAL DELIVERY ERROR:",
-                error
-            );
-
+            console.error("❌ Mark Delivered Error:", error);
             alert(
-                "❌ ተረክቧል ሁኔታን ማስቀመጥ አልተቻለም።\n\n" +
-                error.message
+                "❌ ስራውን እንደተረከበ ማስመዝገብ አልተቻለም።\n\n" +
+                (error.message || error)
             );
         }
     };

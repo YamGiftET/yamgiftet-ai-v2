@@ -325,7 +325,22 @@ const contactUpload = multer({
 
 router.post(
     "/contacts/:id/photo",
-    contactUpload.single("photo"),
+    (req, res, next) => {
+        contactUpload.single("photo")(req, res, error => {
+            if (error) {
+                const tooLarge = error.code === "LIMIT_FILE_SIZE";
+
+                return res.status(tooLarge ? 413 : 400).json({
+                    success: false,
+                    error: tooLarge
+                        ? "የContact ፎቶ ከ5MB መብለጥ የለበትም።"
+                        : error.message || "የፎቶ ማስገባት ስህተት ተፈጥሯል።"
+                });
+            }
+
+            next();
+        });
+    },
     async (req, res) => {
         try {
             const id = clean(req.params.id);
@@ -348,6 +363,16 @@ router.post(
             const snap = await ref.get();
 
             if (!snap.exists) {
+                if (req.file?.path) {
+                    try {
+                        fs.unlinkSync(req.file.path);
+                    } catch (cleanupError) {
+                        if (cleanupError.code !== "ENOENT") {
+                            console.error("Contact Photo Cleanup Error:", cleanupError);
+                        }
+                    }
+                }
+
                 return res.status(404).json({
                     success: false,
                     error: "Contact አልተገኘም።"
@@ -407,7 +432,7 @@ const recordingStorage = multer.diskStorage({
 
 const recordingUpload = multer({
     storage: recordingStorage,
-    limits: { fileSize: 50 * 1024 * 1024 },
+     
     fileFilter: (req, file, cb) => {
         if (file && file.mimetype && file.mimetype.startsWith("audio/")) {
             cb(null, true);
@@ -495,12 +520,37 @@ router.delete("/contacts/:id/recordings/:recordingId", async (req, res) => {
         res.status(500).json({ success: false, error: error.message });
     }
 });
-router.post("/contacts/:id/recordings", recordingUpload.single("recording"), async (req, res) => {
+router.post(
+    "/contacts/:id/recordings",
+    (req, res, next) => {
+        recordingUpload.single("recording")(req, res, error => {
+            if (error) {
+                const tooLarge = error.code === "LIMIT_FILE_SIZE";
+                return res.status(tooLarge ? 413 : 400).json({
+                    success: false,
+                    error: tooLarge
+                        ? "የRecording ፋይል መጠን ገደቡን አልፏል።"
+                        : error.message || "የRecording ማስገባት ስህተት ተፈጥሯል።"
+                });
+            }
+            next();
+        });
+    },
+    async (req, res) => {
     try {
         const id = clean(req.params.id);
         const snap = await db.collection("contacts").doc(id).get();
 
         if (!snap.exists) {
+            if (req.file?.path) {
+                try {
+                    fs.unlinkSync(req.file.path);
+                } catch (cleanupError) {
+                    if (cleanupError.code !== "ENOENT") {
+                        console.error("Contact Recording Cleanup Error:", cleanupError);
+                    }
+                }
+            }
             return res.status(404).json({ success: false, error: "Contact አልተገኘም።" });
         }
 

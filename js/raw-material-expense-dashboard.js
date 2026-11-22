@@ -1508,16 +1508,30 @@
                     >
                 </label>
 
+                ${
+                    id
+                        ? `
                 <label>
                     አቅራቢ
                     <input
                         name="supplier"
-                        value="${esc(
-                            material.supplier ||
-                            ""
-                        )}"
+                        value="${esc(material.supplier || "")}"
                     >
                 </label>
+                        `
+                        : `
+                <label>
+                    አቅራቢ (አማራጭ)
+                    <select
+                        name="supplierId"
+                        id="initialPurchaseSupplierId"
+                    >
+                        <option value="">አቅራቢ ይምረጡ</option>
+                    </select>
+                    <small id="initialPurchaseSupplierMessage"></small>
+                </label>
+                        `
+                }
 
                 <label>
                     ማብራሪያ
@@ -1576,6 +1590,54 @@
             document.getElementById(
                 "yamMaterialForm"
             );
+
+        const initialPurchaseSupplierSelect =
+            form?.querySelector(
+                "#initialPurchaseSupplierId"
+            );
+
+        const initialPurchaseSupplierMessage =
+            form?.querySelector(
+                "#initialPurchaseSupplierMessage"
+            );
+
+        if (initialPurchaseSupplierSelect) {
+            api(`${API}/suppliers`)
+                .then(supplierData => {
+                    const suppliers =
+                        Array.isArray(supplierData.suppliers)
+                            ? supplierData.suppliers
+                            : [];
+
+                    suppliers.forEach(supplier => {
+                        if (!supplier.id || !supplier.name) return;
+
+                        const option =
+                            document.createElement("option");
+
+                        option.value = supplier.id;
+                        option.textContent = supplier.name;
+
+                        initialPurchaseSupplierSelect.appendChild(
+                            option
+                        );
+                    });
+
+                    if (
+                        suppliers.length === 0 &&
+                        initialPurchaseSupplierMessage
+                    ) {
+                        initialPurchaseSupplierMessage.textContent =
+                            "አቅራቢ አልተመዘገበም።";
+                    }
+                })
+                .catch(() => {
+                    if (initialPurchaseSupplierMessage) {
+                        initialPurchaseSupplierMessage.textContent =
+                            "የአቅራቢ ዝርዝር መጫን አልተቻለም።";
+                    }
+                });
+        }
 
         /* =====================================================
            RAW MATERIAL PHOTO PICKER
@@ -1801,8 +1863,8 @@
                             unitCost:
                                 number(body.unitCost),
 
-                            supplier:
-                                body.supplier || "",
+                            supplierId:
+                                body.supplierId || "",
 
                             notes:
                                 body.description || "",
@@ -1855,7 +1917,7 @@
         );
     }
 
-    function showPurchaseModal(materialId) {
+    async function showPurchaseModal(materialId) {
         const material =
             materials.find(
                 item => item.id === materialId
@@ -2120,8 +2182,11 @@
                 )}
 
                 <label>
-                    አቅራቢ
-                    <input name="supplier">
+                    አቅራቢ (አማራጭ)
+                    <select name="supplierId" id="purchaseSupplierId">
+                        <option value="">አቅራቢ ይምረጡ</option>
+                    </select>
+                    <small id="purchaseSupplierMessage"></small>
                 </label>
 
                 <label>
@@ -2142,6 +2207,43 @@
 
           const form =
               document.getElementById("yamPurchaseForm");
+
+          const supplierSelect =
+              form.querySelector("#purchaseSupplierId");
+
+          const supplierMessage =
+              form.querySelector("#purchaseSupplierMessage");
+
+          api(`${API}/suppliers`)
+              .then(supplierData => {
+                  const suppliers =
+                      Array.isArray(supplierData.suppliers)
+                          ? supplierData.suppliers
+                          : [];
+
+                  suppliers.forEach(supplier => {
+                      if (!supplier.id || !supplier.name) return;
+
+                      const option =
+                          document.createElement("option");
+
+                      option.value = supplier.id;
+                      option.textContent = supplier.name;
+
+                      supplierSelect.appendChild(option);
+                  });
+
+                  if (suppliers.length === 0 && supplierMessage) {
+                      supplierMessage.textContent =
+                          "አቅራቢ አልተመዘገበም።";
+                  }
+              })
+              .catch(error => {
+                  if (supplierMessage) {
+                      supplierMessage.textContent =
+                          "የአቅራቢ ዝርዝር መጫን አልተቻለም፤ ግዢውን ያለ አቅራቢ መቀጠል ይችላሉ።";
+                  }
+              });
 
           const purchaseQuantityInput =
               form.querySelector('input[name="quantity"]');
@@ -3064,6 +3166,11 @@
     }
 
     function init() {
+        // Do not mount the Raw Material & Expenses panel on the main Dashboard.
+        if (document.getElementById("yamDashboardLauncher")) {
+            return;
+        }
+
         addStyles();
         createSection();
         loadRawExpenseDashboard();

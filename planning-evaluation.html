@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#173d35">
+  <title>YamGiftET AI | Planning & Evaluation</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="planning-evaluation.css">
+</head>
+<body>
+  <header class="dashboard-header planning-header">
+    <a class="planning-back" href="dashboard.html">← ወደ Dashboard</a>
+    <h1>🎯 የዕቅድና ግምገማ ማዕከል</h1>
+    <p>ዕቅድ ይመዝግቡ፣ ውጤትን ይገምግሙ፣ እድገትንና ቀሪ ጊዜን ይቆጣጠሩ።</p>
+    <div class="planning-today">
+      <span>የዛሬ ቀን</span>
+      <strong id="planningToday">በመጫን ላይ…</strong>
+    </div>
+  </header>
+
+  <main class="planning-page">
+    <section class="planning-stats" aria-label="የዕቅድ ማጠቃለያ">
+      <article class="planning-stat">
+        <span>📋 ጠቅላላ ዕቅዶች</span>
+        <strong id="planningTotal">—</strong>
+      </article>
+      <article class="planning-stat">
+        <span>🟢 በሂደት ላይ</span>
+        <strong id="planningActive">—</strong>
+      </article>
+      <article class="planning-stat">
+        <span>✅ የተሳኩ</span>
+        <strong id="planningAchieved">—</strong>
+      </article>
+      <article class="planning-stat">
+        <span>🔴 ጊዜ ያለፈባቸው</span>
+        <strong id="planningOverdue">—</strong>
+      </article>
+    </section>
+
+    <section class="planning-panel" id="planningFormPanel">
+      <div class="planning-section-heading">
+        <div>
+          <h2 id="planningFormTitle">➕ አዲስ ዕቅድ መመዝገብ</h2>
+          <p>የሚለካ ግብ፣ የጊዜ ወሰንና የዕቅዱን ዓላማ ያስገቡ።</p>
+        </div>
+      </div>
+
+      <form id="planningForm" class="planning-form">
+        <input type="hidden" id="planningEditId">
+
+        <div class="planning-form-grid">
+          <div class="planning-field planning-field-wide">
+            <label for="planningTitle">የዕቅድ ርዕስ *</label>
+            <input id="planningTitle" name="title" type="text" maxlength="180"
+                   placeholder="ለምሳሌ፦ የወሩ የሽያጭ ግብ" required>
+          </div>
+
+          <div class="planning-field">
+            <label for="planningMetric">የሚለካው መለኪያ *</label>
+            <select id="planningMetric" name="metric" required>
+              <option value="sales">የሽያጭ መጠን</option>
+              <option value="orders">የትዕዛዝ ዋጋ</option>
+              <option value="expenses">ወጪ</option>
+              <option value="purchases">ግዢ</option>
+              <option value="raw_material_purchases">የጥሬ ዕቃ ግዢ</option>
+              <option value="production">የምርት መጠን</option>
+            </select>
+          </div>
+
+          <div class="planning-field" id="planningSupplierField" hidden>
+            <label for="planningSupplierId">አቅራቢ</label>
+            <select id="planningSupplierId" name="supplierId">
+              <option value="">ሁሉም አቅራቢዎች</option>
+            </select>
+          </div>
+
+          <div class="planning-field">
+            <label for="planningTarget">የታቀደ ግብ *</label>
+            <input id="planningTarget" name="target" type="number"
+                   min="0" step="any" inputmode="decimal" placeholder="0" required>
+          </div>
+
+          <div class="planning-field">
+            <label for="planningUnit">የመለኪያ አሃድ</label>
+            <input id="planningUnit" name="unit" type="text" maxlength="40"
+                   placeholder="ለምሳሌ፦ ETB፣ ትዕዛዝ፣ ቁጥር">
+          </div>
+
+          <div class="planning-field">
+            <label for="planningPeriod">የዕቅድ ወቅት *</label>
+            <select id="planningPeriod" name="periodType" required>
+              <option value="daily">ዕለታዊ</option>
+              <option value="weekly">ሳምንታዊ</option>
+              <option value="monthly">ወርሃዊ</option>
+              <option value="quarterly">የሩብ ዓመት</option>
+              <option value="yearly">ዓመታዊ</option>
+              <option value="custom">ብጁ ጊዜ</option>
+            </select>
+          </div>
+
+          <div class="planning-field">
+            <label for="planningStartDate">የመጀመሪያ ቀን *</label>
+            <input id="planningStartDate" name="startDate" type="date" required>
+            <small class="planning-date-ethiopian" id="planningStartEthiopian"></small>
+          </div>
+
+          <div class="planning-field">
+            <label for="planningEndDate">የመጨረሻ ቀን *</label>
+            <input id="planningEndDate" name="endDate" type="date" required>
+            <small class="planning-date-ethiopian" id="planningEndEthiopian"></small>
+          </div>
+
+          <div class="planning-field planning-field-wide">
+            <label for="planningNotes">ማብራሪያ / የሚጠበቀው ውጤት</label>
+            <textarea id="planningNotes" name="notes" rows="4" maxlength="4000"
+                      placeholder="የዕቅዱ ዓላማ፣ የሚያስፈልጉ ሀብቶች፣ ስጋቶችና ማስታወሻዎች…"></textarea>
+          </div>
+        </div>
+
+        <div class="planning-form-actions">
+          <button class="planning-button planning-button-primary" id="planningSubmit" type="submit">
+            💾 ዕቅድ መዝግብ
+          </button>
+          <button class="planning-button planning-button-secondary" id="planningCancelEdit"
+                  type="button" hidden>ለውጡን ተወው</button>
+          <button class="planning-button planning-button-secondary" id="planningReload"
+                  type="button">↻ እንደገና ጫን</button>
+        </div>
+        <p id="planningFormMessage" class="planning-message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="planning-panel">
+      <div class="planning-section-heading">
+        <div>
+          <h2>📊 የዕቅድ ዝርዝርና ግምገማ</h2>
+          <p>የግብ ስኬትን፣ የቀረ ግብንና የጊዜ ሁኔታን ይከታተሉ።</p>
+        </div>
+      </div>
+
+      <div class="planning-filters">
+        <label class="planning-filter-search">
+          <span>🔎 ፈልግ</span>
+          <input id="planningSearch" type="search" placeholder="በዕቅድ ርዕስ ፈልግ…">
+        </label>
+        <label>
+          <span>የዕቅድ ሁኔታ</span>
+          <select id="planningStatusFilter">
+            <option value="">ሁሉም ዕቅዶች</option>
+            <option value="not_started">ያልተጀመረ</option>
+            <option value="in_progress">በሂደት ላይ</option>
+            <option value="at_risk">ስጋት ያለበት</option>
+            <option value="achieved">የተሳካ</option>
+            <option value="overdue">ጊዜ ያለፈበት</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="planningListMessage" class="planning-message" role="status" aria-live="polite"></div>
+      <div id="planningList" class="planning-list">
+        <p class="planning-empty">ዕቅዶች በመጫን ላይ…</p>
+      </div>
+    </section>
+
+    <section class="planning-panel" id="planningEvaluationPanel" hidden>
+      <div class="planning-section-heading">
+        <div>
+          <h2>🧮 የዕቅድ ዝርዝር ግምገማ</h2>
+          <p id="planningEvaluationSubtitle">የታቀደውንና ትክክለኛውን ውጤት ያወዳድሩ።</p>
+        </div>
+        <button type="button" class="planning-button planning-button-secondary"
+                id="planningCloseEvaluation">ዝጋ</button>
+      </div>
+      <div id="planningEvaluationContent"></div>
+      <div class="planning-history">
+        <h3>🕘 የለውጥ ታሪክ</h3>
+        <div id="planningHistoryContent">ታሪክ እየተጫነ ነው…</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/ethiopian-calendar.js"></script>
+  <script src="planning-evaluation.js"></script>
+  <script src="js/auth-guard.js"></script>
+</body>
+</html>

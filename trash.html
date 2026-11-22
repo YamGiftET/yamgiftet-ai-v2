@@ -154,7 +154,6 @@
 
         <div class="actions">
           <button class="refresh" id="refreshBtn">🔄 Refresh</button>
-          <button class="empty" id="emptyBtn">🧹 Empty Trash</button>
           <button class="back" onclick="history.back()">↩️ ተመለስ</button>
         </div>
       </div>
@@ -258,11 +257,9 @@
                   ♻️ Restore
                 </button>
 
-                <button
-                  class="permanent"
-                  data-id="${id}">
-                  🗑️ Permanently Delete
-                </button>
+                ${item.trashType === "reservation"
+              ? '<small>🔒 Reservation በቋሚነት አይሰረዝም።</small>'
+              : '<button class="permanent" data-id="' + id + '">🗑️ Permanently Delete</button>'}
               </div>
             </article>
           `;
@@ -488,10 +485,6 @@
     document
       .getElementById("refreshBtn")
       .addEventListener("click", loadTrash);
-
-    document
-      .getElementById("emptyBtn")
-      .addEventListener("click", emptyTrash);
 
     loadTrash();
   </script>

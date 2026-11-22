@@ -1,5 +1,6 @@
 const { initializeApp, getApps, cert } = require("firebase-admin/app");
 const { getFirestore } = require("firebase-admin/firestore");
+const { getAuth } = require("firebase-admin/auth");
 const path = require("path");
 const fs = require("fs");
 
@@ -24,7 +25,10 @@ const firebaseApp =
 
 const db = getFirestore(firebaseApp);
 
+const adminAuth = getAuth(firebaseApp);
+
 module.exports = {
   firebaseApp,
-  db
+  db,
+  adminAuth
 };

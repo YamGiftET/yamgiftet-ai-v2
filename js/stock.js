@@ -188,6 +188,7 @@
         type === "OUT" ||
         type === "LOSS" ||
         type === "CONSUMPTION" ||
+        type === "PICKUP" ||
         type === "VOID_REVERSAL_OUT"
       ) {
         stockOut += quantity;

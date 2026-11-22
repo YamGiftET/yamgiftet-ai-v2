@@ -165,6 +165,8 @@
 
             const photoInput = el("orderPhoto");
             const photoFile = photoInput?.files?.[0] || null;
+            const depositReceiptInput = el("orderDepositReceipt");
+            const depositReceiptFile = depositReceiptInput?.files?.[0] || null;
 
             const formData = new FormData();
 
@@ -217,6 +219,10 @@
 
             if (photoFile) {
                 formData.append("photo", photoFile);
+            }
+
+            if (depositReceiptFile) {
+                formData.append("depositReceipt", depositReceiptFile);
             }
 
             console.log("📦 ትዕዛዝ እየተላከ ነው...");

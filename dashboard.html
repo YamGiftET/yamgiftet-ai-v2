@@ -11,6 +11,15 @@ body.yam-dashboard-closed main > section:not(#yamDashboardLauncher):not(#yamMana
     display: none;
 }
 
+body.yam-dashboard-closed #yamManagementAI {
+    display: block !important;
+}
+
+    /* Allow delivered orders section to show when opened */
+    body.yam-dashboard-closed #yamDeliveredDashboardSection:not([hidden]) {
+        display: block !important;
+    }
+
 body.yam-dashboard-closed .yam-launcher-grid .yam-app-card:not(.yam-card-main) {
     display: grid !important;
 }
@@ -22,12 +31,11 @@ body.yam-dashboard-open main > section:not(#yamDashboardLauncher) {
 body.yam-dashboard-open .yam-launcher-grid .yam-app-card:not(.yam-card-main) {
     display: grid;
 }
-body.yam-dashboard-closed .dashboard-main-card { display: none !important; }
-body.yam-dashboard-closed #yamManagementAI {
-    display: block !important;
-}
 
 .yam-management-ai {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow-x: hidden;
     width: 100%;
     margin-top: 24px;
     padding: 26px;
@@ -80,14 +88,56 @@ body.yam-dashboard-closed #yamManagementAI {
 }
 
 .yam-management-ai-result {
-    min-height: 420px;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-wrap: anywhere;
+    min-height: 0;
+    height: auto;
     max-height: none;
     overflow-y: visible;
     padding: 22px;
     border: 1px solid #e1e5eb;
     border-radius: 16px;
     background: #fafbfc;
-    overscroll-behavior: contain;
+    overscroll-behavior: auto;
+}
+
+
+/* Management AI report: responsive text wrapping */
+.yam-management-ai-result,
+.yam-management-ai-result p,
+.yam-management-ai-result li,
+.yam-management-ai-result h1,
+.yam-management-ai-result h2,
+.yam-management-ai-result h3,
+.yam-management-ai-result h4,
+.yam-management-ai-result th,
+.yam-management-ai-result td,
+.yam-management-ai-result code {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: normal;
+    white-space: normal;
+}
+
+.yam-management-ai-result table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+.yam-management-ai-result th,
+.yam-management-ai-result td {
+    white-space: normal;
+}
+
+.yam-management-ai-result code {
+    display: inline;
 }
 
 .yam-management-ai-empty {
@@ -120,9 +170,150 @@ body.yam-dashboard-closed #yamManagementAI {
     }
 
     .yam-management-ai-result {
-        min-height: 360px;
-        max-height: 650px;
+        min-height: 0;
+        max-height: none;
+        height: auto;
+        overflow: visible;
+        overflow-wrap: anywhere;
         padding: 16px;
+    }
+}
+
+
+/* Dashboard content: hidden until Business Overview is opened */
+body.yam-dashboard-closed #yamDashboardLauncher .dashboard-main-card {
+    display: block !important;
+}
+body.yam-dashboard-open #yamDashboardLauncher .dashboard-main-card {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+}
+
+
+.yam-launcher-title { display: none !important; }
+
+/* YAM NAVY-GOLD DASHBOARD CLOCK */
+.yam-card-main {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 300px;
+  padding: 22px 16px !important;
+  border: 1px solid #d6b45d !important;
+  border-radius: 24px !important;
+  background: linear-gradient(145deg, #07152f 0%, #102b52 58%, #1c3b62 100%) !important;
+  color: #fff8e6 !important;
+  box-shadow: 0 12px 32px rgba(7, 21, 47, .24), inset 0 1px rgba(255,255,255,.12);
+  text-align: center;
+}
+.yam-card-main .yam-app-icon { display: none !important; }
+.yam-card-main {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+.yam-clock-panel { width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+.yam-clock-brand { color: #f3d47b; font-size: 15px; font-weight: 800; letter-spacing: 2px; }
+.yam-clock-brand span { color: #fff2bd; }
+.yam-card-main .yam-clock-time-row {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: center !important;
+  column-gap: 12px !important;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 0;
+  box-sizing: border-box;
+  text-align: center;
+}
+.yam-card-main .yam-clock-main {
+  display: block;
+  flex: 0 1 auto !important;
+  width: auto !important;
+  min-width: 0;
+  white-space: nowrap;
+  color: #fff2bd;
+  font-size: clamp(22px, 5.8vw, 36px) !important;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  letter-spacing: 0;
+  text-shadow: 0 0 24px rgba(243,212,123,.2);
+}
+.yam-card-main .yam-clock-period {
+  display: inline-block !important;
+  position: static !important;
+  flex: 0 0 auto !important;
+  margin-left: 4px !important;
+  white-space: nowrap;
+}
+.yam-clock-period { color: #ffd966; font-size: 15px; font-weight: 900; white-space: nowrap; flex: 0 0 auto; } .yam-clock-period.is-night { color: #7dd3fc; text-shadow: 0 0 10px rgba(56,189,248,.55); }
+.yam-clock-date { color: #fff8e6; font-size: clamp(13px, 3.5vw, 19px); font-weight: 700; line-height: 1.6; white-space: nowrap; max-width: 100%; }
+.yam-clock-world { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; width: 100%; max-width: 420px; margin: 7px 0; }
+.yam-clock-world > div { min-width: 0; padding: 12px 6px; border: 1px solid rgba(243,212,123,.38); border-radius: 15px; background: rgba(255,255,255,.07); display: flex; flex-direction: column; gap: 5px; }
+.yam-clock-world span { color: #f3d47b; font-size: 13px; font-weight: 700; }
+.yam-clock-world strong { color: white; font-size: clamp(18px, 4.8vw, 25px); font-variant-numeric: tabular-nums; }
+.yam-clock-world small { color: #e2e9f5; font-size: 12px; line-height: 1.5; }
+.yam-clock-quote { width: 100%; max-width: 100%; box-sizing: border-box; display: block; align-self: stretch; flex: 0 0 auto; white-space: normal; overflow-wrap: anywhere; padding: 12px 8px 4px; color: #fff2bd; font-size: clamp(15px, 3.8vw, 18px); font-weight: 600; line-height: 1.8; }
+.yam-clock-hint { color: #d8e3f4; font-size: 12px; line-height: 1.6; }
+/* Responsive main clock card */
+.yam-launcher-grid .yam-card-main { grid-column: 1 / -1; width: 100%; max-width: 100%; min-width: 0; height: auto; }
+.yam-card-main .yam-clock-panel { min-width: 0; }
+
+/* Keep the main clock card as a vertical flex layout in both dashboard states */
+body.yam-dashboard-closed .yam-launcher-grid .yam-app-card.yam-card-main,
+body.yam-dashboard-open .yam-launcher-grid .yam-app-card.yam-card-main {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-columns: none !important;
+  grid-template-rows: none !important;
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .yam-card-main { min-height: 0; padding: 14px 18px !important; }
+  .yam-clock-panel { gap: 6px; }
+  .yam-clock-quote {
+    width: 100%;
+    max-width: 100%;
+    padding: 8px 12px 4px;
+    font-size: clamp(14px, 2.5vw, 17px);
+    line-height: 1.5;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+}
+@media (max-width: 380px) { .yam-card-main { padding: 18px 10px !important; } .yam-clock-world { gap: 6px; } .yam-clock-world > div { padding: 10px 3px; } }
+
+
+/* LANDSCAPE VERTICAL SCROLL FIX */
+@media (orientation: landscape) {
+    html,
+    body.yam-dashboard-closed,
+    body.yam-dashboard-open {
+        height: auto !important;
+        min-height: 100% !important;
+        max-height: none !important;
+        overflow-y: scroll !important;
+        overflow-x: hidden !important;
+        position: static !important;
+        touch-action: pan-y !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    body.yam-dashboard-closed main,
+    body.yam-dashboard-open main {
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        touch-action: pan-y !important;
     }
 }
 
@@ -149,6 +340,21 @@ body.yam-dashboard-closed #yamManagementAI {
   </div>
 
   <div class="yam-launcher-grid">
+
+    <button class="yam-app-card yam-card-main" type="button"
+      onclick="const b=document.body; const opening=b.classList.contains('yam-dashboard-closed'); b.classList.toggle('yam-dashboard-closed', !opening); b.classList.toggle('yam-dashboard-open', opening); if(opening){document.querySelectorAll('.yam-launcher-grid .yam-app-card:not(.yam-card-main)').forEach(c=>{c.style.display='grid';});  document.getElementById('yamDashboardLauncher').scrollIntoView({behavior:'smooth',block:'start'});}">
+      <span class="yam-app-icon">🏠</span>
+      <div class="yam-clock-panel" aria-label="የኢትዮጵያ ሰዓት">
+        <div class="yam-clock-brand">YamGiftET AI <span>✦</span></div>
+        <div class="yam-clock-time-row">
+          <div class="yam-clock-main" id="yamEthiopianClock">--:--:--</div>
+          <small class="yam-clock-period" id="yamEthiopianPeriod">ቀን / ሌሊት</small>
+        </div>
+        <div class="yam-clock-date" id="yamEthiopianDate">የኢትዮጵያ ቀን በመጫን ላይ…</div>
+        <div class="yam-clock-quote" id="yamDailyQuote">በትንሽ እርምጃ የሚጀምር ሥራ ወደ ታላቅ ስኬት ይደርሳል።</div>
+        <small class="yam-clock-hint">ሁሉንም ሞጁሎች ለመክፈት እዚህ ጫን ↓</small>
+      </div>
+    </button>
 
     <button class="yam-app-card" type="button"
       onclick="window.location.href='orders.html'">
@@ -235,6 +441,13 @@ body.yam-dashboard-closed #yamManagementAI {
     </button>
 
     <button class="yam-app-card" type="button"
+      onclick="window.location.href='resale-products.html'">
+      <span class="yam-app-icon">🛒</span>
+      <strong>ገዝቶ መሸጥ</strong>
+      <small>የግዢ • ክምችት • ሽያጭ</small>
+    </button>
+
+    <button class="yam-app-card" type="button"
       onclick="window.location.href='production.html'">
       <span class="yam-app-icon">🏭</span>
       <strong>Production</strong>
@@ -253,6 +466,20 @@ body.yam-dashboard-closed #yamManagementAI {
       <span class="yam-app-icon">📏</span>
       <strong>Units Center</strong>
       <small>የመለኪያ መቀየሪያ • Area • Length • Weight</small>
+    </button>
+
+    <button class="yam-app-card" type="button"
+      onclick="window.location.href='planning-evaluation.html'">
+      <span class="yam-app-icon">📈</span>
+      <strong>እቅድና ግምገማ</strong>
+      <small>የእቅድ አፈጻጸም • ውጤት • ሪፖርት</small>
+    </button>
+
+    <button class="yam-app-card" type="button"
+      onclick="window.location.href='suppliers.html'">
+      <span class="yam-app-icon">🏭</span>
+      <strong>የአቅራቢዎች ማዕከል</strong>
+      <small>አቅራቢ • ግዢ • ክፍያ • ዕዳ</small>
     </button>
 
     <button class="yam-app-card" type="button"
@@ -276,28 +503,29 @@ body.yam-dashboard-closed #yamManagementAI {
       <small>የተሰረዙ መረጃዎች</small>
     </button>
 
-  </div>
-</section>
+<button class="yam-app-card" type="button"
+  onclick="window.location.href='reservations.html'">
+  <span class="yam-app-icon">🗓️</span>
+  <strong>Stock Reservation</strong>
+  <small>የStock ማስያዣ • Partial Pickup • Release • FIFO</small>
+</button>
 
-<section id="yamManagementAI" class="yam-management-ai">
-  <div class="yam-management-ai-header">
-    <div>
-      <h2>🤖 የYamGiftET Management AI</h2>
-      <p>የንግዱን መረጃ በመመርመር ችግር፣ ምክንያት፣ ተፅዕኖ፣ መፍትሄ እና ተግባራዊ እርምጃ የሚያቀርብ የአስተዳደር ትንታኔ።</p>
-    </div>
-    <button id="yamManagementAIRefresh" type="button">🔄 አዲስ ትንታኔ</button>
+<button class="yam-app-card" type="button"
+  onclick="window.location.href='remaining-payment.html'">
+  <span class="yam-app-icon">💰</span>
+  <strong>ቀሪ ክፍያ</strong>
+  <small>ያልተከፈሉ ትዕዛዞች • የክፍያ ታሪክ</small>
+</button>
+
+<button class="yam-app-card" type="button"
+  onclick="window.location.href='delivery.html'">
+  <span class="yam-app-icon">🚚</span>
+  <strong>ማድረስ</strong>
+  <small>የሚጠበቁ ማድረሶች • የተሰጡ ትዕዛዞች</small>
+</button>
+
   </div>
 
-  <div id="yamManagementAIStatus" class="yam-management-ai-status">
-    🔎 የቢዝነስ መረጃ እየተሰበሰበ ነው...
-  </div>
-
-  <div id="yamManagementAIResult" class="yam-management-ai-result">
-    <div class="yam-management-ai-empty">
-      🤖 Management AI የተሟላ ትንታኔ እያዘጋጀ ነው...
-    </div>
-  </div>
-</section>
 
 <!-- =========================================
 
@@ -323,66 +551,69 @@ body.yam-dashboard-closed #yamManagementAI {
 
     <div class="dashboard-stat">
       <span>💰</span>
+      <strong id="dashboardIncome">0</strong>
+      <small>ጠቅላላ ገቢ</small>
+    </div>
 
     <div class="dashboard-stat">
       <span>💵</span>
+      <strong id="dashboardDeposit">0</strong>
+      <small>የተከፈለ ቀብድ</small>
+    </div>
 
     <div class="dashboard-stat">
       <span>⏳</span>
+      <strong id="dashboardRemaining">0</strong>
+      <small>ቀሪ ክፍያ</small>
+    </div>
 
     <div class="dashboard-stat">
       <span>🛠️</span>
+      <strong id="dashboardWorkCost">0</strong>
+      <small>የስራ ወጪ</small>
+    </div>
 
     <div class="dashboard-stat">
       <span>📈</span>
+      <strong id="dashboardProfit">0</strong>
+      <small>ትርፍ</small>
+    </div>
 
-  </div>
-
-
-  <!-- =====================================
-       📦 ORDERS
-       ===================================== -->
-  <div class="dashboard-orders-section">
-
-    <h3>📦 የቅርብ ትዕዛዞች</h3>
-
-    <div class="dashboard-table-wrapper">
-
-      <table class="dashboard-orders-table">
-
-        <thead>
-          <tr>
-            <th>ደንበኛ</th>
-            <th>ስልክ</th>
-            <th>ምርት</th>
-            <th>ብዛት / Unit</th>
-            <th>የትዕዛዝ ቀን</th>
-            <th>የመረከቢያ ቀን</th>
-            <th>⏳ ቀን ቀረ</th>
-            <th>ጠቅላላ</th>
-            <th>ተከፍሏል</th>
-            <th>ቀሪ</th>
-            <th>ትርፍ</th>
-            <th>ሁኔታ</th>
-            <th>📸 ፎቶ</th>
-        <th>⚙️ እርምጃ</th>
-          </tr>
-        </thead>
-
-        <tbody id="dashboardOrdersBody">
-          <tr>
-            <td colspan="14">
-              ትዕዛዞች እየተጫኑ ነው...
-            </td>
-          </tr>
-        </tbody>
-
-      </table>
-
+    <div class="dashboard-stat">
+      <span>🚚</span>
+      <strong id="dashboardDelivered">0</strong>
+      <small>የተረከቡ ስራዎች</small>
     </div>
   </div>
 
+
 </section>
+
+</section>
+
+
+
+<section id="yamManagementAI" class="yam-management-ai">
+  <div class="yam-management-ai-header">
+    <div>
+      <h2>🤖 የYamGiftET Management AI</h2>
+      <p>የንግዱን መረጃ በመመርመር ችግር፣ ምክንያት፣ ተፅዕኖ፣ መፍትሄ እና ተግባራዊ እርምጃ የሚያቀርብ የአስተዳደር ትንታኔ።</p>
+    </div>
+    <button id="yamManagementAIRefresh" type="button">🔄 አዲስ ትንታኔ</button>
+  </div>
+
+  <div id="yamManagementAIStatus" class="yam-management-ai-status">
+    🔎 የቢዝነስ መረጃ እየተሰበሰበ ነው...
+  </div>
+
+  <div id="yamManagementAIResult" class="yam-management-ai-result">
+    <div class="yam-management-ai-empty">
+      🤖 Management AI የተሟላ ትንታኔ እያዘጋጀ ነው...
+    </div>
+  </div>
+</section>
+
+
 
 
 
@@ -429,11 +660,102 @@ body.yam-dashboard-closed #yamManagementAI {
 <script src="js/auth.js"></script>
 <script src="js/ethiopian-calendar.js"></script>
 <script src="js/products.js"></script>
-<script src="js/dashboard.js"></script>
+<script src="js/dashboard.js?v=20261122-delivery-visible-1"></script>
 <script src="js/raw-material-expense-dashboard.js"></script>
 <script src="js/management-controller.js"></script>
 <script src="js/management-ai-v2.js"></script>
 <script src="js/yam-final-fix.js"></script>
+
+
+<script src="js/dashboard-quotes.js"></script>
+<script>
+(function () {
+  "use strict";  const quotes = Array.isArray(window.YAM_DASHBOARD_QUOTES) && window.YAM_DASHBOARD_QUOTES.length
+    ? window.YAM_DASHBOARD_QUOTES
+    : [
+        "በትንሽ እርምጃ የሚጀምር ሥራ ወደ ታላቅ ስኬት ይደርሳል።",
+        "ዛሬ የምትሠራው ጥረት የነገ ስኬትህን ይገነባል።",
+        "ተስፋን ይዘህ ጀምር፤ በትጋት ቀጥል፤ በጥበብ አሻሽል።",
+        "ችግር የማቆሚያ ግድግዳ ሳይሆን የመማሪያ መንገድ ነው።",
+        "ታላቅ ለውጥ በየቀኑ በሚደረጉ ትንንሽ ጥረቶች ይገነባል።",
+        "ራዕይህን በእቅድ፣ እቅድህን በተግባር ቀይር።",
+        "ዛሬ ከትናንት ትንሽ መሻል እድገት ነው።"
+      ];
+
+  function setDashboardQuote() {
+    const key = "yamDashboardRecentQuoteIndexes";
+    let recent = [];
+    try {
+      recent = JSON.parse(localStorage.getItem(key) || "[]");
+      if (!Array.isArray(recent)) recent = [];
+    } catch (_) { recent = []; }
+    recent = recent.filter(i => Number.isInteger(i) && i >= 0 && i < quotes.length);
+    const available = quotes.map((_, i) => i).filter(i => !recent.includes(i));
+    const pool = available.length ? available : quotes.map((_, i) => i);
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    const el = document.getElementById("yamDailyQuote");
+    if (el) el.textContent = quotes[chosen];
+    recent.push(chosen);
+    try { localStorage.setItem(key, JSON.stringify(recent.slice(-30))); } catch (_) {}
+  }
+  function updateYamClock() {
+    const now = new Date();
+    const etParts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Addis_Ababa",
+      year: "numeric", month: "numeric", day: "numeric"
+    }).formatToParts(now);
+    const part = key => Number(etParts.find(x => x.type === key)?.value || 0);
+    const gy = part("year"), gm = part("month"), gd = part("day");
+
+    let etDate = "";
+    if (typeof window.gregorianToEthiopian === "function" &&
+        typeof window.formatEthiopianDate === "function") {
+      const converted = window.gregorianToEthiopian(new Date(Date.UTC(gy, gm - 1, gd, 12)));
+      if (converted && converted.year && converted.month && converted.day) {
+        etDate = window.formatEthiopianDate(converted.year, converted.month, converted.day);
+      }
+    }
+    if (!etDate) {
+      etDate = new Intl.DateTimeFormat("am-ET", {
+        timeZone: "Africa/Addis_Ababa", dateStyle: "full"
+      }).format(now);
+    }
+
+    const rawEtClock = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Addis_Ababa",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+      hour12: true
+    }).format(now);
+    const etClock = rawEtClock.replace(/\s*AM\s*$/i, "").replace(/\s*PM\s*$/i, "");
+    const etHour = Number(new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Addis_Ababa", hour: "2-digit", hourCycle: "h23"
+    }).format(now));
+    const etPeriod = etHour >= 6 && etHour < 18 ? "ቀን" : "ሌሊት";
+
+    const put = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    };
+    put("yamEthiopianClock", etClock);
+    put("yamEthiopianDate", etDate);
+    const periodEl = document.getElementById("yamEthiopianPeriod");
+    if (periodEl) {
+      periodEl.textContent = etPeriod;
+      periodEl.classList.toggle("is-night", etPeriod === "ሌሊት");
+    }
+
+
+  }
+
+  setDashboardQuote();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", updateYamClock, { once: true });
+  } else {
+    updateYamClock();
+  }
+  window.setInterval(updateYamClock, 1000);
+})();
+</script>
 
 <script src="js/auth-guard.js"></script>
 </body>

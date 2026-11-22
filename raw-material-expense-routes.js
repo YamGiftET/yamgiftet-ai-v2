@@ -5,9 +5,13 @@ const path = require("path");
 const fs = require("fs");
 const router = express.Router();
 const { db } = require("./firebase");
+const { handleSupplierReceiptUpload } = require("./suppliers-routes");
 const { generateBatchId } = require("./batch-id-engine");
 const { calculateArea, calculateAreaCost, calculateAreaPurchaseCost } = require("./area-costing-engine");
-const { moveToUniversalTrash } = require("./trash-helper");
+const {
+    moveToUniversalTrash,
+    moveRawMaterialToUniversalTrash
+} = require("./trash-helper");
 const calculator = require("./universal-calculator");
 const {
     normalizeUnit,
@@ -184,7 +188,13 @@ router.get("/raw-materials", async (req, res) => {
             .orderBy("createdAt", "desc")
             .get();
 
-        const materials = snapshot.docs.map(doc => {
+        const materials = snapshot.docs
+            .filter(doc => {
+                const data = doc.data() || {};
+                return data.recordSection !== "trash" &&
+                    !data.universalTrashId;
+            })
+            .map(doc => {
             const data = doc.data() || {};
 
             return {
@@ -254,6 +264,13 @@ router.get("/raw-materials/:id", async (req, res) => {
 
         const data = doc.data() || {};
 
+        if (data.recordSection === "trash" || data.universalTrashId) {
+            return res.status(404).json({
+                success: false,
+                error: "ጥሬ እቃው አልተገኘም።"
+            });
+        }
+
         res.json({
             success: true,
             material: {
@@ -315,6 +332,7 @@ router.post("/raw-materials", async (req, res) => {
             unit,
 
             ...money,
+            reservedQuantity: 0,
 
             minimumStock: positiveNumber(body.minimumStock),
             supplier: clean(body.supplier),
@@ -377,6 +395,14 @@ router.patch("/raw-materials/:id", async (req, res) => {
         }
 
         const old = existing.data() || {};
+
+        if (old.recordSection === "trash" || old.universalTrashId) {
+            return res.status(409).json({
+                success: false,
+                error: "Trash ውስጥ ያለ ጥሬ እቃ ማስተካከል አይፈቀድም።"
+            });
+        }
+
         const updateBody = {
             ...(req.body || {})
         };
@@ -488,19 +514,13 @@ router.delete("/raw-materials/:id", async (req, res) => {
 
         const data = existing.data() || {};
 
-        const result = await moveToUniversalTrash({
-            collection: "rawMaterials",
+        const result = await moveRawMaterialToUniversalTrash({
             id,
-            data,
-            type: "rawMaterial",
             displayName:
                 data.name ||
                 data.materialName ||
                 data.title ||
-                "Raw Material",
-            extra: {
-                deletedFrom: "rawMaterials"
-            }
+                "Raw Material"
         });
 
         return res.json({
@@ -526,9 +546,32 @@ router.delete("/raw-materials/:id", async (req, res) => {
     }
 });
 
-router.post("/raw-materials/:id/purchases", async (req, res) => {
+async function handleRawMaterialPurchase(req, res, options = {}) {
+    let receiptSaved = false;
     try {
-        const materialId = clean(req.params.id);
+        const body = req.body || {};
+        console.log("PURCHASE_QUANTITY_DIAGNOSTIC", {
+            contentType: req.headers["content-type"],
+            bodyKeys: Object.keys(body),
+            quantity: body.quantity,
+            quantityType: typeof body.quantity,
+            unit: body.unit
+        });
+        const createMaterial = options.createMaterial === true;
+        const requestId = clean(body.requestId);
+
+        if (createMaterial && !requestId) {
+            return res.status(400).json({
+                success: false,
+                error: "የግዢ Request ID ያስፈልጋል።"
+            });
+        }
+
+        const materialId = createMaterial
+            ? crypto.createHash("sha256")
+                .update("raw-material-purchase:" + requestId)
+                .digest("hex")
+            : clean(req.params.id);
 
         if (!materialId) {
             return res.status(400).json({
@@ -541,8 +584,6 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
             .collection("rawMaterials")
             .doc(materialId);
 
-        const body = req.body || {};
-
         let quantity = positiveNumber(body.quantity);
         let purchaseUnit = normalizeUnit(clean(body.unit) || "pcs");
         let unitCost = positiveNumber(body.unitCost);
@@ -552,23 +593,104 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
             new Date().toISOString().slice(0, 10);
         const now = nowISO();
 
-        const requestId = clean(body.requestId);
+        const supplierId = clean(body.supplierId);
+        const supplierRef = supplierId
+            ? db.collection("suppliers").doc(supplierId)
+            : null;
+
+        const initialPaymentRaw = body.initialPaymentAmount;
+        const initialPaymentValue = initialPaymentRaw === undefined || initialPaymentRaw === ""
+            ? 0
+            : Number(initialPaymentRaw);
+
+        if (!Number.isFinite(initialPaymentValue) || initialPaymentValue < 0) {
+            const error = new Error("የመነሻ ክፍያ መጠን ልክ አይደለም።");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const initialPaymentAmount = Math.round((initialPaymentValue + Number.EPSILON) * 100) / 100;
+        const initialPaymentDate = clean(body.initialPaymentDate);
+        const initialPaymentTime = clean(body.initialPaymentTime);
+        const initialPaymentNotes = clean(body.initialPaymentNotes);
+
+        if (initialPaymentAmount > 0 && !supplierId) {
+            const error = new Error("የመነሻ ክፍያ ለመመዝገብ አቅራቢ መምረጥ ያስፈልጋል።");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        if (initialPaymentAmount === 0 && req.file) {
+            const error = new Error("የመነሻ ክፍያ ሳይኖር ደረሰኝ ማያያዝ አይቻልም።");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        if (initialPaymentAmount > 0) {
+            const dateParts = initialPaymentDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            const dateValue = dateParts
+                ? new Date(Date.UTC(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3])))
+                : null;
+
+            if (
+                !dateParts ||
+                dateValue.getUTCFullYear() !== Number(dateParts[1]) ||
+                dateValue.getUTCMonth() !== Number(dateParts[2]) - 1 ||
+                dateValue.getUTCDate() !== Number(dateParts[3])
+            ) {
+                const error = new Error("የመነሻ ክፍያ ቀን ልክ አይደለም።");
+                error.statusCode = 400;
+                throw error;
+            }
+
+            if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(initialPaymentTime)) {
+                const error = new Error("የመነሻ ክፍያ ሰዓት ልክ አይደለም።");
+                error.statusCode = 400;
+                throw error;
+            }
+        }
+
+        if (req.file && (!req.file.mimetype?.startsWith("image/") || req.file.size > 5 * 1024 * 1024)) {
+            const error = new Error("የደረሰኝ ፎቶ ልክ አይደለም።");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        const newMaterialName = createMaterial ? clean(body.newMaterialName) : "";
+        const newMaterialCategory = createMaterial ? clean(body.newMaterialCategory) : "";
+        const newMaterialUnit = createMaterial
+            ? normalizeUnit(clean(body.newMaterialUnit) || "")
+            : "";
+
+        if (createMaterial && (!newMaterialName || !newMaterialUnit || !getUnitFamily(newMaterialUnit))) {
+            const error = new Error("አዲሱ የጥሬ እቃ ስምና Unit ትክክለኛ መሆን አለባቸው።");
+            error.statusCode = 400;
+            throw error;
+        }
 
         const idempotencyPayload = {
             operation: "RAW_MATERIAL_PURCHASE",
             materialId,
+            newMaterialName,
+            newMaterialCategory,
+            newMaterialUnit,
             quantity,
             unit: purchaseUnit,
             unitCost,
             purchaseDate,
             supplier: clean(body.supplier),
+            supplierId,
             notes: clean(body.notes),
             length: positiveNumber(body.length),
             width: positiveNumber(body.width),
             thickness: positiveNumber(body.thickness),
             dimensionUnit: normalizeUnit(clean(body.dimensionUnit) || ""),
             areaUnit: normalizeUnit(clean(body.areaUnit) || ""),
-            purchasePrice: positiveNumber(body.purchasePrice)
+            purchasePrice: positiveNumber(body.purchasePrice),
+            initialPaymentAmount,
+            initialPaymentDate,
+            initialPaymentTime,
+            initialPaymentNotes,
         };
         const idempotencyHash = stockIdempotencyHash(idempotencyPayload);
         const idempotencyRef = stockIdempotencyRef(requestId);
@@ -581,6 +703,9 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
             }
 
             const materialSnap = await transaction.get(materialRef);
+            const supplierSnap = supplierRef
+                ? await transaction.get(supplierRef)
+                : null;
 
             if (idempotencySnap && idempotencySnap.exists) {
                 const previous = idempotencySnap.data() || {};
@@ -601,16 +726,77 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
                     throw error;
                 }
 
-                return previous.result;
+                return { ...previous.result, idempotentReplay: true };
             }
 
-            if (!materialSnap.exists) {
+            let duplicateMaterialSnap = null;
+
+            if (createMaterial) {
+                if (materialSnap.exists) {
+                    const error = new Error("ይህ Request ID ቀድሞ ተጠቅሟል።");
+                    error.statusCode = 409;
+                    throw error;
+                }
+
+                const duplicateQuery = db.collection("rawMaterials")
+                    .where("materialName", "==", newMaterialName)
+                    .limit(1);
+
+                duplicateMaterialSnap = await transaction.get(duplicateQuery);
+
+                if (!duplicateMaterialSnap.empty) {
+                    const error = new Error("ይህ የጥሬ እቃ ስም ቀድሞ አለ። ነባሩን Material ይምረጡ።");
+                    error.statusCode = 409;
+                    throw error;
+                }
+            } else if (!materialSnap.exists) {
                 const error = new Error("ጥሬ እቃው አልተገኘም።");
                 error.statusCode = 404;
                 throw error;
             }
 
-            const material = materialSnap.data() || {};
+            if (!createMaterial && materialSnap.exists) {
+                const existingMaterial = materialSnap.data() || {};
+
+                if (
+                    existingMaterial.recordSection === "trash" ||
+                    existingMaterial.universalTrashId
+                ) {
+                    const error = new Error(
+                        "Trash ውስጥ ያለ ጥሬ እቃ ላይ አዲስ ግዢ አይፈቀድም።"
+                    );
+                    error.statusCode = 409;
+                    throw error;
+                }
+            }
+
+            if (supplierRef && !supplierSnap.exists) {
+                const error = new Error("የተመረጠው አቅራቢ አልተገኘም።");
+                error.statusCode = 404;
+                throw error;
+            }
+
+            const supplierName = supplierSnap
+                ? clean((supplierSnap.data() || {}).name)
+                : clean(body.supplier);
+
+            const material = createMaterial
+                ? {
+                    materialName: newMaterialName,
+                    category: newMaterialCategory,
+                    unit: newMaterialUnit,
+                    quantity: 0,
+                    stock: 0,
+                    unitCost: 0,
+                    stockValue: 0,
+                    minimumStock: 0,
+                    supplier: supplierName,
+                    description: "",
+                    photoUrl: "",
+                    createdAt: now,
+                    updatedAt: now
+                }
+                : (materialSnap.data() || {});
 
             const materialUnit = normalizeUnit(
                 clean(material.unit) || "pcs"
@@ -684,6 +870,21 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
                     ? areaResult.totalCost
                     : calculator.multiply(quantity, unitCost);
 
+            const roundedPurchaseTotal = Math.round((purchaseTotal + Number.EPSILON) * 100) / 100;
+
+            if (initialPaymentAmount > roundedPurchaseTotal) {
+                const error = new Error("የመነሻ ክፍያው ከግዢው ጠቅላላ ዋጋ መብለጥ አይችልም።");
+                error.statusCode = 400;
+                throw error;
+            }
+
+            const initialPaymentDue = Math.max(0, roundedPurchaseTotal - initialPaymentAmount);
+            const initialPaymentStatus = initialPaymentAmount <= 0
+                ? "unpaid"
+                : initialPaymentDue <= 0
+                    ? "paid"
+                    : "partial";
+
             const batchId = await generateBatchId(
                 transaction,
                 purchaseDate
@@ -695,6 +896,9 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
             const purchaseRef = db
                 .collection("materialPurchases")
                 .doc();
+            const initialPaymentRef = initialPaymentAmount > 0
+                ? db.collection("supplierPayments").doc()
+                : null;
 
             const purchase = {
                 batchId,
@@ -705,7 +909,14 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
                 quantity,
                 unitCost,
                 totalCost: purchaseTotal,
-                supplier: clean(body.supplier),
+                supplier: supplierName,
+                ...(supplierId ? {
+                    supplierId,
+                    supplierName,
+                    supplierPaidAmount: initialPaymentAmount,
+                    supplierDueAmount: initialPaymentDue,
+                    supplierPaymentStatus: initialPaymentStatus
+                } : {}),
                 purchaseDate,
                 notes: clean(body.notes),
                 ...(isAreaMaterial
@@ -737,6 +948,7 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
                 unit: materialUnit,
                 originalQuantity: quantity,
                 availableQuantity: quantity,
+                                reservedQuantity: 0,
                 unitCost,
                 totalCost: purchaseTotal,
                 purchaseDate,
@@ -760,15 +972,27 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
 
             transaction.create(batchStockRef, batchStock);
 
-            transaction.set(
-                materialRef,
-                {
-                    stock: newStock,
-                    unitCost,
+            if (createMaterial) {
+                transaction.create(materialRef, {
+                    ...material,
+                    ...calculateMaterial({
+                        quantity: 0,
+                        stock: newStock,
+                        unitCost
+                    }),
                     updatedAt: now
-                },
-                { merge: true }
-            );
+                });
+            } else {
+                transaction.set(
+                    materialRef,
+                    {
+                        stock: newStock,
+                        unitCost,
+                        updatedAt: now
+                    },
+                    { merge: true }
+                );
+            }
 
             const movementRef = db
                 .collection("stockMovements")
@@ -804,9 +1028,32 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
 
             transaction.set(movementRef, movement);
 
+            if (initialPaymentRef) {
+                transaction.create(initialPaymentRef, {
+                    supplierId,
+                    supplierName,
+                    purchaseId: purchaseRef.id,
+                    materialName: clean(material.materialName),
+                    purchaseTotal,
+                    amount: initialPaymentAmount,
+                    paymentDate: initialPaymentDate,
+                    paymentTime: initialPaymentTime,
+                    notes: initialPaymentNotes,
+                    receiptUrl: req.file
+                        ? "/uploads/payment-receipts/" + path.basename(req.file.filename)
+                        : "",
+                    receiptFileName: req.file ? req.file.filename : "",
+                    receiptMimeType: req.file ? req.file.mimetype : "",
+                    receiptSize: req.file ? req.file.size : 0,
+                    createdAt: now
+                });
+            }
+
+
             const transactionResult = {
                 batchId,
                 purchaseId: purchaseRef.id,
+                initialPaymentId: initialPaymentRef ? initialPaymentRef.id : null,
                 movementId: movementRef.id,
                 materialName: clean(material.materialName),
                 previousStock: oldStock,
@@ -829,9 +1076,14 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
             return transactionResult;
         });
 
+        if (req.file && !result.idempotentReplay) {
+            receiptSaved = true;
+        }
+
         return res.status(201).json({
             success: true,
             message: "ግዢው በAtomic Transaction ተመዝግቦ Stock ተጨምሯል።",
+            initialPaymentId: result.initialPaymentId || null,
             purchase: {
                 id: result.purchaseId,
                 ...result.purchase
@@ -851,8 +1103,19 @@ router.post("/raw-materials/:id/purchases", async (req, res) => {
                 error.message ||
                 "የጥሬ እቃ ግዢን መመዝገብ አልተቻለም።"
         });
+    } finally {
+        if (!receiptSaved && req.file?.path) {
+            try {
+                fs.unlinkSync(req.file.path);
+            } catch (cleanupError) {
+                console.error("Purchase Receipt Cleanup Error:", cleanupError);
+            }
+        }
     }
-});
+}
+
+router.post("/raw-materials/:id/purchases", handleSupplierReceiptUpload, (req, res) => handleRawMaterialPurchase(req, res));
+router.post("/raw-materials/purchases/new", handleSupplierReceiptUpload, (req, res) => handleRawMaterialPurchase(req, res, { createMaterial: true }));
 
 /* =========================================================
    PURCHASE HISTORY

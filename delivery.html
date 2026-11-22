@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ማድረስ | YamGiftET</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .module-wrap{max-width:1000px;margin:20px auto;padding:16px}
+    .module-head,.module-panel{background:var(--card-bg,#fff);border:1px solid #ddd;border-radius:14px;padding:16px;margin-bottom:16px}
+    .module-head a{display:inline-block;margin-bottom:12px}
+    .module-list{display:grid;gap:12px}
+    .module-item{border:1px solid #ddd;border-radius:12px;padding:14px}
+    .module-item h3{margin:0 0 8px}
+    .module-item p{margin:5px 0}
+    .module-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .module-actions button{padding:9px 13px;border:0;border-radius:8px;cursor:pointer}
+    .module-primary{background:#176b45;color:white}
+    .module-status{margin:10px 0;white-space:pre-wrap}
+  </style>
+</head>
+<body>
+<main class="module-wrap">
+  <header class="module-head">
+    <a href="dashboard.html">← ወደ Dashboard</a>
+    <h1>🚚 ማድረስ</h1>
+    <p>የሚጠበቁ ማድረሶችና የተሰጡ ትዕዛዞች</p>
+  </header>
+
+  <section class="module-panel">
+    <h2>የሚጠበቁ / በሂደት ላይ</h2>
+    <p id="deliveryActiveStatus" class="module-status" role="status">መረጃ በመጫን ላይ...</p>
+    <div id="deliveryActive" class="module-list"></div>
+  </section>
+
+  <section class="module-panel">
+    <h2>የተሰጡ ትዕዛዞች ታሪክ</h2>
+    <p id="deliveryHistoryStatus" class="module-status" role="status"></p>
+    <div id="deliveryHistory" class="module-list"></div>
+  </section>
+</main>
+<script src="js/auth-guard.js"></script>
+<script src="js/delivery.js"></script>
+</body>
+</html>

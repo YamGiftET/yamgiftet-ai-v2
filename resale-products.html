@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ገዝቶ መሸጥ | YamGiftET</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .resale-page{max-width:1150px;margin:25px auto;padding:18px}
+        .resale-section{background:#fff;border-radius:14px;padding:20px;margin:18px 0;box-shadow:0 2px 12px #00000012}
+        .resale-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+        .resale-field{display:flex;flex-direction:column;gap:6px}
+        .resale-field input,.resale-field select,.resale-field textarea{width:100%;padding:11px;border:1px solid #ccc;border-radius:8px;box-sizing:border-box}
+        .resale-button{padding:11px 18px;border:0;border-radius:8px;cursor:pointer;margin:8px 5px 0 0}
+        .resale-primary{background:#176b45;color:white}
+        .resale-secondary{background:#e8edf0;color:#222}
+        .resale-status{padding:10px;border-radius:8px;margin:10px 0;display:none}
+        .resale-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+        .resale-item{border:1px solid #e2e2e2;border-radius:10px;padding:14px}
+        .resale-table-wrap{overflow-x:auto}
+        .resale-table{width:100%;border-collapse:collapse;min-width:700px}
+        .resale-table th,.resale-table td{padding:10px;border-bottom:1px solid #ddd;text-align:start}
+        .resale-muted{color:#666;font-size:.9em}
+        @media(max-width:600px){.resale-page{padding:10px}.resale-section{padding:14px}}
+    </style>
+</head>
+<body>
+<main class="resale-page">
+    <header>
+        <h1>🛒 ገዝቶ መሸጥ</h1>
+        <p>የResale ምርቶች፣ ግዢ፣ ክምችትና የግዢ ታሪክ</p>
+        <button type="button" class="resale-button resale-secondary" onclick="location.href='dashboard.html'">← ወደ Dashboard</button>
+    </header>
+
+    <div id="resaleStatus" class="resale-status" role="status" aria-live="polite"></div>
+
+    <section class="resale-section">
+        <h2>📦 አዲስ ምርት መመዝገብ</h2>
+        <form id="resaleProductForm">
+            <div class="resale-grid">
+                <label class="resale-field">የምርት ስም
+                    <input id="resaleProductName" name="productName" required maxlength="120">
+                </label>
+                <label class="resale-field">ምድብ
+                    <input id="resaleCategory" name="category" required maxlength="80">
+                </label>
+                <label class="resale-field">በአንድ ፓኬት ውስጥ ያለው ብዛት (pcs)
+                    <input id="resalePackSize" name="packSize" type="number" min="1" step="1" required>
+                </label>
+            </div>
+            <label class="resale-field">መግለጫ
+                <textarea id="resaleDescription" name="description" rows="2" maxlength="1000"></textarea>
+            </label>
+            <button class="resale-button resale-primary" type="submit">ምርቱን መዝግብ</button>
+        </form>
+    </section>
+
+    <section class="resale-section">
+        <h2>🧾 አዲስ ግዢ መመዝገብ</h2>
+        <form id="resalePurchaseForm" enctype="multipart/form-data">
+            <div class="resale-grid">
+                <label class="resale-field">ምርት
+                    <select id="purchaseProductId" required>
+                        <option value="">ምርት ይምረጡ</option>
+                    </select>
+                </label>
+                <label class="resale-field">የግዢ ብዛት
+                    <input id="purchaseQuantity" type="number" min="1" step="1" required>
+                </label>
+                <label class="resale-field">የግዢ መለኪያ
+                    <select id="purchaseUnit" required>
+                        <option value="pcs">pcs</option>
+                        <option value="pack">pack</option>
+                    </select>
+                </label>
+                <label class="resale-field">የአንዱ መለኪያ ዋጋ (ብር)
+                    <input id="purchaseUnitCost" type="number" min="0.01" step="0.01" required>
+                </label>
+                <label class="resale-field">የግዢ ቀን
+                    <input id="purchaseDate" type="date" required>
+                </label>
+                <label class="resale-field">አቅራቢ
+                    <select id="purchaseSupplierId">
+                        <option value="">አቅራቢ ይምረጡ (ክፍያ ካለ ግዴታ ነው)</option>
+                    </select>
+                </label>
+            </div>
+            <p id="purchaseTotalPreview" class="resale-muted">ጠቅላላ የግዢ ዋጋ፦ —</p>
+            <label class="resale-field">ማስታወሻ
+                <textarea id="purchaseNotes" rows="2"></textarea>
+            </label>
+
+            <h3>💳 የመጀመሪያ ክፍያ (ካለ)</h3>
+            <div class="resale-grid">
+                <label class="resale-field">የተከፈለ መጠን (ብር)
+                    <input id="initialPaymentAmount" type="number" min="0" step="0.01" value="0">
+                </label>
+                <label class="resale-field">የክፍያ ቀን
+                    <input id="initialPaymentDate" type="date">
+                </label>
+                <label class="resale-field">የክፍያ ሰዓት
+                    <input id="initialPaymentTime" type="time">
+                </label>
+                <label class="resale-field">የክፍያ ደረሰኝ ፎቶ (ከ5MB በታች)
+                    <input id="purchaseReceipt" type="file" accept="image/*">
+                </label>
+            </div>
+            <label class="resale-field">የክፍያ ማስታወሻ
+                <textarea id="initialPaymentNotes" rows="2"></textarea>
+            </label>
+            <p class="resale-muted">ደረሰኝ ማያያዝ የሚቻለው የመጀመሪያ ክፍያ ከተመዘገበ ብቻ ነው።</p>
+            <button class="resale-button resale-primary" type="submit">ግዢውን መዝግብ</button>
+        </form>
+    </section>
+
+    
+<section class="resale-section">
+    <h2>💰 አዲስ ሽያጭ መመዝገብ</h2>
+    <form id="resaleSaleForm">
+        <div class="resale-grid">
+            <label class="resale-field">ምርት
+                <select id="resaleSaleProductId" required>
+                    <option value="">ምርት ይምረጡ</option>
+                </select>
+            </label>
+            <label class="resale-field">የሚሸጥ ብዛት (pcs)
+                <input id="resaleSaleQuantity" type="number" min="1" step="1" required>
+            </label>
+            <label class="resale-field">የአንዱ መሸጫ ዋጋ (ብር)
+                <input id="resaleSalePrice" type="number" min="0.01" step="0.01" required>
+            </label>
+            <label class="resale-field">የሽያጭ ቀን
+                <input id="resaleSaleDate" type="date" required>
+            </label>
+            <label class="resale-field">የተቀበለ ክፍያ (ብር)
+                <input id="resaleSaleReceived" type="number" min="0" step="0.01" value="0" required>
+            </label>
+        </div>
+        <p id="resaleSaleTotalPreview" class="resale-muted">ጠቅላላ የሽያጭ ዋጋ፦ —</p>
+        <label class="resale-field">ማስታወሻ
+            <textarea id="resaleSaleNotes" rows="2" maxlength="1000"></textarea>
+        </label>
+        <button class="resale-button resale-primary" type="submit">ሽያጩን መዝግብ</button>
+    </form>
+</section>
+<section class="resale-section">
+        <h2>📊 የResale ክምችት</h2>
+        <div id="resaleProductsList" class="resale-list">
+            <p>መረጃ በመጫን ላይ...</p>
+        </div>
+    </section>
+
+    <section class="resale-section">
+        <h2>📚 የግዢ ታሪክ</h2>
+        <p class="resale-muted">አዲስ ግዢ ከላይ፤ ቁጥር ግን ከታች ከቆየው ግዢ ጀምሮ ይጨምራል።</p>
+        <div class="resale-table-wrap">
+            <table class="resale-table">
+                <thead>
+                    <tr>
+                        <th>ቁጥር</th>
+                        <th>ቀን</th>
+                        <th>ምርት</th>
+                        <th>ብዛት</th>
+                        <th>የአንዱ ዋጋ</th>
+                        <th>ጠቅላላ</th>
+                        <th>የተከፈለ</th>
+                        <th>የቀረ</th>
+                        <th>የክፍያ ሁኔታ</th>
+                        <th>አቅራቢ</th>
+                        <th>የክፍያ ዝርዝር</th>
+                    </tr>
+                </thead>
+                <tbody id="resalePurchaseHistory">
+                    <tr><td colspan="11">ታሪክ በመጫን ላይ...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+<section class="resale-section" id="resalePaymentPanel" hidden>
+    <h2>💳 የግዢ ተጨማሪ ክፍያ</h2>
+    <p id="resalePaymentPurchaseInfo" class="resale-muted">ግዢ ይምረጡ።</p>
+    <h3>📜 የክፍያ ታሪክ</h3>
+    <div id="resalePaymentHistory" class="resale-list">
+        <p>የክፍያ ታሪክ እዚህ ይታያል።</p>
+    </div>
+    <h3>➕ አዲስ ክፍያ</h3>
+    <form id="resalePaymentForm">
+        <div class="resale-grid">
+            <label class="resale-field">የክፍያ መጠን (ብር)
+                <input id="resalePaymentAmount" name="amount" type="number" min="0.01" step="0.01" required>
+            </label>
+            <label class="resale-field">የክፍያ ቀን
+                <input id="resalePaymentDate" name="paymentDate" type="date" required>
+            </label>
+            <label class="resale-field">የክፍያ ሰዓት
+                <input id="resalePaymentTime" name="paymentTime" type="time" required>
+            </label>
+        </div>
+        <label class="resale-field">ማስታወሻ
+            <textarea id="resalePaymentNotes" name="notes" rows="2" maxlength="1000"></textarea>
+        </label>
+        <label class="resale-field">የክፍያ ደረሰኝ ፎቶ (አማራጭ፣ እስከ 5MB)
+            <input id="resalePaymentReceipt" name="receipt" type="file" accept="image/*">
+        </label>
+        <button class="resale-button resale-primary" type="submit">ክፍያውን መዝግብ</button>
+        <button class="resale-button resale-secondary" id="resalePaymentClose" type="button">ዝጋ</button>
+    </form>
+</section>
+
+<section class="resale-section">
+    <h2>📚 የሽያጭ ታሪክ</h2>
+    <p class="resale-muted">አዲስ ሽያጭ ከላይ፤ ቁጥር ከታች ከቆየው ሽያጭ ጀምሮ ይጨምራል።</p>
+    <div class="resale-table-wrap">
+        <table class="resale-table">
+            <thead><tr>
+                <th>ቁጥር</th><th>ቀን</th><th>ምርት</th><th>ብዛት</th>
+                <th>የአንዱ ዋጋ</th><th>ጠቅላላ</th><th>የተቀበለ</th><th>የቀረ</th>
+            </tr></thead>
+            <tbody id="resaleSalesHistory">
+                <tr><td colspan="8">የሽያጭ ታሪክ በመጫን ላይ...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+</main>
+<script src="js/resale-products.js"></script>
+<script src="js/auth-guard.js"></script>
+</body>
+</html>

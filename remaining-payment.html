@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ቀሪ ክፍያ | YamGiftET</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .module-wrap{max-width:1000px;margin:20px auto;padding:16px}
+    .module-head,.module-panel{background:var(--card-bg,#fff);border:1px solid #ddd;border-radius:14px;padding:16px;margin-bottom:16px}
+    .module-head a{display:inline-block;margin-bottom:12px}
+    .module-list{display:grid;gap:12px}
+    .module-item{border:1px solid #ddd;border-radius:12px;padding:14px}
+    .module-item h3{margin:0 0 8px}
+    .module-item p{margin:5px 0}
+    .module-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+    .module-actions button,.module-panel button{padding:9px 13px;border:0;border-radius:8px;cursor:pointer}
+    .module-primary{background:#176b45;color:white}
+    .module-muted{background:#eee;color:#222}
+    .module-status{margin:10px 0;white-space:pre-wrap}
+    .module-field{display:grid;gap:6px;margin:10px 0}
+    .module-field input,.module-field select{padding:10px;border:1px solid #bbb;border-radius:8px;width:100%;box-sizing:border-box}
+    .module-history{margin-top:12px}
+    .module-table{width:100%;border-collapse:collapse}
+    .module-table th,.module-table td{padding:9px;border-bottom:1px solid #ddd;text-align:start}
+    .module-table-wrap{overflow-x:auto}
+  </style>
+</head>
+<body>
+<main class="module-wrap">
+  <header class="module-head">
+    <a href="dashboard.html">← ወደ Dashboard</a>
+    <h1>💰 ቀሪ ክፍያ</h1>
+    <p>ያልተከፈሉ ትዕዛዞችና የክፍያ ታሪክ</p>
+  </header>
+
+  <section class="module-panel">
+    <h2>ያልተከፈሉ ትዕዛዞች</h2>
+    <p id="rpStatus" class="module-status" role="status">መረጃ በመጫን ላይ...</p>
+    <div id="rpOrders" class="module-list"></div>
+  </section>
+
+  <section class="module-panel module-history">
+    <h2>የክፍያ ታሪክ</h2>
+    <label class="module-field">ትዕዛዝ ይምረጡ
+      <select id="rpHistoryOrder">
+        <option value="">ትዕዛዝ ይምረጡ</option>
+      </select>
+    </label>
+    <button type="button" class="module-primary" id="rpLoadHistory">ታሪክ አሳይ</button>
+    <p id="rpHistoryStatus" class="module-status" role="status"></p>
+    <div id="rpHistory" class="module-table-wrap"></div>
+  </section>
+</main>
+<script src="js/auth-guard.js"></script>
+<script src="js/remaining-payment.js"></script>
+</body>
+</html>

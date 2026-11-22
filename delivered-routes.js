@@ -131,7 +131,8 @@ router.post("/delivered-orders", async (req, res) => {
                 new Date().toISOString()
         };
 
-        await ensureContact(record.customerName, record.phone);
+        const contact = await ensureContact(record.customerName, record.phone);
+        if (contact?.id) record.contactId = contact.id;
         const doc = await db
             .collection("deliveredOrders")
             .add(record);
@@ -217,7 +218,7 @@ router.post("/orders/:id/deliver", async (req, res) => {
 
         const profit = totalAmount - workCost;
 
-        await ensureContact(existing.customerName, existing.phone);
+        const contact = await ensureContact(existing.customerName, existing.phone);
         const archive = {
             originalOrderId: id,
 
@@ -271,6 +272,11 @@ router.post("/orders/:id/deliver", async (req, res) => {
             updatedAt: deliveredAt
         };
 
+        const contactId = contact?.id || existing.contactId;
+        if (contactId) {
+            archive.contactId = contactId;
+            orderUpdate.contactId = contactId;
+        }
         const batch = db.batch();
 
         batch.set(deliveredRef, archive);

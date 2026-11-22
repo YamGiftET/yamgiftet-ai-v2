@@ -25,30 +25,54 @@
         const box = document.getElementById("financeCalculationAlarm");
         if (!box) return;
 
-        const errors = Array.isArray(control?.results)
-            ? control.results.filter(r => r.status === "error")
-            : [];
+        const results = Array.isArray(control?.results) ? control.results : [];
 
-        if (!errors.length) {
-            box.innerHTML = `<div class="finance-calculation-ok">
-                🟢 <strong>የፋይናንስ ስሌት ቁጥጥር ተሳክቷል</strong><br>
-                <span>ሁሉም የተመረመሩ ስሌቶች ትክክል ናቸው።</span>
+        if (!control || !Array.isArray(control.results) || results.length === 0) {
+            box.innerHTML = `<div class="finance-calculation-warning">
+                <div class="finance-alarm-title">🟡 የፋይናንስ ቁጥጥር ሁኔታ አልተረጋገጠም</div>
+                <div>የValidator ውጤት የለም ወይም አልተሟላም።</div>
             </div>`;
             return;
         }
 
-        box.innerHTML = `<div class="finance-calculation-error">
-            <div class="finance-alarm-title">🔴 የስሌት ስህተት ተገኝቷል</div>
-            ${errors.map(error => `
-                <div class="finance-alarm-item">
-                    <div>📍 <strong>ቦታ፦</strong> ${error.location || error.calculation || "Finance"}</div>
-                    <div>❌ <strong>ችግር፦</strong> ${error.problem || "የስሌት ስህተት"}</div>
-                    <div>🔎 <strong>ምክንያት፦</strong> ${error.cause || "የስሌት ምንጭ ይመርምሩ።"}</div>
-                    <div>💡 <strong>መፍትሄ፦</strong> ${error.solution || "የስሌቱን ምንጭ ይፈትሹ።"}</div>
-                    ${error.actual !== undefined ? `<div>📌 Actual፦ <strong>${money(error.actual)}</strong></div>` : ""}
-                    ${error.expected !== undefined ? `<div>✅ Expected፦ <strong>${money(error.expected)}</strong></div>` : ""}
-                </div>
-            `).join("")}
+        const errors = results.filter(r => r.status === "error");
+        const warnings = results.filter(r =>
+            r.status === "warning" || r.status === "unknown"
+        );
+
+        if (errors.length) {
+            box.innerHTML = `<div class="finance-calculation-error">
+                <div class="finance-alarm-title">🔴 የስሌት ስህተት ተገኝቷል</div>
+                ${errors.map(error => `
+                    <div class="finance-alarm-item">
+                        <div>📍 <strong>ቦታ፦</strong> ${error.location || error.calculation || "Finance"}</div>
+                        <div>❌ <strong>ችግር፦</strong> ${error.problem || "የስሌት ስህተት"}</div>
+                        <div>🔎 <strong>ምክንያት፦</strong> ${error.cause || "የስሌት ምንጭ ይመርምሩ።"}</div>
+                        <div>💡 <strong>መፍትሄ፦</strong> ${error.solution || "የስሌቱን ምንጭ ይፈትሹ።"}</div>
+                        ${error.actual !== undefined ? `<div>📌 Actual፦ <strong>${money(error.actual)}</strong></div>` : ""}
+                        ${error.expected !== undefined ? `<div>✅ Expected፦ <strong>${money(error.expected)}</strong></div>` : ""}
+                    </div>
+                `).join("")}
+            </div>`;
+            return;
+        }
+
+        if (warnings.length) {
+            box.innerHTML = `<div class="finance-calculation-warning">
+                <div class="finance-alarm-title">🟡 የፋይናንስ መረጃ ሙሉ በሙሉ አልተረጋገጠም</div>
+                ${warnings.map(item => `
+                    <div class="finance-alarm-item">
+                        <div>📍 <strong>ቦታ፦</strong> ${item.location || item.calculation || "Finance"}</div>
+                        <div>⚠️ <strong>ሁኔታ፦</strong> ${item.problem || item.cause || "መረጃው አልተረጋገጠም።"}</div>
+                    </div>
+                `).join("")}
+            </div>`;
+            return;
+        }
+
+        box.innerHTML = `<div class="finance-calculation-ok">
+            🟢 <strong>የፋይናንስ ስሌት ቁጥጥር ተሳክቷል</strong><br>
+            <span>ሁሉም የተመረመሩ ስሌቶች ትክክል ናቸው።</span>
         </div>`;
     }
 
@@ -64,6 +88,12 @@
         const selfProfit = Number(self.profit || 0);
 
         const expenses = data.expenses || {};
+        const resale = sources.resale || {};
+        const resaleSales = Number(resale.sales || 0);
+        const resaleReceived = Number(resale.received || 0);
+        const resaleReceivable = Number(resale.receivable || 0);
+        const resaleCost = Number(expenses.resaleCost ?? resale.cost ?? 0);
+        const resaleProfit = Number(resale.profit || 0);
         const profit = data.profit || {};
 
         const cards = [
@@ -75,6 +105,7 @@
                 detail: `
                     <div>🧾 Orders ሽያጭ: <strong>${money(ordersSales)}</strong></div>
                     <div>📦 የራስ ምርት ሽያጭ: <strong>${money(selfSales)}</strong></div>
+                    <div>🛍️ ገዝቶ መሸጥ: <strong>${money(resaleSales)}</strong></div>
                 `
             },
             {
@@ -84,7 +115,9 @@
                 value: money(data.received),
                 detail: `
                     <div>💵 በእጅ የገባ: <strong>${money(data.received)}</strong></div>
+                    <div>🛍️ ከገዝቶ መሸጥ የተቀበለ: <strong>${money(resaleReceived)}</strong></div>
                     <div>📌 የሚቀረው: <strong>${money(data.receivable)}</strong></div>
+                    <div>🛍️ ከገዝቶ መሸጥ ቀሪ: <strong>${money(resaleReceivable)}</strong></div>
                 `
             },
             {
@@ -96,6 +129,7 @@
                     <div>🛠️ የስራ ወጪ: <strong>${money(expenses.workCost)}</strong></div>
                     <div>🧱 የጥሬ እቃ ወጪ: <strong>${money(expenses.materialCost)}</strong></div>
                     <div>📦 የራስ ምርት ወጪ: <strong>${money(selfCost)}</strong></div>
+                    <div>🛍️ ገዝቶ መሸጥ ወጪ: <strong>${money(resaleCost)}</strong></div>
                     <div>🧾 ሌሎች ወጪዎች: <strong>${money(expenses.otherExpenses)}</strong></div>
                 `
             },
@@ -122,13 +156,29 @@
                 `
             },
             {
+                id: "resale-products",
+                icon: "🛍️",
+                title: "ገዝቶ መሸጥ",
+                value: money(resaleSales),
+                detail: `
+                    <div>💰 ሽያጭ: <strong>${money(resaleSales)}</strong></div>
+                    <div>💳 የተቀበለ: <strong>${money(resaleReceived)}</strong></div>
+                    <div>📌 ቀሪ ክፍያ: <strong>${money(resaleReceivable)}</strong></div>
+                    <div>💸 የተሸጠ እቃ ወጪ: <strong>${money(resaleCost)}</strong></div>
+                    <div>📈 ትርፍ: <strong>${money(resaleProfit)}</strong></div>
+                `
+            },
+            {
                 id: "cash-flow",
                 icon: "💵",
                 title: "Cash Flow",
                 value: money(data.cashFlow),
                 detail: `
-                    <div>💳 የተከፈለ: <strong>${money(data.received)}</strong></div>
-                    <div>💸 ወጪ: <strong>${money(expenses.total)}</strong></div>
+                    <div>💳 የተመዘገበ Cash In: <strong>${money(data.cashFlowDetails?.recordedCashIn)}</strong></div>
+                    <div>💸 የተመዘገበ Cash Out: <strong>${money(data.cashFlowDetails?.recordedCashOut)}</strong></div>
+                    <div>⚠️ የመረጃ ሽፋን: <strong>${data.cashFlowDetails?.coverageStatus === "partial" ? "ከፊል (Partial)" : "አልተረጋገጠም"}</strong></div>
+                    <div>ℹ️ ያልተረጋገጡ ወጪ መዝገቦች: <strong>${money(data.cashFlowDetails?.unverifiedExpenseRecords)}</strong></div>
+                    <div>ℹ️ ያልተረጋገጠ Work Cost: <strong>${money(data.cashFlowDetails?.unverifiedWorkCost)}</strong></div>
                 `
             },
             {
@@ -186,6 +236,10 @@
                     <div>
                         <span>📦 የራስ ምርት</span>
                         <strong>${money(selfSales)}</strong>
+                    </div>
+                    <div>
+                        <span>🛍️ ገዝቶ መሸጥ</span>
+                        <strong>${money(resaleSales)}</strong>
                     </div>
                     <div>
                         <span>💸 ወጪ</span>
@@ -256,6 +310,10 @@
 
                             ${item.customerName
                                 ? `<span class="finance-history-customer">👤 ${item.customerName}</span>`
+                                : ""
+                            }
+                            ${item.supplierName
+                                ? `<span class="finance-history-customer">🏭 አቅራቢ፦ ${item.supplierName}</span>`
                                 : ""
                             }
                         </div>
