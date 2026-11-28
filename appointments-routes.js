@@ -521,6 +521,7 @@ router.delete("/appointments/history/:id", async (req, res) => {
 
         const data = snap.data() || {};
         const result = await moveToUniversalTrash({
+            actor: { uid: req.user?.uid, role: req.user?.role },
             collection: "appointmentHistory",
             id,
             data,
@@ -571,6 +572,7 @@ router.delete("/appointments/:id", async (req, res) => {
         const data = snap.data() || {};
 
         const result = await moveToUniversalTrash({
+            actor: { uid: req.user?.uid, role: req.user?.role },
             collection: "appointments",
             id,
             data,

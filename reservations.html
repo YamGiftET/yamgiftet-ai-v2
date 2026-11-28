@@ -53,9 +53,9 @@
 <main class="reservation-page">
   <header class="reservation-header">
     <div>
-      <button class="reservation-btn secondary" type="button" onclick="location.href='dashboard.html'">← ወደ Dashboard</button>
-      <h1>🗓️ Stock Reservation Management</h1>
-      <p class="muted">የStock ማስያዣ • FIFO • Partial Pickup • Release • Audit</p>
+      <button class="reservation-btn secondary" type="button" onclick="location.href='dashboard.html'">← ወደ ዳሽቦርድ</button>
+      <h1>🗓️ የዕቃ ማስያዣ አስተዳደር</h1>
+      <p class="muted">የዕቃ ማስያዣ • FIFO • ከፊል መውሰድ • መልቀቅ • ኦዲት</p>
     </div>
     <div class="reservation-clock">
       <strong id="reservationClock">--:--:--</strong>
@@ -63,10 +63,10 @@
     </div>
   </header>
 
-  <div id="reservationNotice" class="reservation-notice" role="status" aria-live="polite">Reservation መረጃ በመጫን ላይ…</div>
+  <div id="reservationNotice" class="reservation-notice" role="status" aria-live="polite">የማስያዣ መረጃ በመጫን ላይ…</div>
 
-  <section class="reservation-grid" aria-label="Reservation summary">
-    <article class="reservation-stat"><span>ጠቅላላ በተጫነው ገጽ</span><strong id="statTotal">0</strong><small>Current page records</small></article>
+  <section class="reservation-grid" aria-label="የማስያዣ ማጠቃለያ">
+    <article class="reservation-stat"><span>ጠቅላላ በተጫነው ገጽ</span><strong id="statTotal">0</strong><small>በአሁኑ ገጽ ያሉ መዝገቦች</small></article>
     <article class="reservation-stat"><span>የተያዙ</span><strong id="statReserved">0</strong><small>RESERVED</small></article>
     <article class="reservation-stat"><span>በከፊል የተሰጡ</span><strong id="statProcessing">0</strong><small>PROCESSING</small></article>
     <article class="reservation-stat"><span>የተጠናቀቁ</span><strong id="statFinalized">0</strong><small>FINALIZED</small></article>
@@ -75,115 +75,115 @@
 
   <section class="reservation-panel">
     <h2>⚙️ የስርዓቱ ሁኔታ</h2>
-    <p id="reservationHealth">Health በመፈተሽ ላይ…</p>
+    <p id="reservationHealth">የስርዓቱ ሁኔታ በመፈተሽ ላይ…</p>
     <p class="muted">የFirestore Write ፈቃድ ከBackend ይነበባል። በBackend የተዘጋ ከሆነ የማስቀመጫ ተግባራት አይከናወኑም።</p>
   </section>
 
   <section class="reservation-panel">
-    <h2>➕ አዲስ Reservation</h2>
+    <h2>➕ አዲስ ማስያዣ</h2>
     <form id="reservationCreateForm">
       <div class="reservation-form-grid">
-        <div><label for="createStockType">Stock Type</label>
+        <div><label for="createStockType">የዕቃ አይነት</label>
           <select id="createStockType" required>
             <option value="">ይምረጡ</option>
-            <option value="rawMaterial">Raw Material</option>
-            <option value="resaleProduct">Resale Product</option>
-            <option value="giftPackage">Gift Package</option>
-            <option value="selfProduct">Self Product</option>
+            <option value="rawMaterial">ጥሬ ዕቃ</option>
+            <option value="resaleProduct">እንደገና ለሽያጭ የተገዛ ምርት</option>
+            <option value="giftPackage">የስጦታ ፓኬጅ</option>
+            <option value="selfProduct">በራስ የተመረተ ምርት</option>
           </select>
         </div>
-        <div><label for="createItem">Stock Item</label><select id="createItem" required disabled><option value="">መጀመሪያ Stock Type ይምረጡ</option></select></div>
+        <div><label for="createItem">የዕቃ ስም</label><select id="createItem" required disabled><option value="">መጀመሪያ የዕቃ አይነት ይምረጡ</option></select></div>
         <div><label for="createQuantity">የሚያዝ መጠን</label><input id="createQuantity" type="number" min="0.000001" step="any" required></div>
-        <div><label for="createSourceType">Source Type</label>
+        <div><label for="createSourceType">የምንጭ አይነት</label>
           <select id="createSourceType" required>
             <option value="ORDER">ORDER</option><option value="RESALE">RESALE</option>
             <option value="PACKAGE_ASSEMBLY">PACKAGE_ASSEMBLY</option>
             <option value="PACKAGE_SALE">PACKAGE_SALE</option><option value="PRODUCTION">PRODUCTION</option>
           </select>
         </div>
-        <div><label for="createSourceId">Source ID</label><input id="createSourceId" maxlength="200" required></div>
+        <div><label for="createSourceId">የምንጭ መለያ</label><input id="createSourceId" maxlength="200" required></div>
         <div><label for="createExpiresAt">የማስያዣ ማብቂያ ቀንና ሰዓት</label><input id="createExpiresAt" type="datetime-local" required></div>
-        <div><label for="createRequestId">Request ID (Idempotency)</label><input id="createRequestId" maxlength="200" required></div>
+        <div><label for="createRequestId">የጥያቄ መለያ (ድግግሞሽ መከላከያ)</label><input id="createRequestId" maxlength="200" required></div>
       </div>
-      <p class="muted">ማስታወሻ፦ Customer መረጃ በአሁኑ Create API አይቀበልም፤ ስለዚህ የሌለ የCustomer መስክ አንጨምርም።</p>
-      <div class="reservation-actions"><button class="reservation-btn" id="createReservationBtn" type="submit" disabled>Reservation ፍጠር</button></div>
+      <p class="muted">ማስታወሻ፦ የደንበኛ መረጃ በአሁኑ የመፍጠሪያ API አይቀበልም፤ ስለዚህ የሌለ መስክ አንጨምርም።</p>
+      <div class="reservation-actions"><button class="reservation-btn" id="createReservationBtn" type="submit" disabled>ማስያዣ ፍጠር</button></div>
     </form>
   </section>
 
   <section class="reservation-panel">
-    <h2>🔎 የStock Availability (Read-only)</h2>
+    <h2>🔎 ያለውን የዕቃ መጠን ፈትሽ (ማንበብ ብቻ)</h2>
     <div class="reservation-form-grid">
-      <div><label for="availabilityType">Stock Type</label><select id="availabilityType">
-        <option value="rawMaterial">Raw Material</option><option value="resaleProduct">Resale Product</option>
-        <option value="giftPackage">Gift Package</option><option value="selfProduct">Self Product</option>
+      <div><label for="availabilityType">የዕቃ አይነት</label><select id="availabilityType">
+        <option value="rawMaterial">ጥሬ ዕቃ</option><option value="resaleProduct">እንደገና ለሽያጭ የተገዛ ምርት</option>
+        <option value="giftPackage">የስጦታ ፓኬጅ</option><option value="selfProduct">በራስ የተመረተ ምርት</option>
       </select></div>
-      <div><label for="availabilityItem">Item</label><select id="availabilityItem"></select></div>
+      <div><label for="availabilityItem">ዕቃ</label><select id="availabilityItem"></select></div>
     </div>
-    <div class="reservation-actions"><button class="reservation-btn secondary" id="checkAvailabilityBtn" type="button">Availability ፈትሽ</button></div>
+    <div class="reservation-actions"><button class="reservation-btn secondary" id="checkAvailabilityBtn" type="button">ያለውን መጠን ፈትሽ</button></div>
     <pre id="availabilityResult" class="muted" style="white-space:pre-wrap"></pre>
   </section>
 
   <section class="reservation-panel">
-    <h2>📋 Reservation ዝርዝር</h2>
-    <div id="reservationSectionTabs" class="reservation-actions" role="group" aria-label="Reservation sections" style="margin-bottom:12px">
-      <button class="reservation-btn secondary" id="reservationActiveTab" type="button" data-reservation-section="active" aria-pressed="true">ንቁ Reservations</button>
-      <button class="reservation-btn secondary" id="reservationHistoryTab" type="button" data-reservation-section="history" aria-pressed="false">የተመዘገቡ History</button>
+    <h2>📋 የማስያዣ ዝርዝር</h2>
+    <div id="reservationSectionTabs" class="reservation-actions" role="group" aria-label="የቦታ ማስያዣ ክፍሎች" style="margin-bottom:12px">
+      <button class="reservation-btn secondary" id="reservationActiveTab" type="button" data-reservation-section="active" aria-pressed="true">ንቁ ማስያዣዎች</button>
+      <button class="reservation-btn secondary" id="reservationHistoryTab" type="button" data-reservation-section="history" aria-pressed="false">የታሪክ መዝገቦች</button>
     </div>
     <div class="reservation-toolbar">
-      <div><label for="reservationSearch">ፈልግ (ID / Item / Source)</label><input id="reservationSearch" type="search" placeholder="Search…"></div>
-      <div><label for="reservationStatusFilter">Status</label><select id="reservationStatusFilter">
+      <div><label for="reservationSearch">ፈልግ (መለያ / ዕቃ / ምንጭ)</label><input id="reservationSearch" type="search" placeholder="ፈልግ…"></div>
+      <div><label for="reservationStatusFilter">ሁኔታ</label><select id="reservationStatusFilter">
         <option value="">ሁሉም</option><option>RESERVED</option><option>PROCESSING</option><option>FINALIZED</option><option>RELEASED</option><option>EXPIRED</option><option>CANCELLED</option>
       </select></div>
-      <div><label for="reservationTypeFilter">Stock Type</label><select id="reservationTypeFilter">
-        <option value="">ሁሉም</option><option value="rawMaterial">Raw Material</option><option value="resaleProduct">Resale Product</option><option value="giftPackage">Gift Package</option><option value="selfProduct">Self Product</option>
+      <div><label for="reservationTypeFilter">የዕቃ አይነት</label><select id="reservationTypeFilter">
+        <option value="">ሁሉም</option><option value="rawMaterial">ጥሬ ዕቃ</option><option value="resaleProduct">እንደገና ለሽያጭ የተገዛ ምርት</option><option value="giftPackage">የስጦታ ፓኬጅ</option><option value="selfProduct">በራስ የተመረተ ምርት</option>
       </select></div>
-      <div><button class="reservation-btn secondary" id="refreshReservationsBtn" type="button">↻ Refresh</button></div>
+      <div><button class="reservation-btn secondary" id="refreshReservationsBtn" type="button">↻ አድስ</button></div>
     </div>
     <div class="reservation-table-wrap" style="margin-top:14px">
       <table class="reservation-table">
-        <thead><tr><th>Reservation / Status</th><th>Stock Item</th><th>Quantity</th><th>Pickup Progress</th><th>Source</th><th>Expiry / Countdown</th><th>Release / Expiry History</th><th>Actions</th></tr></thead>
+        <thead><tr><th>ማስያዣ / ሁኔታ</th><th>የዕቃ ስም</th><th>መጠን</th><th>የወሰዱት መጠን</th><th>ምንጭ</th><th>የማብቂያ ጊዜ / ቀሪ ጊዜ</th><th>የመልቀቅ / የማብቂያ ታሪክ</th><th>ተግባራት</th></tr></thead>
         <tbody id="reservationTableBody"><tr><td colspan="8">መረጃ በመጫን ላይ…</td></tr></tbody>
       </table>
     </div>
     <div class="reservation-pagination">
-      <span id="reservationPageInfo">Page 1</span>
+      <span id="reservationPageInfo">ገጽ 1</span>
       <div class="reservation-actions">
-        <button class="reservation-btn secondary" id="previousPageBtn" type="button" disabled>← Previous</button>
-        <button class="reservation-btn secondary" id="nextPageBtn" type="button" disabled>Next →</button>
+        <button class="reservation-btn secondary" id="previousPageBtn" type="button" disabled>← ቀዳሚ</button>
+        <button class="reservation-btn secondary" id="nextPageBtn" type="button" disabled>ቀጣይ →</button>
       </div>
     </div>
     <p class="muted">ስታቲስቲክሶቹ በአሁኑ ገጽ የተጫኑ መዝገቦች ላይ ብቻ ይመሰረታሉ፤ ሁሉንም ገጾች የሚያጠቃልል ጠቅላላ ሪፖርት አይደሉም።</p>
   </section>
 
   <section class="reservation-panel" id="handoverHistoryPanel">
-    <h2>📜 የHandover History (Read-only)</h2>
-    <p class="muted">ከReservation ዝርዝር ውስጥ Select በማድረግ የተረከቡ መዝገቦችን ይመልከቱ።</p>
+    <h2>📜 የርክክብ ታሪክ (ማንበብ ብቻ)</h2>
+    <p class="muted">ከየማስያዣ ዝርዝር ውስጥ በመምረጥ የተረከቡ መዝገቦችን ይመልከቱ።</p>
     <div class="reservation-form-grid">
-      <div><label for="handoverHistoryReservationId">Reservation ID</label><input id="handoverHistoryReservationId" readonly placeholder="Select a reservation"></div>
-      <div><label>ጠቅላላ Handover ብዛት</label><strong id="handoverHistoryCount">—</strong></div>
-      <div><label>ጠቅላላ የተረከበ Quantity</label><strong id="handoverHistoryQuantity">—</strong></div>
-      <div><button class="reservation-btn secondary" id="loadHandoverHistoryBtn" type="button" disabled>History አሳይ</button></div>
+      <div><label for="handoverHistoryReservationId">የማስያዣ መለያ</label><input id="handoverHistoryReservationId" readonly placeholder="ማስያዣ ይምረጡ"></div>
+      <div><label>ጠቅላላ የርክክብ ብዛት</label><strong id="handoverHistoryCount">—</strong></div>
+      <div><label>ጠቅላላ የተረከበ መጠን</label><strong id="handoverHistoryQuantity">—</strong></div>
+      <div><button class="reservation-btn secondary" id="loadHandoverHistoryBtn" type="button" disabled>ታሪክ አሳይ</button></div>
     </div>
     <div class="reservation-table-wrap" style="margin-top:14px">
       <table class="reservation-table">
-        <thead><tr><th>ቀን / ሰዓት</th><th>Quantity</th><th>Received By</th><th>Handed Over By</th><th>Notes</th></tr></thead>
-        <tbody id="handoverHistoryTableBody"><tr><td colspan="5">Reservation ይምረጡ።</td></tr></tbody>
+        <thead><tr><th>ቀን / ሰዓት</th><th>መጠን</th><th>የተረከበው</th><th>ያስረከበው</th><th>ማስታወሻ</th></tr></thead>
+        <tbody id="handoverHistoryTableBody"><tr><td colspan="5">ማስያዣ ይምረጡ።</td></tr></tbody>
       </table>
     </div>
     <div class="reservation-pagination">
-      <span id="handoverHistoryPageInfo">Page 1</span>
-      <button class="reservation-btn secondary" id="previousHandoverHistoryPageBtn" type="button" disabled>← Previous</button>
-      <button class="reservation-btn secondary" id="nextHandoverHistoryPageBtn" type="button" disabled>Next →</button>
+      <span id="handoverHistoryPageInfo">ገጽ 1</span>
+      <button class="reservation-btn secondary" id="previousHandoverHistoryPageBtn" type="button" disabled>← ቀዳሚ</button>
+      <button class="reservation-btn secondary" id="nextHandoverHistoryPageBtn" type="button" disabled>ቀጣይ →</button>
     </div>
   </section>
 
   <section class="reservation-panel" id="auditHistoryPanel">
-    <h2>📜 የReservation ሙሉ የክስተት ታሪክ (Read-only)</h2>
-    <p class="muted">ከReservation ዝርዝር ውስጥ መዝገብ በመምረጥ ሁሉንም የተመዘገቡ ክስተቶች ይመልከቱ። መዝገቦች አይቀየሩም፣ አይሰረዙም።</p>
+    <h2>📜 የማስያዣ ሙሉ የክስተት ታሪክ (ማንበብ ብቻ)</h2>
+    <p class="muted">ከየማስያዣ ዝርዝር ውስጥ መዝገብ በመምረጥ ሁሉንም የተመዘገቡ ክስተቶች ይመልከቱ። መዝገቦች አይቀየሩም፣ አይሰረዙም።</p>
     <div class="reservation-form-grid">
       <div>
-        <label for="auditHistoryReservationId">የReservation መለያ</label>
-        <input id="auditHistoryReservationId" readonly placeholder="Reservation ይምረጡ">
+        <label for="auditHistoryReservationId">የማስያዣ መለያ</label>
+        <input id="auditHistoryReservationId" readonly placeholder="ቦታ ማስያዣ ይምረጡ">
       </div>
       <div>
         <button class="reservation-btn secondary" id="loadAuditHistoryBtn" type="button" disabled>የታሪክ መዝገቦችን አሳይ</button>
@@ -202,7 +202,7 @@
           </tr>
         </thead>
         <tbody id="auditHistoryTableBody">
-          <tr><td colspan="6">Reservation ይምረጡ።</td></tr>
+          <tr><td colspan="6">ማስያዣ ይምረጡ።</td></tr>
         </tbody>
       </table>
     </div>
@@ -214,35 +214,35 @@
   </section>
 
   <section class="reservation-panel">
-    <h2>🧰 የReservation አስተዳደር</h2>
+    <h2>🧰 የማስያዣ አስተዳደር</h2>
     <div class="reservation-form-grid">
-      <div><label for="actionReservationId">Reservation ID</label><input id="actionReservationId" placeholder="Reservation ID"></div>
-      <div><label for="actionRequestId">Request ID (ለእያንዳንዱ action ልዩ)</label><input id="actionRequestId" maxlength="200" placeholder="Unique request ID"></div>
-      <div><label for="pickupQuantity">Pickup Quantity</label><input id="pickupQuantity" type="number" min="0.000001" step="any"></div>
-      <div><label for="handedBy">Handed By</label><input id="handedBy" maxlength="120"></div>
-      <div><label for="customerConfirmed">Customer Confirmation</label><select id="customerConfirmed"><option value="false">Not confirmed</option><option value="true">Confirmed</option></select></div>
-      <div><label for="handoverQuantity">Handover Quantity</label><input id="handoverQuantity" type="number" min="0.000001" step="any"></div>
-      <div><label for="handoverReceivedBy">Received By (Customer)</label><input id="handoverReceivedBy" maxlength="120"></div>
-      <div><label for="handoverBy">Handed Over By</label><input id="handoverBy" maxlength="120"></div>
-      <div><label for="handoverCustomerConfirmed">Handover Customer Confirmation</label><select id="handoverCustomerConfirmed"><option value="false">Not confirmed</option><option value="true">Confirmed</option></select></div>
-      <div><label for="actionNotes">Notes</label><textarea id="actionNotes" maxlength="1000"></textarea></div>
+      <div><label for="actionReservationId">የማስያዣ መለያ</label><input id="actionReservationId" placeholder="የማስያዣ መለያ"></div>
+      <div><label for="actionRequestId">የጥያቄ መለያ (ለእያንዳንዱ ተግባር ልዩ)</label><input id="actionRequestId" maxlength="200" placeholder="ልዩ የጥያቄ መለያ"></div>
+      <div><label for="pickupQuantity">የሚወሰድ መጠን</label><input id="pickupQuantity" type="number" min="0.000001" step="any"></div>
+      <div><label for="handedBy">ያስረከበው</label><input id="handedBy" maxlength="120"></div>
+      <div><label for="customerConfirmed">የደንበኛ ማረጋገጫ</label><select id="customerConfirmed"><option value="false">አልተረጋገጠም</option><option value="true">ተረጋግጧል</option></select></div>
+      <div><label for="handoverQuantity">የሚረከብ መጠን</label><input id="handoverQuantity" type="number" min="0.000001" step="any"></div>
+      <div><label for="handoverReceivedBy">የተረከበው (Customer)</label><input id="handoverReceivedBy" maxlength="120"></div>
+      <div><label for="handoverBy">ያስረከበው</label><input id="handoverBy" maxlength="120"></div>
+      <div><label for="handoverCustomerConfirmed">ማስረከቢያ የደንበኛ ማረጋገጫ</label><select id="handoverCustomerConfirmed"><option value="false">አልተረጋገጠም</option><option value="true">ተረጋግጧል</option></select></div>
+      <div><label for="actionNotes">ማስታወሻ</label><textarea id="actionNotes" maxlength="1000"></textarea></div>
     </div>
     <div class="reservation-actions">
-      <button class="reservation-btn" id="pickupBtn" type="button" disabled>Pickup</button>
-      <button class="reservation-btn secondary" id="finalizeBtn" type="button" disabled>Finalize</button>
-      <button class="reservation-btn warning" id="releaseBtn" type="button" disabled>Release Remaining</button>
-      <button class="reservation-btn" id="handoverBtn" type="button" disabled>Handover</button>
+      <button class="reservation-btn" id="pickupBtn" type="button" disabled>ዕቃ ውሰድ</button>
+      <button class="reservation-btn secondary" id="finalizeBtn" type="button" disabled>አጠናቅቅ</button>
+      <button class="reservation-btn warning" id="releaseBtn" type="button" disabled>ቀሪውን ልቀቅ</button>
+      <button class="reservation-btn" id="handoverBtn" type="button" disabled>አስረክብ</button>
     </div>
   </section>
 
   <section class="reservation-panel">
-    <h2>⏱️ Expiry & Recovery</h2>
+    <h2>⏱️ ማብቂያ እና መልሶ ማግኛ</h2>
     <div class="reservation-form-grid">
-      <div><label for="recoveryRequestId">Recovery Request ID</label><input id="recoveryRequestId" maxlength="200"></div>
+      <div><label for="recoveryRequestId">የመልሶ ማግኛ ጥያቄ መለያ</label><input id="recoveryRequestId" maxlength="200"></div>
     </div>
     <div class="reservation-actions">
-      <button class="reservation-btn warning" id="expireBtn" type="button" disabled>Expired Reservations አስተካክል</button>
-      <button class="reservation-btn secondary" id="recoverBtn" type="button">Recovery ፈትሽ (Read-only)</button>
+      <button class="reservation-btn warning" id="expireBtn" type="button" disabled>ጊዜ ያለፈባቸውን ማስያዣዎች አስተካክል</button>
+      <button class="reservation-btn secondary" id="recoverBtn" type="button">መልሶ ማግኛን ፈትሽ (ማንበብ ብቻ)</button>
     </div>
     <pre id="recoveryResult" class="muted" style="white-space:pre-wrap"></pre>
   </section>

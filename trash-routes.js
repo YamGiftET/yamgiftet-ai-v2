@@ -75,7 +75,10 @@ router.post(
 
 
             const result =
-                await restoreFromUniversalTrash(id);
+                await restoreFromUniversalTrash(id, {
+                    uid: req.user?.uid,
+                    role: req.user?.role
+                });
 
 
             res.json({

@@ -3,6 +3,7 @@ const router = express.Router();
 const { db } = require("./firebase");
 const { moveToUniversalTrash } = require("./trash-helper");
 const { ensureContact } = require("./contacts-routes");
+const { archiveOrderAtomically } = require("./delivery-engine");
 
 function number(value) {
     const n = Number(value);
@@ -167,7 +168,7 @@ router.post("/delivered-orders", async (req, res) => {
    DELIVER ORDER
    Atomically archives the order and marks the original order
    as delivered.
-   ========================================================= */
+*/
 
 router.post("/orders/:id/deliver", async (req, res) => {
     try {
@@ -181,141 +182,98 @@ router.post("/orders/:id/deliver", async (req, res) => {
         }
 
         const orderRef = db.collection("orders").doc(id);
-        const deliveredRef = db.collection("deliveredOrders").doc();
-
         const orderSnap = await orderRef.get();
 
+        // Retry after a successful archive: let the shared engine
+        // verify whether this order was already delivered.
         if (!orderSnap.exists) {
-            return res.status(404).json({
-                success: false,
-                error: "ትዕዛዙ በFirebase ላይ አልተገኘም።"
+            const result = await archiveOrderAtomically({
+                orderId: id,
+                sourceCollection: "orders",
+                archiveData: {},
+                actor: {
+                    uid: req.user?.uid || null,
+                    role: req.user?.role || null
+                }
+            });
+
+            return res.json({
+                success: true,
+                delivered: true,
+                alreadyDelivered: result.alreadyDelivered,
+                message: "ትዕዛዙ አስቀድሞ ተረክቧል።",
+                order: result.archive
             });
         }
 
         const existing = orderSnap.data() || {};
-
         const deliveredAt = new Date().toISOString();
 
-        const totalAmount = Math.max(
-            number(existing.totalAmount),
-            0
-        );
-
-        const deposit = Math.max(
-            number(existing.deposit),
-            0
-        );
-
-        const workCost = Math.max(
-            number(existing.workCost),
-            0
-        );
-
-        const remaining = Math.max(
-            totalAmount - deposit,
-            0
-        );
-
+        const totalAmount = Math.max(number(existing.totalAmount), 0);
+        const deposit = Math.max(number(existing.deposit), 0);
+        const workCost = Math.max(number(existing.workCost), 0);
+        const remaining = Math.max(totalAmount - deposit, 0);
         const profit = totalAmount - workCost;
 
-        const contact = await ensureContact(existing.customerName, existing.phone);
-        const archive = {
-            originalOrderId: id,
+        const contact = await ensureContact(
+            existing.customerName,
+            existing.phone
+        );
 
+        const archive = {
             customerName: clean(existing.customerName),
             phone: clean(existing.phone),
-
             orderInfo: clean(existing.orderInfo),
-
             productId: clean(existing.productId),
             productName: clean(existing.productName),
-
             orderDate: clean(existing.orderDate),
             pickupDate: clean(existing.pickupDate),
-
             totalAmount,
             deposit,
             remaining,
             workCost,
             profit,
-
             notes: clean(existing.notes),
             photoUrl: clean(existing.photoUrl),
-
             status: "ተሰጥቷል",
-
-            delivered: true,
-            isDelivered: true,
-            deliveryStatus: "delivered",
-
-            deliveredAt,
-
-            createdAt:
-                existing.createdAt || deliveredAt,
-
-            originalUpdatedAt:
-                existing.updatedAt || "",
-
-            archivedAt: deliveredAt,
-            updatedAt: deliveredAt
-        };
-
-        const orderUpdate = {
-            status: "ተሰጥቷል",
-
-            delivered: true,
-            isDelivered: true,
-            deliveryStatus: "delivered",
-
-            deliveredAt,
-
-            updatedAt: deliveredAt
+            createdAt: existing.createdAt || deliveredAt,
+            originalUpdatedAt: existing.updatedAt || "",
+            deliveredAt
         };
 
         const contactId = contact?.id || existing.contactId;
-        if (contactId) {
-            archive.contactId = contactId;
-            orderUpdate.contactId = contactId;
-        }
-        const batch = db.batch();
+        if (contactId) archive.contactId = contactId;
 
-        batch.set(deliveredRef, archive);
-        batch.update(orderRef, orderUpdate);
-
-        await batch.commit();
-
-        res.json({
-            success: true,
-
-            message:
-                "ትዕዛዙ ተረክቧል እና ወደ Delivered Archive ተዛውሯል።",
-
-            order: {
-                id: deliveredRef.id,
-                ...archive
+        const result = await archiveOrderAtomically({
+            orderId: id,
+            sourceCollection: "orders",
+            archiveData: archive,
+            expectedUpdatedAt: existing.updatedAt ?? null,
+            actor: {
+                uid: req.user?.uid || null,
+                role: req.user?.role || null
             }
         });
 
+        return res.json({
+            success: true,
+            delivered: true,
+            alreadyDelivered: result.alreadyDelivered,
+            message: "ትዕዛዙ ተረክቧል እና ወደ Delivered Archive ተዛውሯል።",
+            order: result.archive
+        });
     } catch (error) {
+        console.error("Deliver Order API Error:", error);
 
-        console.error(
-            "Deliver Order API Error:",
-            error
-        );
-
-        res.status(500).json({
+        return res.status(error.statusCode || 500).json({
             success: false,
-
-            error:
+            error: error.message ||
                 "ትዕዛዙን ወደ Delivered Archive ማስተላለፍ አልተቻለም።"
         });
     }
 });
 
-
-/* =========================================================
-   DELETE DELIVERED WORK
-   ========================================================= */
+/* ========================================================= */
 
 router.delete("/delivered-orders/:id", async (req, res) => {
     try {
@@ -344,6 +302,7 @@ router.delete("/delivered-orders/:id", async (req, res) => {
         const data = existing.data() || {};
 
         const result = await moveToUniversalTrash({
+            actor: { uid: req.user?.uid, role: req.user?.role },
             collection: "deliveredOrders",
             id,
             data,

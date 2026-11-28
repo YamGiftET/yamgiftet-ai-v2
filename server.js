@@ -2,14 +2,19 @@ require("dotenv").config();
 const cron = require("node-cron");
 
 const express = require("express");
+const http = require("http");
+const { Server: SocketIOServer } = require("socket.io");
 const cors = require("cors");
-const { db } = require("./firebase");
-const { requireFirebaseOwner } = require("./auth-middleware");
+const { db, adminAuth } = require("./firebase");
+const { requireCentralSecurity } = require("./auth-middleware");
+const securityUserRoutes = require("./security-user-routes");
 const ordersRoutes = require("./orders-routes");
 const selfProductsRoutes = require("./self-products-routes");
 const deliveredRoutes = require("./delivered-routes");
 const rawMaterialExpenseRoutes = require("./raw-material-expense-routes");
 const financeRoutes = require("./finance-routes");
+const financialTruthReconciliationRoutes = require("./financial-truth-reconciliation");
+const managementAIEvidenceRegistry = require("./management-ai-evidence-registry");
 const trashRoutes = require("./trash-routes");
 const notesRoutes = require("./notes-routes");
 const quoteAssistantRoutes = require("./quote-assistant-routes");
@@ -23,15 +28,618 @@ const planningEvaluationRoutes = require("./planning-evaluation-routes");
 const resaleRoutes = require("./resale-routes");
 const giftPackageRoutes = require("./gift-package-routes");
 const giftPackageAssemblyRoutes = require("./gift-package-assembly-routes");
+const giftPackageSaleRoutes = require("./gift-package-sale-routes");
 const stockReservationRoutes = require("./stock-reservation-routes");
+const communicationRoutes = require("./communication-routes");
+const { createCommunicationSocketAuth } = require("./communication-socket-auth");
+const { listRooms } = require("./communication-service");
+const { createCommunicationSocketEvents } = require("./communication-socket-events");
+
+const ALLOWED_FRONTEND_ORIGIN = "https://yamgiftet.github.io";
 
 const app = express();
+const server = http.createServer(app);
+const io = new SocketIOServer(server, {
+  cors: {
+    origin: ALLOWED_FRONTEND_ORIGIN,
+    methods: ["GET", "POST"]
+  },
+  allowRequest: (req, callback) => {
+    const origin = req.headers.origin;
 
-app.use(cors());
+    if (!origin || origin === ALLOWED_FRONTEND_ORIGIN) {
+      return callback(null, true);
+    }
+
+    return callback("ORIGIN_NOT_ALLOWED", false);
+  }
+});
+
+// CENTRAL_SECURITY_REGISTRY_V1
+const {
+  registerExpressRouter,
+  registerModule,
+  authorizeRegisteredRoute
+} = require("./security-engine");
+io.use(createCommunicationSocketAuth({
+  adminAuth,
+  resolveTrustedRole: require("./security-engine").resolveTrustedRole,
+  ownerUid: process.env.YAM_OWNER_UID,
+  ownerEmail: process.env.YAM_OWNER_EMAIL
+}));
+app.set("io", io);
+createCommunicationSocketEvents({ io, listRooms });
+
+const centralSecurityRouters = [
+  ["security-users", securityUserRoutes],
+  ["orders", ordersRoutes],
+  ["self-products", selfProductsRoutes],
+  ["delivered", deliveredRoutes],
+  ["notes", notesRoutes],
+  ["quote-assistant", quoteAssistantRoutes],
+  ["appointments", appointmentsRoutes],
+  ["contacts", contactsRoutes.router],
+  ["suppliers", suppliersRoutes],
+  ["finance", financeRoutes],
+  ["financial-truth-reconciliation", financialTruthReconciliationRoutes],
+  ["management-ai-evidence-registry", managementAIEvidenceRegistry.router],
+  ["raw-material-expense", rawMaterialExpenseRoutes],
+  ["trash", trashRoutes],
+  ["recipes", recipesRoutes],
+  ["productions", productionsRoutes],
+  ["management-ai-v2", managementAIRoutesV2],
+  ["planning-evaluation", planningEvaluationRoutes],
+  ["resale", resaleRoutes],
+  ["gift-packages", giftPackageRoutes],
+  ["gift-package-assembly", giftPackageAssemblyRoutes],
+  ["gift-package-sales", giftPackageSaleRoutes],
+  ["stock-reservations", stockReservationRoutes],
+  ["communication", communicationRoutes]
+];
+
+let centralSecurityRouteCount = 0;
+const ordersPolicyOverrides = [
+  {
+    method: "POST",
+    path: "/api/orders",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/orders",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/orders/:id",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "PATCH",
+    path: "/api/orders/:id",
+    permissions: [
+      { role: "owner", action: "edit" },
+      { role: "manager", action: "edit" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/orders/:id/payments",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/orders/:id/payments",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/order-history",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  }
+];
+
+const contactsPolicyOverrides = [
+  { method: "GET", path: "/api/contacts",
+    permissions: [{ role: "owner", action: "view" }] },
+  { method: "GET", path: "/api/contacts/:id",
+    permissions: [{ role: "owner", action: "view" }] },
+  { method: "POST", path: "/api/contacts",
+    permissions: [{ role: "owner", action: "create" }] },
+  { method: "PATCH", path: "/api/contacts/:id",
+    permissions: [{ role: "owner", action: "edit" }] },
+  { method: "DELETE", path: "/api/contacts/:id",
+    permissions: [{ role: "owner", action: "delete" }] },
+  { method: "POST", path: "/api/contacts/:id/photo",
+    permissions: [{ role: "owner", action: "create" }] },
+  { method: "GET", path: "/api/contacts/:id/recordings",
+    permissions: [{ role: "owner", action: "view" }] },
+  { method: "PATCH", path: "/api/contacts/:id/recordings/:recordingId",
+    permissions: [{ role: "owner", action: "edit" }] },
+  { method: "DELETE", path: "/api/contacts/:id/recordings/:recordingId",
+    permissions: [{ role: "owner", action: "delete" }] },
+  { method: "POST", path: "/api/contacts/:id/recordings",
+    permissions: [{ role: "owner", action: "create" }] }
+];
+
+
+const deliveryPolicyOverrides = [
+  {
+    method: "GET",
+    path: "/api/delivered-orders",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/delivered-orders",
+    permissions: [
+      { role: "owner", action: "create" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/orders/:id/deliver",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "DELETE",
+    path: "/api/delivered-orders/:id",
+    permissions: [
+      { role: "owner", action: "delete" }
+    ]
+  }
+];
+
+const notesPolicyOverrides = [
+  { method: "GET", path: "/api/notes", permissions: [
+    { role: "owner", action: "view" },
+  ] },
+  { method: "GET", path: "/api/notes/:id", permissions: [
+    { role: "owner", action: "view" },
+  ] },
+  { method: "POST", path: "/api/notes", permissions: [
+    { role: "owner", action: "create" },
+  ] },
+  { method: "PATCH", path: "/api/notes/:id", permissions: [
+    { role: "owner", action: "edit" }
+  ] },
+  { method: "DELETE", path: "/api/notes/:id", permissions: [
+    { role: "owner", action: "delete" }
+  ] }
+];
+
+const suppliersPolicyOverrides = [
+  { method: "GET", path: "/api/suppliers", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
+  ] },
+  { method: "GET", path: "/api/suppliers/:id", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
+  ] },
+  { method: "GET", path: "/api/suppliers/:id/purchases", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
+  ] },
+  { method: "GET", path: "/api/suppliers/:id/payments", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
+  ] },
+  { method: "POST", path: "/api/suppliers/:id/payments", permissions: [
+    { role: "owner", action: "create" },
+    { role: "manager", action: "create" }
+  ] },
+  { method: "POST", path: "/api/suppliers", permissions: [
+    { role: "owner", action: "create" },
+    { role: "manager", action: "create" }
+  ] },
+  { method: "PATCH", path: "/api/suppliers/:id", permissions: [
+    { role: "owner", action: "edit" },
+    { role: "manager", action: "edit" }
+  ] },
+  { method: "DELETE", path: "/api/suppliers/:id", permissions: [
+    { role: "owner", action: "delete" }
+  ] }
+];
+
+const financePolicyOverrides = [
+  { method: "GET", path: "/api/finance/health", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
+  ] },
+  { method: "GET", path: "/api/finance/summary", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
+  ] },
+  { method: "GET", path: "/api/finance/history", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
+  ] }
+];
+
+const rawMaterialExpenseFinancePolicyOverrides = [
+  { method: "GET", path: "/api/expenses", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
+  ] },
+  { method: "GET", path: "/api/financial-summary", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
+  ] }
+];
+
+const communicationPolicyOverrides = [
+  {
+    method: "GET",
+    path: "/api/communication/rooms",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/communication/session",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/communication/rooms",
+    permissions: [
+      { role: "owner", action: "create" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/communication/rooms/:roomId/messages",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/communication/rooms/:roomId/messages",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  }
+];
+
+for (const [moduleName, router] of centralSecurityRouters) {
+  if (moduleName === "orders") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      ordersPolicyOverrides
+    );
+  } else if (moduleName === "contacts") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      contactsPolicyOverrides
+    );
+  } else if (moduleName === "delivered") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      deliveryPolicyOverrides
+    );
+  } else if (moduleName === "notes") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      notesPolicyOverrides
+    );
+  } else if (moduleName === "suppliers") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      suppliersPolicyOverrides
+    );
+  } else if (moduleName === "finance") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      financePolicyOverrides
+    );
+  } else if (moduleName === "raw-material-expense") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      rawMaterialExpenseFinancePolicyOverrides
+    );
+  } else if (moduleName === "communication") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      communicationPolicyOverrides
+    );
+  } else {
+    centralSecurityRouteCount += registerExpressRouter(moduleName, router, "/api");
+  }
+}
+
+// Routes declared directly on the Express app are registered explicitly.
+registerModule("server-inline", [
+  { method: "POST", path: "/api/chat", permissions: [{ role: "owner", action: "create" }] },
+  { method: "POST", path: "/api/notes-ai", permissions: [{ role: "owner", action: "create" }] },
+  { method: "POST", path: "/api/management-ai", permissions: [{ role: "owner", action: "create" }] },
+  { method: "GET", path: "/api/products", permissions: [{ role: "owner", action: "view" }] },
+  { method: "GET", path: "/api/products/:id", permissions: [{ role: "owner", action: "view" }] },
+  {
+    method: "GET",
+    path: "/api/security/dashboard-access",
+    permissions: ["owner", "manager", "employee", "customer"].map(role => ({
+      role,
+      action: "view"
+    }))
+  }
+]);
+
+centralSecurityRouteCount += 6;
+console.log("Central Security registered routes:", centralSecurityRouteCount);
+
+
+
+app.use(cors({ origin: ALLOWED_FRONTEND_ORIGIN }));
 app.use(express.json());
-app.use("/api", requireFirebaseOwner);
-app.use(express.static(__dirname));
-app.use("/uploads", express.static(__dirname + "/uploads"));
+app.use("/api", requireCentralSecurity);
+
+// Dashboard access is calculated from the Central Security Registry.
+// Only boolean access decisions are returned; registry details stay private.
+app.get("/api/security/dashboard-access", (req, res) => {
+  const routeAllowed = (method, path, action = "view") =>
+    authorizeRegisteredRoute(method, path, req.user, action);
+
+  const moduleRequirements = {
+    orders: [
+      ["GET", "/api/orders"],
+      ["GET", "/api/order-history"],
+      ["GET", "/api/delivered-orders"]
+    ],
+    selfProducts: [
+      ["GET", "/api/self-products"]
+    ],
+    customers: [
+      ["GET", "/api/contacts"],
+      ["GET", "/api/orders"],
+      ["GET", "/api/appointments"]
+    ],
+    appointments: [
+      ["GET", "/api/appointments"]
+    ],
+    notes: [
+      ["GET", "/api/notes"]
+    ],
+    quotes: [
+      ["GET", "/api/quote-assistant/quotes"]
+    ],
+    aiAssistant: [
+      ["POST", "/api/chat", "create"]
+    ],
+    contacts: [
+      ["GET", "/api/contacts"]
+    ],
+    finance: [
+      ["GET", "/api/finance/summary"],
+      ["GET", "/api/finance/history"]
+    ],
+    rawMaterialExpense: [
+      ["GET", "/api/raw-materials"],
+      ["GET", "/api/expenses"],
+      ["GET", "/api/financial-summary"]
+    ],
+    stock: [
+      ["GET", "/api/raw-materials"],
+      ["GET", "/api/self-products"],
+      ["GET", "/api/stock-movements"]
+    ],
+    products: [
+      ["GET", "/api/products"]
+    ],
+    resale: [
+      ["GET", "/api/resale-products"],
+      ["GET", "/api/resale-purchases"]
+    ],
+    production: [
+      ["GET", "/api/productions"],
+      ["GET", "/api/recipes"],
+      ["GET", "/api/raw-materials"],
+      ["GET", "/api/self-products"]
+    ],
+    recipes: [
+      ["GET", "/api/recipes"],
+      ["GET", "/api/raw-materials"],
+      ["GET", "/api/self-products"]
+    ],
+    planning: [
+      ["GET", "/api/planning"],
+      ["GET", "/api/suppliers"]
+    ],
+    suppliers: [
+      ["GET", "/api/suppliers"]
+    ],
+    businessHealth: [
+      ["GET", "/api/finance/summary"],
+      ["GET", "/api/orders"],
+      ["GET", "/api/raw-materials"],
+      ["GET", "/api/self-products"]
+    ],
+    management: [
+      ["GET", "/api/orders"],
+      ["GET", "/api/raw-materials"],
+      ["GET", "/api/finance/summary"],
+      ["GET", "/api/productions"],
+      ["GET", "/api/recipes"]
+    ],
+    trash: [
+      ["GET", "/api/universal-trash"]
+    ],
+    reservations: [
+      ["GET", "/api/stock-reservations"]
+    ],
+    remainingPayment: [
+      ["GET", "/api/orders"],
+      ["GET", "/api/order-history"],
+      ["GET", "/api/delivered-orders"],
+      ["POST", "/api/orders/:id/payments", "create"]
+    ],
+    delivery: [
+      ["GET", "/api/orders"],
+      ["GET", "/api/delivered-orders"],
+      ["PATCH", "/api/orders/:id", "edit"]
+    ],
+    communication: [
+      ["GET", "/api/communication/rooms"],
+      ["GET", "/api/communication/session"],
+      ["POST", "/api/communication/rooms/:roomId/messages", "create"]
+    ]
+  };
+
+  const modules = {};
+
+  for (const [moduleName, requirements] of Object.entries(moduleRequirements)) {
+    modules[moduleName] = requirements.every(([method, path, action]) =>
+      routeAllowed(method, path, action || "view")
+    );
+  }
+
+  // Units Center is local-only and contains no business records.
+  modules.unitsCenter = ["owner", "manager", "employee"].includes(req.user.role);
+
+  // The Dashboard business overview contains financial and customer aggregates.
+  const overview = req.user.role === "owner" &&
+    routeAllowed("GET", "/api/orders") &&
+    routeAllowed("GET", "/api/delivered-orders") &&
+    routeAllowed("GET", "/api/order-history");
+
+  return res.json({
+    success: true,
+    modules,
+    overview
+  });
+});
+
+app.use("/api", securityUserRoutes);
+
+/* STATIC_ALLOWLIST_SECURITY_V3 */
+const PUBLIC_STATIC_PATHS = new Set([
+  "/ai.html", "/appointments.html", "/business-health.html",
+  "/contact.html", "/customers.html", "/dashboard.html",
+  "/delivery.html", "/finance.html", "/index.html", "/login.html",
+  "/management.html", "/notes.html", "/orders.html",
+  "/planning-evaluation.html", "/production.html", "/products.html",
+  "/quote-library.html", "/raw-material-expense.html",
+  "/recipe-history.html", "/recipes.html", "/remaining-payment.html",
+  "/resale-products.html", "/reservations.html", "/self-products.html",
+  "/stock.html", "/suppliers.html", "/trash.html", "/units-center.html",
+
+  "/style.css", "/notes.css", "/planning-evaluation.css",
+  "/planning-evaluation.js",
+
+  "/js/ai.js", "/js/appointment.js", "/js/auth-guard.js",
+  "/js/auth.js", "/js/business-health.js",
+  "/js/calculator-business-health-integration.js",
+  "/js/calculator-raw-material-integration.js",
+  "/js/calculator-self-products-integration.js",
+  "/js/contact.js", "/js/cost-profit-browser.js",
+  "/js/cost-profit-orders-integration.js",
+  "/js/cost-profit-raw-material-integration.js",
+  "/js/cost-profit-self-products-integration.js",
+  "/js/cost-profit-ui.js", "/js/customer.js",
+  "/js/dashboard-quotes.js", "/js/dashboard.js",
+  "/js/delivery.js", "/js/epoxy-calculator-ui.js",
+  "/js/ethiopian-calendar.js", "/js/finance-dashboard.js",
+  "/js/firebase.js", "/js/management-ai-v2.js",
+  "/js/management-controller.js", "/js/notes.js",
+  "/js/orders-actions.js", "/js/orders-calculator-integration.js",
+  "/js/orders-list.js", "/js/orders.js", "/js/production.js",
+  "/js/products.js", "/js/quote-library.js",
+  "/js/raw-material-expense-dashboard.js", "/js/recipes.js",
+  "/js/remaining-payment.js", "/js/resale-products.js",
+  "/js/reservations.js", "/js/self-products.js", "/js/stock.js",
+  "/js/suppliers.js", "/js/units-center.js",
+  "/js/units-converter-browser.js", "/js/universal-calculator-ui.js",
+  "/js/yam-final-fix.js"
+]);
+
+const publicStaticFiles = express.static(__dirname, {
+  dotfiles: "deny",
+  index: false,
+  fallthrough: true
+});
+
+app.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+
+  let pathname;
+  try {
+    pathname = decodeURIComponent(req.path);
+  } catch (_) {
+    return res.sendStatus(400);
+  }
+
+  if (
+    pathname.includes("\\") ||
+    pathname.includes("\0") ||
+    pathname.split("/").some(part => part === "." || part === "..")
+  ) {
+    return res.sendStatus(404);
+  }
+
+  if (pathname === "/") {
+    const queryIndex = req.url.indexOf("?");
+    const query = queryIndex >= 0 ? req.url.slice(queryIndex) : "";
+    req.url = "/index.html" + query;
+    return publicStaticFiles(req, res, next);
+  }
+
+  if (pathname === "/api" || pathname.startsWith("/api/")) return next();
+
+  if (!PUBLIC_STATIC_PATHS.has(pathname)) {
+    return res.sendStatus(404);
+  }
+
+  return publicStaticFiles(req, res, next);
+});
+
 app.use("/api", ordersRoutes);
 app.use("/api", selfProductsRoutes);
 app.use("/api", deliveredRoutes);
@@ -41,6 +649,8 @@ app.use("/api", appointmentsRoutes);
 app.use("/api", contactsRoutes.router);
 app.use("/api", suppliersRoutes);
 app.use("/api", financeRoutes);
+app.use("/api", financialTruthReconciliationRoutes);
+app.use("/api", managementAIEvidenceRegistry.router);
 app.use("/api", rawMaterialExpenseRoutes);
 app.use("/api", trashRoutes);
 app.use("/api", recipesRoutes);
@@ -50,7 +660,9 @@ app.use("/api", planningEvaluationRoutes);
 app.use("/api", resaleRoutes);
 app.use("/api", giftPackageRoutes);
 app.use("/api", giftPackageAssemblyRoutes);
+app.use("/api", giftPackageSaleRoutes);
 app.use("/api", stockReservationRoutes);
+app.use("/api", communicationRoutes);
 
 const PORT = process.env.PORT || 3000;
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
@@ -490,7 +1102,7 @@ app.get("/api/products/:id", (req, res) => {
 // Start Server
 // =====================================
 
-app.listen(PORT, () => {
+server.listen(PORT, () => {
 
     console.log(
         "🚀 YamGiftET AI Backend running"

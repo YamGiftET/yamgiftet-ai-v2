@@ -1391,6 +1391,7 @@ router.delete("/expenses/:id", async (req, res) => {
         const data = existing.data() || {};
 
         const result = await moveToUniversalTrash({
+            actor: { uid: req.user?.uid, role: req.user?.role },
             collection: "expenses",
             id,
             data,

@@ -236,12 +236,23 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
           fail("በቂ Prepared Package Stock የለም።", 409);
         }
 
-        const batchQuery = db.collection("giftPackageBatches")
+        const packageReservedStock = Number(packageData.reservedQuantity);
+            if (
+                !Object.prototype.hasOwnProperty.call(packageData, "reservedQuantity") ||
+                !Number.isSafeInteger(packageReservedStock) ||
+                packageReservedStock < 0 ||
+                packageReservedStock > oldPreparedStock
+            ) {
+                fail("Prepared Package Reservation መረጃ ልክ አይደለም።", 409);
+            }
+
+            const batchQuery = db.collection("giftPackageBatches")
           .where("packageId", "==", packageId);
 
         const batchSnap = await transaction.get(batchQuery);
         const seenBatchIds = new Set();
 
+        let batchReservedTotal = 0;
         const batches = batchSnap.docs.map(doc => {
           const data = doc.data() || {};
           const batchId = clean(data.batchId);
@@ -258,13 +269,19 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
             fail("የGift Package Batch መረጃ ልክ አይደለም።", 409);
           }
 
-          seenBatchIds.add(batchId);
+          const batchReservationQty = Number(data.reservedQuantity);
+            if (
+                !Object.prototype.hasOwnProperty.call(data, "reservedQuantity") ||
+                !Number.isSafeInteger(batchReservationQty) ||
+                batchReservationQty < 0 ||
+                batchReservationQty > available
+            ) {
+                fail("Gift Package Batch Reservation መረጃ ልክ አይደለም።", 409);
+            }
+            batchReservedTotal += batchReservationQty;
 
-          return {
-            ...data,
-            id: doc.id,
-            batchId
-          };
+                seenBatchIds.add(batchId);
+                return { ...data, id: doc.id, batchId };
         });
 
         const batchStockTotal = batches.reduce(
@@ -277,6 +294,17 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
           batchStockTotal !== oldPreparedStock
         ) {
           fail("Prepared Stock እና Package Batch Stock አይጣጣሙም።", 409);
+        }
+
+        if (
+            !Number.isSafeInteger(batchReservedTotal) ||
+            batchReservedTotal !== packageReservedStock
+        ) {
+            fail("Package Aggregate Reservation እና Batch Reservation አይጣጣሙም።", 409);
+        }
+
+        if (quantity > oldPreparedStock - packageReservedStock) {
+            fail("Reserved Package Stock ለዚህ Sale መጠቀም አይቻልም።", 409);
         }
 
         batches.sort((a, b) => {
@@ -313,7 +341,7 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
             batchId: batch.id,
             allocatedQuantity: allocation.allocatedQuantity,
             remaining,
-            reservedQuantity: Number(batch.reservedQuantity ?? 0),
+            reservedQuantity: Number(batch.reservedQuantity),
             unitCost: allocation.unitCost,
             allocationCost: allocation.allocationCost
           };
@@ -408,7 +436,18 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
               fail("የResale Stock ወይም Unit መረጃ ልክ አይደለም።", 409);
             }
 
+            const productReserved = Number(product.reservedQuantity);
+            if (
+                !Object.prototype.hasOwnProperty.call(product, "reservedQuantity") ||
+                !Number.isSafeInteger(productReserved) ||
+                productReserved < 0 ||
+                productReserved > oldStock
+            ) {
+                fail("Resale Product Reservation መረጃ ልክ አይደለም።", 409);
+            }
+
             const seenBatchIds = new Set();
+            let batchReservedTotal = 0;
             const batches = batchSnaps[index].docs.map(doc => {
               const data = doc.data() || {};
               const batchId = clean(data.batchId);
@@ -424,6 +463,18 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
               ) {
                 fail("የResale Batch መረጃ ልክ አይደለም።", 409);
               }
+
+              const batchReserved = Number(data.reservedQuantity);
+              if (
+                !Object.prototype.hasOwnProperty.call(data, "reservedQuantity") ||
+                !Number.isSafeInteger(batchReserved) ||
+                batchReserved < 0 ||
+                batchReserved > available
+              ) {
+                fail("Resale Batch Reservation መረጃ ልክ አይደለም።", 409);
+              }
+
+              batchReservedTotal += batchReserved;
 
               seenBatchIds.add(batchId);
               return { ...data, id: doc.id, batchId };
@@ -441,7 +492,14 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
               fail("Resale Product Stock እና Batch Stock አይጣጣሙም።", 409);
             }
 
-            if (requiredEntered > oldStock) {
+            if (
+                !Number.isSafeInteger(batchReservedTotal) ||
+                batchReservedTotal !== productReserved
+            ) {
+                fail("Resale Aggregate Reservation እና Batch Reservation አይጣጣሙም።", 409);
+            }
+
+            if (requiredEntered > oldStock - productReserved) {
               fail(`በ${clean(product.productName)} ላይ በቂ Resale Stock የለም።`, 409);
             }
 
@@ -477,7 +535,7 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
                 batchId: batch.id,
                 allocatedQuantity: allocation.allocatedQuantity,
                 remaining,
-            reservedQuantity: Number(batch.reservedQuantity ?? 0),
+            reservedQuantity: Number(batch.reservedQuantity),
                 unitCost: allocation.unitCost,
                 allocationCost: allocation.allocationCost
               };

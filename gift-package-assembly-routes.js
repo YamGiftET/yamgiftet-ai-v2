@@ -95,12 +95,71 @@ router.post("/gift-packages/:id/assemblies", async (req, res) => {
             }
 
             const packageSnap = await transaction.get(packageRef);
+            const packageBatchQuery = db.collection("giftPackageBatches")
+                .where("packageId", "==", packageId);
+            const packageBatchSnap = await transaction.get(packageBatchQuery);
+
 
             if (!packageSnap.exists) {
                 fail("Package አልተገኘም።", 404);
             }
 
             const packageData = packageSnap.data() || {};
+            // PACKAGE_BATCH_RESERVATION_INTEGRITY_CHECK
+            const packagePreparedStock = Number(packageData.preparedStock);
+            const packageReservedStock = Number(packageData.reservedQuantity);
+
+            if (
+                !Number.isSafeInteger(packagePreparedStock) ||
+                packagePreparedStock < 0
+            ) {
+                throw new Error("INVALID_PACKAGE_PREPARED_STOCK");
+            }
+
+            if (
+                !Number.isSafeInteger(packageReservedStock) ||
+                packageReservedStock < 0 ||
+                packageReservedStock > packagePreparedStock
+            ) {
+                throw new Error("INVALID_PACKAGE_RESERVED_QUANTITY");
+            }
+
+            let packageBatchAvailableTotal = 0;
+            let packageBatchReservedTotal = 0;
+
+            for (const packageBatchDoc of packageBatchSnap.docs) {
+                const batch = packageBatchDoc.data() || {};
+                const available = Number(batch.availableQuantity);
+                const reservedQty = Number(batch.reservedQuantity);
+
+                if (
+                    batch.packageId !== packageId ||
+                    batch.unit !== "pcs" ||
+                    !Number.isSafeInteger(available) ||
+                    available < 0
+                ) {
+                    throw new Error("INVALID_PACKAGE_BATCH_DATA");
+                }
+
+                if (
+                    !Number.isSafeInteger(reservedQty) ||
+                    reservedQty < 0 ||
+                    reservedQty > available
+                ) {
+                    throw new Error("INVALID_PACKAGE_BATCH_RESERVATION");
+                }
+
+                packageBatchAvailableTotal += available;
+                packageBatchReservedTotal += reservedQty;
+            }
+
+            if (
+                packageBatchAvailableTotal !== packagePreparedStock ||
+                packageBatchReservedTotal !== packageReservedStock
+            ) {
+                throw new Error("PACKAGE_BATCH_STOCK_RESERVATION_MISMATCH");
+            }
+
 
             if (packageData.status !== "active") {
                 fail("ይህ Package ንቁ አይደለም።", 409);
@@ -208,7 +267,17 @@ router.post("/gift-packages/:id/assemblies", async (req, res) => {
                         fail("የResale Stock መረጃ ልክ አይደለም።", 409);
                     }
 
-                    if (!Number.isSafeInteger(requiredEntered)) {
+                    const oldReserved = Number(product.reservedQuantity);
+                if (
+                    !Object.prototype.hasOwnProperty.call(product, "reservedQuantity") ||
+                    !Number.isSafeInteger(oldReserved) ||
+                    oldReserved < 0 ||
+                    oldReserved > oldStock
+                ) {
+                    fail("Resale Product Reservation መረጃ ልክ አይደለም።", 409);
+                }
+
+                if (!Number.isSafeInteger(requiredEntered)) {
                         fail("Resale Component Quantity በpcs ሙሉ ቁጥር መሆን አለበት።");
                     }
 
@@ -236,6 +305,7 @@ router.post("/gift-packages/:id/assemblies", async (req, res) => {
                     });
 
                     let batchStockTotal = 0;
+                let batchReservedTotal = 0;
 
                     for (const batch of batches) {
                         const available = Number(batch.availableQuantity);
@@ -249,6 +319,16 @@ router.post("/gift-packages/:id/assemblies", async (req, res) => {
                         }
 
                         batchStockTotal += available;
+                    const reserved = Number(batch.reservedQuantity);
+                    if (
+                        !Object.prototype.hasOwnProperty.call(batch, "reservedQuantity") ||
+                        !Number.isSafeInteger(reserved) ||
+                        reserved < 0 ||
+                        reserved > available
+                    ) {
+                        fail("Resale Batch Reservation መረጃ ልክ አይደለም።", 409);
+                    }
+                    batchReservedTotal += reserved;
                     }
 
                     if (
@@ -258,7 +338,14 @@ router.post("/gift-packages/:id/assemblies", async (req, res) => {
                         fail("Resale Product Stock እና Batch Stock አይጣጣሙም።", 409);
                     }
 
-                    if (requiredEntered > oldStock) {
+                    if (
+                    !Number.isSafeInteger(batchReservedTotal) ||
+                    batchReservedTotal !== oldReserved
+                ) {
+                    fail("Resale Aggregate Reservation እና Batch Reservation አይጣጣሙም።", 409);
+                }
+
+                if (requiredEntered > oldStock - oldReserved) {
                         fail(
                             `በ${clean(product.productName)} ላይ በቂ Resale Stock የለም።`,
                             409
@@ -304,7 +391,7 @@ router.post("/gift-packages/:id/assemblies", async (req, res) => {
                         return {
                             batchId: batch.id,
                             remaining,
-                            reservedQuantity: Number(batch.reservedQuantity ?? 0),
+                            reservedQuantity: Number(batch.reservedQuantity),
                             allocatedQuantity: allocation.allocatedQuantity,
                             unitCost: allocation.unitCost,
                             allocationCost: allocation.allocationCost

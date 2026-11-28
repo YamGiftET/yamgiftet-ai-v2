@@ -317,6 +317,26 @@ body.yam-dashboard-open .yam-launcher-grid .yam-app-card.yam-card-main {
     }
 }
 
+
+/* Central Security Dashboard access control */
+.yam-launcher-grid .yam-app-card:not(.yam-card-main) {
+    display: none !important;
+}
+body.yam-dashboard-access-ready .yam-launcher-grid .yam-app-card:not(.yam-card-main):not(.yam-security-hidden) {
+    display: grid !important;
+}
+body.yam-dashboard-access-ready .yam-launcher-grid .yam-app-card.yam-security-hidden {
+    display: none !important;
+}
+.dashboard-main-card,
+#yamManagementAI {
+    display: none !important;
+}
+body.yam-dashboard-overview-visible .dashboard-main-card,
+body.yam-dashboard-overview-visible #yamManagementAI {
+    display: block !important;
+}
+
 </style>
 </head>
 
@@ -342,7 +362,7 @@ body.yam-dashboard-open .yam-launcher-grid .yam-app-card.yam-card-main {
   <div class="yam-launcher-grid">
 
     <button class="yam-app-card yam-card-main" type="button"
-      onclick="const b=document.body; const opening=b.classList.contains('yam-dashboard-closed'); b.classList.toggle('yam-dashboard-closed', !opening); b.classList.toggle('yam-dashboard-open', opening); if(opening){document.querySelectorAll('.yam-launcher-grid .yam-app-card:not(.yam-card-main)').forEach(c=>{c.style.display='grid';});  document.getElementById('yamDashboardLauncher').scrollIntoView({behavior:'smooth',block:'start'});}">
+      onclick="const b=document.body; const opening=b.classList.contains('yam-dashboard-closed'); b.classList.toggle('yam-dashboard-closed', !opening); b.classList.toggle('yam-dashboard-open', opening); if(opening){  document.getElementById('yamDashboardLauncher').scrollIntoView({behavior:'smooth',block:'start'});}">
       <span class="yam-app-icon">🏠</span>
       <div class="yam-clock-panel" aria-label="የኢትዮጵያ ሰዓት">
         <div class="yam-clock-brand">YamGiftET AI <span>✦</span></div>
@@ -523,6 +543,14 @@ body.yam-dashboard-open .yam-launcher-grid .yam-app-card.yam-card-main {
   <strong>ማድረስ</strong>
   <small>የሚጠበቁ ማድረሶች • የተሰጡ ትዕዛዞች</small>
 </button>
+
+
+    <button class="yam-app-card" type="button"
+      onclick="window.location.href='communication.html'">
+      <span class="yam-app-icon">💬</span>
+      <strong>የውስጥ ግንኙነት</strong>
+      <small>የባለቤትና የሥራ አስኪያጅ ውይይት • የንግድ ውይይቶች</small>
+    </button>
 
   </div>
 

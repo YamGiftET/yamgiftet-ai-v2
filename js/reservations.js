@@ -214,7 +214,7 @@
   if (!event) return "—";
 
   const action = String(event.action || "").toUpperCase();
-  const label = action === "EXPIRE" ? "Expired" : "Released";
+  const label = action === "EXPIRE" ? "ጊዜው አልፏል" : "ተለቋል";
   const quantity = Number(event.quantity || 0);
   const date = event.at || event.createdAt || null;
   const by = event.releasedBy || event.userId || "";
@@ -294,21 +294,21 @@ function updateClock() {
 
       if (healthEl) {
         healthEl.textContent = enabled
-          ? "Backend: INITIALIZED • Firestore Writes: ENABLED"
-          : "Backend: INITIALIZED • Firestore Writes: DISABLED (Read-only mode)";
+          ? "Backend: ተነስቷል • Firestore መጻፍ: ተፈቅዷል"
+          : "Backend: ተነስቷል • Firestore መጻፍ: ተዘግቷል (ማንበብ ብቻ)";
       }
 
       if (!enabled) {
         showNotice(
-          "Reservation እና Handover History መረጃን ማንበብ ይቻላል፤ Backend Firestore Writes ስለተዘጋ የCreate/Pickup/Finalize/Release/Handover/Expiry ተግባራት አይፈጸሙም።",
+          "የማስያዣና የርክክብ ታሪክ ማንበብ ይቻላል፤ Backend Firestore መጻፍ ስለተዘጋ የመፍጠር፣ የመውሰድ፣ የማጠናቀቅ፣ የመልቀቅ፣ የማስረከብና የማብቂያ ተግባራት አይፈጸሙም።",
           "info"
         );
       }
     } catch (error) {
       setWriteButtons(false);
       state.healthLoaded = false;
-      if (healthEl) healthEl.textContent = `Health አልተረጋገጠም: ${error.message}`;
-      showNotice(`Backend Health ማረጋገጥ አልተቻለም። ${error.message}`, "error");
+      if (healthEl) healthEl.textContent = `የስርዓቱ ሁኔታ አልተረጋገጠም: ${error.message}`;
+      showNotice(`የBackend ሁኔታን ማረጋገጥ አልተቻለም። ${error.message}`, "error");
     }
   }
 
@@ -519,7 +519,7 @@ function updateClock() {
     const history = state.handoverHistory;
     $("handoverHistoryCount").textContent = formatNumber(history.handoverCount);
     $("handoverHistoryQuantity").textContent = formatNumber(history.handedOverQuantity);
-    $("handoverHistoryPageInfo").textContent = `Page ${history.page} • ${history.handovers.length} records`;
+    $("handoverHistoryPageInfo").textContent = `ገጽ ${history.page} • ${history.handovers.length} መዝገቦች`;
 
     if (history.handovers.length === 0) {
       body.innerHTML = '<tr><td colspan="5">ለዚህ Reservation Handover History አልተገኘም።</td></tr>';
@@ -550,7 +550,7 @@ function updateClock() {
 
   history.loading = true;
   const body = $("handoverHistoryTableBody");
-  if (body) body.innerHTML = '<tr><td colspan="5">Handover History በመጫን ላይ…</td></tr>';
+  if (body) body.innerHTML = '<tr><td colspan="5">የርክክብ ታሪክ በመጫን ላይ…</td></tr>';
   renderHandoverHistory();
 
   try {
@@ -570,7 +570,7 @@ function updateClock() {
     history.handedOverQuantity = Number(data.handedOverQuantity || 0);
 
     if (options.quiet !== true) {
-      showNotice("Handover History በRead-only ተጭኗል።", "success");
+      showNotice("የርክክብ ታሪክ በማንበብ ብቻ ተጭኗል።", "success");
     }
     return true;
   } catch (error) {
@@ -579,7 +579,7 @@ function updateClock() {
     if (body) {
       body.innerHTML = `<tr><td colspan="5">${escapeHtml(error.message)}</td></tr>`;
     }
-    showNotice(`Handover History መጫን አልተቻለም: ${error.message}`, "error");
+    showNotice(`የርክክብ ታሪክ መጫን አልተቻለም: ${error.message}`, "error");
     return false;
   } finally {
     history.loading = false;
@@ -874,8 +874,8 @@ async function loadReservations(options = {}) {
       $("nextPageBtn").disabled = !hasMore;
       $("previousPageBtn").disabled = state.cursorHistory.length === 0;
       $("reservationPageInfo").textContent =
-        `Page ${state.page} • ${state.reservations.length} records` +
-        (hasMore ? " • More available" : " • End of records");
+        `ገጽ ${state.page} • ${state.reservations.length} መዝገቦች` +
+        (hasMore ? " • ተጨማሪ መዝገቦች አሉ" : " • የመዝገቦች መጨረሻ");
 
       if (options.quiet !== true) {
         showNotice(`${state.reservations.length} Reservation መዝገቦች ተጭነዋል።`, "success");
@@ -885,7 +885,7 @@ async function loadReservations(options = {}) {
       if (body) {
         body.innerHTML = `<tr><td colspan="8">${escapeHtml(error.message)}</td></tr>`;
       }
-      showNotice(`Reservation List መጫን አልተቻለም: ${error.message}`, "error");
+      showNotice(`የማስያዣ ዝርዝር መጫን አልተቻለም: ${error.message}`, "error");
       return false;
     } finally {
       state.loading = false;
@@ -944,11 +944,11 @@ async function loadReservations(options = {}) {
     const result = $("availabilityResult");
 
     if (!type || !itemId) {
-      showNotice("Stock Type እና Item ይምረጡ።", "error");
+      showNotice("የዕቃ አይነትና ዕቃ ይምረጡ።", "error");
       return;
     }
 
-    result.textContent = "Availability በመፈተሽ ላይ…";
+    result.textContent = "ያለው የዕቃ መጠን በመፈተሽ ላይ…";
 
     try {
       const params = new URLSearchParams({ stockType: type, itemId });
@@ -970,13 +970,13 @@ async function loadReservations(options = {}) {
 
       showNotice(
         data.stockConsistent === true
-          ? "Availability ተመርምሯል፤ Backend የStock Consistency ምልክት TRUE ነው።"
-          : "Availability ምላሽ ተገኝቷል፤ የStock Consistency ሁኔታ አልተረጋገጠም።",
+          ? "የዕቃ መጠን ተመርምሯል፤ Backend የክምችት ተስማሚነት ምልክት TRUE ነው።"
+          : "የዕቃ መጠን ምላሽ ተገኝቷል፤ የክምችት ተስማሚነት ሁኔታ አልተረጋገጠም።",
         data.stockConsistent === true ? "success" : "error"
       );
     } catch (error) {
       result.textContent = error.message;
-      showNotice(`Availability ማረጋገጥ አልተቻለም: ${error.message}`, "error");
+      showNotice(`የዕቃ መጠንን ማረጋገጥ አልተቻለም: ${error.message}`, "error");
     }
   }
 
@@ -984,7 +984,7 @@ async function loadReservations(options = {}) {
     event.preventDefault();
 
     if (!state.writesEnabled) {
-      showNotice("Backend Firestore Writes ዝግ ናቸው። Create አይፈጸምም።", "error");
+      showNotice("Backend Firestore መጻፍ ዝግ ነው። ማስያዣ መፍጠር አይቻልም።", "error");
       return;
     }
 
@@ -1025,12 +1025,12 @@ async function loadReservations(options = {}) {
     if (!payload.requestId || !payload.stockType || !payload.itemId ||
         !payload.sourceId || !Number.isFinite(payload.quantity) ||
         payload.quantity <= 0 || !expiresAt) {
-      showNotice("የCreate Form መረጃዎችን በትክክል ያስገቡ፤ Expiry ቀን ትክክለኛ ይሁን።", "error");
+      showNotice("የማስያዣ ቅጹን በትክክል ይሙሉ፤ የማብቂያ ቀኑም ትክክለኛ ይሁን።", "error");
       return;
     }
 
     if (Date.parse(expiresAt) <= Date.now()) {
-      showNotice("Expiry ቀንና ሰዓት ከአሁኑ ጊዜ በኋላ መሆን አለበት።", "error");
+      showNotice("የማብቂያ ቀንና ሰዓት ከአሁኑ ጊዜ በኋላ መሆን አለበት።", "error");
       return;
     }
 
@@ -1053,7 +1053,7 @@ async function loadReservations(options = {}) {
       updateCreateItemState();
       await loadReservations({ quiet: true });
     } catch (error) {
-      showNotice(`Create አልተሳካም: ${error.message}`, "error");
+      showNotice(`ማስያዣ መፍጠር አልተሳካም: ${error.message}`, "error");
     } finally {
       button.disabled = !state.writesEnabled;
     }
@@ -1069,7 +1069,7 @@ async function loadReservations(options = {}) {
 
   async function runReservationAction(action) {
     if (!state.writesEnabled) {
-      showNotice("Backend Firestore Writes ዝግ ናቸው። Action አይፈጸምም።", "error");
+      showNotice("Backend Firestore መጻፍ ዝግ ነው። ይህ ተግባር አይፈጸምም።", "error");
       return;
     }
 
@@ -1088,7 +1088,7 @@ async function loadReservations(options = {}) {
     if (action === "pickup") {
       const quantity = Number($("pickupQuantity").value);
       if (!Number.isFinite(quantity) || quantity <= 0) {
-        showNotice("Pickup Quantity ከዜሮ በላይ ያስገቡ።", "error");
+        showNotice("የሚወሰደውን መጠን ከዜሮ በላይ ያስገቡ።", "error");
         return;
       }
 
@@ -1109,15 +1109,15 @@ async function loadReservations(options = {}) {
       const customerConfirmed = $("handoverCustomerConfirmed").value === "true";
 
       if (!Number.isFinite(quantity) || quantity <= 0) {
-        showNotice("Handover Quantity ከዜሮ በላይ ያስገቡ።", "error");
+        showNotice("የሚረከቡትን መጠን ከዜሮ በላይ ያስገቡ።", "error");
         return;
       }
       if (!receivedBy || receivedBy.length > 120 || handedOverBy.length > 120) {
-        showNotice("Received By ያስፈልጋል፤ የስም ርዝመትም ትክክለኛ ይሁን።", "error");
+        showNotice("የተረካቢው ስም ያስፈልጋል፤ የስሙ ርዝመትም ትክክለኛ ይሁን።", "error");
         return;
       }
       if (!customerConfirmed) {
-        showNotice("የደንበኛ Handover Confirmation ያስፈልጋል።", "error");
+        showNotice("የደንበኛ የርክክብ ማረጋገጫ ያስፈልጋል።", "error");
         return;
       }
 
@@ -1144,7 +1144,7 @@ async function loadReservations(options = {}) {
       const data = await api(endpoint, { method: "POST", body });
       const reservation = data.reservation || {};
       showNotice(
-        `${action.toUpperCase()} ተሳክቷል። Status: ${reservation.status || "Backend response"} • Collected: ${formatNumber(reservation.collectedQuantity)} • Remaining: ${formatNumber(reservation.remainingQuantity)}`,
+        `${action.toUpperCase()} ተሳክቷል። ሁኔታ: ${reservation.status || "Backend response"} • የተወሰደ: ${formatNumber(reservation.collectedQuantity)} • ቀሪ: ${formatNumber(reservation.remainingQuantity)}`,
         "success"
       );
 
@@ -1166,7 +1166,7 @@ async function loadReservations(options = {}) {
 
   async function expireReservations() {
     if (!state.writesEnabled) {
-      showNotice("Backend Firestore Writes ዝግ ናቸው። Expiry አይፈጸምም።", "error");
+      showNotice("Backend Firestore መጻፍ ዝግ ነው። የማብቂያ ሂደት አይፈጸምም።", "error");
       return;
     }
 
@@ -1199,7 +1199,7 @@ async function loadReservations(options = {}) {
 
         if (data.errorCount > 0) {
           throw new Error(
-            `Expiry ስህተቶች ተመዝግበዋል: ${JSON.stringify(data.errors || [])}`
+            `የማብቂያ ሂደት ስህተቶች ተመዝግበዋል: ${JSON.stringify(data.errors || [])}`
           );
         }
 
@@ -1210,19 +1210,19 @@ async function loadReservations(options = {}) {
         }
 
         if (pages >= 1000 && cursor) {
-          throw new Error("Expiry 1000-page safety limit ደርሷል። በቀጣይ ጊዜ ይቀጥሉ።");
+          throw new Error("የማብቂያ ሂደት 1000 ገጽ የደህንነት ገደብ ደርሷል። በቀጣይ ጊዜ ይቀጥሉ።");
         }
       } while (cursor);
 
       $("recoveryResult").textContent = JSON.stringify(totals, null, 2);
       showNotice(
-        `Expiry ሂደት ተጠናቋል። Scanned: ${totals.scanned} • Processed: ${totals.processed} • Skipped: ${totals.skipped} • Replayed: ${totals.replayed}`,
+        `የማብቂያ ሂደት ተጠናቋል። የተመረመሩ: ${totals.scanned} • የተከናወኑ: ${totals.processed} • የተዘለሉ: ${totals.skipped} • እንደገና የተተገበሩ: ${totals.replayed}`,
         "success"
       );
       await loadReservations({ quiet: true });
     } catch (error) {
       $("recoveryResult").textContent = error.message;
-      showNotice(`Expiry ሂደት ተቋርጧል: ${error.message}`, "error");
+      showNotice(`የማብቂያ ሂደት ተቋርጧል: ${error.message}`, "error");
     } finally {
       button.disabled = !state.writesEnabled;
     }
@@ -1231,21 +1231,21 @@ async function loadReservations(options = {}) {
   async function recoverAction() {
     const requestId = $("recoveryRequestId").value.trim();
     if (!requestId) {
-      showNotice("Recovery Request ID ያስገቡ።", "error");
+      showNotice("የመልሶ ማግኛ ጥያቄ መለያ ያስገቡ።", "error");
       return;
     }
 
     const result = $("recoveryResult");
-    result.textContent = "Recovery በመፈተሽ ላይ…";
+    result.textContent = "መልሶ ማግኛ በመፈተሽ ላይ…";
 
     try {
       const params = new URLSearchParams({ requestId });
       const data = await api(`/stock-reservations/recover?${params.toString()}`);
       result.textContent = JSON.stringify(data, null, 2);
-      showNotice("Recovery መረጃ በRead-only ተመርምሯል።", "success");
+      showNotice("የመልሶ ማግኛ መረጃ በማንበብ ብቻ ተመርምሯል።", "success");
     } catch (error) {
       result.textContent = error.message;
-      showNotice(`Recovery ማረጋገጥ አልተቻለም: ${error.message}`, "error");
+      showNotice(`መልሶ ማግኛን ማረጋገጥ አልተቻለም: ${error.message}`, "error");
     }
   }
 

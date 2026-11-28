@@ -224,6 +224,7 @@ async function loadHistory() {
 }
 
 let activePaymentPurchase=null;
+let pendingResaleSupplierPayment=null;
 
 async function loadResalePaymentHistory(purchaseId) {
  const box=$("resalePaymentHistory");
@@ -552,19 +553,52 @@ document.addEventListener("DOMContentLoaded",async()=>{
     throw new Error("የደረሰኝ ፋይል ከ5MB መብለጥ የለበትም።");
    }
 
+   const notes=$("resalePaymentNotes").value.trim();
+   const paymentSignature=JSON.stringify([
+    purchase.supplierId,
+    purchase.id,
+    "RESALE",
+    Math.round((amount+Number.EPSILON)*100)/100,
+    paymentDate,
+    paymentTime,
+    notes,
+    receipt?[
+     receipt.name,
+     receipt.type,
+     receipt.size,
+     receipt.lastModified
+    ]:null
+   ]);
+
+   if(
+    !pendingResaleSupplierPayment ||
+    pendingResaleSupplierPayment.signature!==paymentSignature
+   ) {
+    pendingResaleSupplierPayment={
+     signature:paymentSignature,
+     requestId:requestId()
+    };
+   }
+
+   const paymentRequestId=pendingResaleSupplierPayment.requestId;
    const form=new FormData();
+   form.append("requestId",paymentRequestId);
    form.append("purchaseId",purchase.id);
    form.append("purchaseType","RESALE");
    form.append("amount",String(amount));
    form.append("paymentDate",paymentDate);
    form.append("paymentTime",paymentTime);
-   form.append("notes",$("resalePaymentNotes").value.trim());
+   form.append("notes",notes);
    if(receipt) form.append("receipt",receipt);
 
    await api(`${API}/suppliers/${encodeURIComponent(purchase.supplierId)}/payments`,{
     method:"POST",
     body:form
    });
+
+   if(pendingResaleSupplierPayment?.signature===paymentSignature) {
+    pendingResaleSupplierPayment=null;
+   }
 
    $("resalePaymentAmount").value="";
    $("resalePaymentNotes").value="";

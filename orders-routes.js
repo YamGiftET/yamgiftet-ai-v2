@@ -7,6 +7,7 @@ const router = express.Router();
 const { db } = require("./firebase");
 const { moveOrderToUniversalTrash } = require("./trash-helper");
 const { ensureContact } = require("./contacts-routes");
+const { archiveOrderAtomically } = require("./delivery-engine");
 const calculator = require("./universal-calculator");
 const {
     normalizeUnit,
@@ -291,6 +292,8 @@ router.post(
 
                 ...delivery,
 
+                createdByUid: req.user?.uid || null,
+                createdByRole: req.user?.role || null,
                 createdAt: now,
                 updatedAt: now
             };
@@ -351,7 +354,9 @@ router.post(
                         originalName: depositReceiptFile?.originalname || "",
                         mimeType: depositReceiptFile?.mimetype || "",
                         size: depositReceiptFile?.size || 0,
-                        createdAt: now,
+                        createdByUid: req.user?.uid || null,
+                createdByRole: req.user?.role || null,
+                createdAt: now,
                         updatedAt: now
                     });
                 }
@@ -600,6 +605,61 @@ router.patch(
             const body = req.body || {};
 
             if (
+                !body ||
+                typeof body !== "object" ||
+                Array.isArray(body)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    error: "የትዕዛዝ መረጃው ትክክለኛ አይደለም።"
+                });
+            }
+
+            const allowedPatchFields = [
+                "customerName",
+                "phone",
+                "productName",
+                "orderInfo",
+                "totalAmount",
+                "deposit",
+                "workCost",
+                "orderDate",
+                "pickupDate",
+                "status",
+                "notes"
+            ];
+
+            const unexpectedFields = Object.keys(body).filter(
+                key => !allowedPatchFields.includes(key)
+            );
+
+            if (unexpectedFields.length) {
+                return res.status(400).json({
+                    success: false,
+                    error: "ያልተፈቀደ የትዕዛዝ መስክ ተልኳል።",
+                    code: "ORDER_PATCH_FIELD_NOT_ALLOWED"
+                });
+            }
+
+            /*
+             * Deposit is payment-engine controlled.
+             * Frontend may echo the existing value, but cannot change it here.
+             */
+            if (
+                Object.prototype.hasOwnProperty.call(body, "deposit") &&
+                (
+                    !Number.isFinite(Number(body.deposit)) ||
+                    Number(body.deposit) !== Number(oldOrder.deposit || 0)
+                )
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    error: "የተከፈለው ገንዘብ በPayment Engine ብቻ ይቀየራል።",
+                    code: "ORDER_DEPOSIT_PAYMENT_ENGINE_ONLY"
+                });
+            }
+
+            if (
                 sourceCollection === "orderHistory" &&
                 clean(body.status) !== "ተሰጥቷል"
             ) {
@@ -610,13 +670,19 @@ router.patch(
             }
 
             /*
-             * Preserve existing order data.
-             * PATCH should update only the fields supplied by the client.
+             * Preserve server-owned fields and update only approved client fields.
+             * Never trust client-supplied actor, ownership, or system metadata.
              */
-            const merged = {
-                ...oldOrder,
-                ...body
-            };
+            const merged = { ...oldOrder };
+
+            for (const key of allowedPatchFields) {
+                if (
+                    key !== "deposit" &&
+                    Object.prototype.hasOwnProperty.call(body, key)
+                ) {
+                    merged[key] = body[key];
+                }
+            }
 
             const requestedProductId =
                 clean(merged.productId);
@@ -655,6 +721,9 @@ router.patch(
 
             const orderData = {
                 ...merged,
+
+                updatedByUid: req.user?.uid || null,
+                updatedByRole: req.user?.role || null,
 
                 customerName:
                     clean(merged.customerName),
@@ -714,68 +783,27 @@ router.patch(
               }
 
             if (isDeliveredStatus(finalStatus)) {
-
-                const deliveredRef =
-                    db.collection("deliveredOrders").doc();
-
-                const deliveredRecord = {
-                    ...orderData,
-
-                    id: deliveredRef.id,
-
-                    originalOrderId:
-                        orderId,
-
-                    delivered:
-                        true,
-
-                    isDelivered:
-                        true,
-
-                    deliveryStatus:
-                        "delivered",
-
-                    deliveredAt:
-                        oldOrder.deliveredAt ||
-                        now,
-
-                    createdAt:
-                        oldOrder.createdAt ||
-                        now,
-
-                    archivedAt:
-                        now,
-
-                    updatedAt:
-                        now
-                };
-
-                await db.runTransaction(
-                    async (transaction) => {
-
-                        transaction.set(
-                            deliveredRef,
-                            deliveredRecord
-                        );
-
-                        transaction.delete(
-                            oldRef
-                        );
+                const result = await archiveOrderAtomically({
+                    orderId,
+                    sourceCollection,
+                    archiveData: {
+                        ...orderData,
+                        createdAt: oldOrder.createdAt || now,
+                        deliveredAt: oldOrder.deliveredAt || now
+                    },
+                    expectedUpdatedAt: oldOrder.updatedAt ?? null,
+                    actor: {
+                        uid: req.user?.uid || null,
+                        role: req.user?.role || null
                     }
-                );
+                });
 
                 return res.json({
                     success: true,
-
                     delivered: true,
-
-                    message:
-                        "📦 ስራው ተረክቧል። ወደ Delivered Archive ተዛውሯል።",
-
-                    order: {
-                        id: deliveredRef.id,
-                        ...deliveredRecord
-                    }
+                    alreadyDelivered: result.alreadyDelivered,
+                    message: "📦 ስራው ተረክቧል። ወደ Delivered Archive ተዛውሯል።",
+                    order: result.archive
                 });
             }
 
@@ -808,7 +836,7 @@ router.patch(
                 error
             );
 
-            return res.status(500).json({
+            return res.status(error.statusCode || 500).json({
                 success: false,
 
                 error:
@@ -874,7 +902,11 @@ router.delete("/orders/:id", async (req, res) => {
                 orderData.customerName ||
                 orderData.name ||
                 orderData.productName ||
-                "Order"
+                "Order",
+            actor: {
+                uid: req.user?.uid,
+                role: req.user?.role
+            }
         });
 
         return res.json({

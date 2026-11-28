@@ -3,8 +3,95 @@
 // Firebase Business Dashboard
 // =====================================
 
+
+// Dashboard module visibility is derived from the Central Security Registry.
+async function applyDashboardSecurityAccess() {
+    const pageModules = {
+        "orders.html": "orders",
+        "self-products.html": "selfProducts",
+        "customers.html": "customers",
+        "appointments.html": "appointments",
+        "notes.html": "notes",
+        "quote-library.html": "quotes",
+        "ai.html": "aiAssistant",
+        "contact.html": "contacts",
+        "finance.html": "finance",
+        "raw-material-expense.html": "rawMaterialExpense",
+        "stock.html": "stock",
+        "products.html": "products",
+        "resale-products.html": "resale",
+        "production.html": "production",
+        "recipes.html": "recipes",
+        "units-center.html": "unitsCenter",
+        "planning-evaluation.html": "planning",
+        "suppliers.html": "suppliers",
+        "business-health.html": "businessHealth",
+        "management.html": "management",
+        "trash.html": "trash",
+        "reservations.html": "reservations",
+        "remaining-payment.html": "remainingPayment",
+        "delivery.html": "delivery",
+        "communication.html": "communication"
+    };
+
+    const cards = Array.from(document.querySelectorAll(
+        ".yam-launcher-grid .yam-app-card:not(.yam-card-main)"
+    ));
+
+    const failClosed = () => {
+        cards.forEach(card => card.classList.add("yam-security-hidden"));
+        document.body.classList.remove("yam-dashboard-overview-visible");
+        document.body.classList.add("yam-dashboard-access-ready");
+        return { overview: false };
+    };
+
+    try {
+        const response = await fetch("/api/security/dashboard-access", {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            cache: "no-store"
+        });
+
+        if (!response.ok) {
+            throw new Error("Access API HTTP " + response.status);
+        }
+
+        const data = await response.json();
+
+        if (
+            !data ||
+            data.success !== true ||
+            !data.modules ||
+            typeof data.modules !== "object" ||
+            Array.isArray(data.modules)
+        ) {
+            throw new Error("Invalid Dashboard access response");
+        }
+
+        cards.forEach(card => {
+            const onclick = card.getAttribute("onclick") || "";
+            const match = onclick.match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/);
+            const page = match ? match[1].split("/").pop() : "";
+            const moduleName = pageModules[page];
+            const allowed = Boolean(moduleName) && data.modules[moduleName] === true;
+            card.classList.toggle("yam-security-hidden", !allowed);
+        });
+
+        const overview = data.overview === true;
+        document.body.classList.toggle("yam-dashboard-overview-visible", overview);
+        document.body.classList.add("yam-dashboard-access-ready");
+
+        return { overview };
+    } catch (error) {
+        console.error("Dashboard Security access error:", error);
+        return failClosed();
+    }
+}
+
 const dashboard = {
 
+    // Central Security permission for business overview.
+    overviewAllowed: false,
     orders: [],
     deliveredOrders: [],
 
@@ -13,6 +100,11 @@ const dashboard = {
     // =====================================
 
     async loadOrders() {
+
+        // Block every caller unless Central Security allows overview.
+        if (this.overviewAllowed !== true) {
+            return [];
+        }
 
         try {
 
@@ -233,6 +325,8 @@ const dashboard = {
 
 };
 
+// Make the Dashboard object available to other scripts.
+window.dashboard = dashboard;
 
 // =====================================
 // 📅 Order Delivery Countdown
@@ -713,11 +807,14 @@ function escapeHTML(
 
 document.addEventListener(
     "DOMContentLoaded",
-    () => {
+    async () => {
 
         console.log(
             "📊 YamGiftET Firebase Dashboard ተጀምሯል።"
         );
+
+        const dashboardAccess = await applyDashboardSecurityAccess();
+        dashboard.overviewAllowed = dashboardAccess.overview === true;
 
 
         const ordersToggle = document.getElementById("dashboardOrdersToggle");
@@ -765,16 +862,16 @@ document.addEventListener(
                 }
             });
         }
+        // Business overview data is available only when Central Security allows it.
+        if (dashboardAccess.overview) {
+            dashboard.loadOrders();
 
-
-        dashboard.loadOrders();
-
-
-        // 30 seconds በኋላ እንደገና refresh
-        setInterval(
-            () => dashboard.loadOrders(),
-            30000
-        );
+            // 30 seconds በኋላ እንደገና refresh
+            setInterval(
+                () => dashboard.loadOrders(),
+                30000
+            );
+        }
 
     }
 );

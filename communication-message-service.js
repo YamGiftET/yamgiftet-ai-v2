@@ -1,0 +1,258 @@
+"use strict";
+
+const {
+    db,
+    Timestamp
+} = require("./firebase");
+
+const {
+    createActivityAudit
+} = require("./activity-audit");
+
+const {
+    COLLECTION,
+    DEFAULT_ROOMS
+} = require("./communication-service");
+
+const MAX_MESSAGE_LENGTH = 4000;
+const MAX_PAGE_SIZE = 50;
+
+function validateActor(actor) {
+    if (
+        !actor ||
+        typeof actor.uid !== "string" ||
+        !actor.uid.trim() ||
+        !["owner", "manager"].includes(actor.role)
+    ) {
+        throw new Error("COMMUNICATION_ACCESS_DENIED");
+    }
+}
+
+function validateRoomId(roomId) {
+    if (
+        typeof roomId !== "string" ||
+        !/^(private|sales|stock|finance|orders|delivery|management|custom_[a-f0-9]{64})$/.test(roomId)
+    ) {
+        throw new Error("COMMUNICATION_ROOM_NOT_FOUND");
+    }
+}
+
+function validateMessageText(text) {
+    if (
+        typeof text !== "string" ||
+        !text.trim() ||
+        text.trim().length > MAX_MESSAGE_LENGTH ||
+        /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(text)
+    ) {
+        throw new Error("COMMUNICATION_MESSAGE_INVALID");
+    }
+
+    return text.trim();
+}
+
+function createCommunicationMessageService({
+    database = db,
+    timestamp = Timestamp,
+    audit = createActivityAudit({ db: database })
+} = {}) {
+    if (!database || typeof database.collection !== "function") {
+        throw new Error("COMMUNICATION_DATABASE_REQUIRED");
+    }
+
+    if (typeof database.runTransaction !== "function") {
+        throw new Error("COMMUNICATION_TRANSACTION_REQUIRED");
+    }
+
+    if (!timestamp || typeof timestamp.now !== "function") {
+        throw new Error("COMMUNICATION_TIMESTAMP_REQUIRED");
+    }
+
+    if (!audit || typeof audit.writeInTransaction !== "function") {
+        throw new Error("COMMUNICATION_AUDIT_REQUIRED");
+    }
+
+    function getRoomReference(roomId) {
+        return database.collection(COLLECTION).doc(roomId);
+    }
+
+    async function verifyRoom(transaction, roomId) {
+        const defaultRoom = DEFAULT_ROOMS.find(room => room.id === roomId);
+
+        if (defaultRoom) {
+            return defaultRoom;
+        }
+
+        const roomRef = getRoomReference(roomId);
+        const snapshot = await transaction.get(roomRef);
+
+        if (!snapshot.exists) {
+            throw new Error("COMMUNICATION_ROOM_NOT_FOUND");
+        }
+
+        const data = snapshot.data() || {};
+
+        if (data.type !== "shared" || data.status !== "active") {
+            throw new Error("COMMUNICATION_ROOM_NOT_FOUND");
+        }
+
+        return {
+            id: roomId,
+            name: data.name,
+            type: "shared"
+        };
+    }
+
+    async function sendMessage({ actor, roomId, text } = {}) {
+        validateActor(actor);
+        validateRoomId(roomId);
+
+        const messageText = validateMessageText(text);
+        const roomRef = getRoomReference(roomId);
+        const messagesRef = roomRef.collection("messages");
+        const messageRef = messagesRef.doc();
+
+        return database.runTransaction(async transaction => {
+            const room = await verifyRoom(transaction, roomId);
+
+            const message = {
+                roomId,
+                text: messageText,
+                senderUid: actor.uid,
+                senderRole: actor.role,
+                createdAt: timestamp.now()
+            };
+
+            transaction.create(messageRef, message);
+
+            audit.writeInTransaction(transaction, {
+                actor,
+                eventType: "communication.message.send",
+                module: "communication",
+                recordId: messageRef.id,
+                result: "success",
+                metadata: {
+                    roomId,
+                    messageLength: messageText.length
+                }
+            });
+
+            return {
+                id: messageRef.id,
+                roomId,
+                roomName: room.name,
+                text: messageText,
+                senderUid: actor.uid,
+                senderRole: actor.role,
+                createdAt: message.createdAt
+            };
+        });
+    }
+
+    async function listMessages({
+        actor,
+        roomId,
+        limit = MAX_PAGE_SIZE,
+        before = null
+    } = {}) {
+        validateActor(actor);
+        validateRoomId(roomId);
+
+        if (
+            !Number.isInteger(limit) ||
+            limit < 1 ||
+            limit > MAX_PAGE_SIZE
+        ) {
+            throw new Error("COMMUNICATION_MESSAGE_LIMIT_INVALID");
+        }
+
+        if (
+            before !== null &&
+            (
+                typeof before !== "string" ||
+                !/^[A-Za-z0-9_-]{1,1500}$/.test(before)
+            )
+        ) {
+            throw new Error("COMMUNICATION_MESSAGE_CURSOR_INVALID");
+        }
+
+        const roomRef = getRoomReference(roomId);
+
+        if (!DEFAULT_ROOMS.some(room => room.id === roomId)) {
+            const roomSnapshot = await roomRef.get();
+
+            if (!roomSnapshot.exists) {
+                throw new Error("COMMUNICATION_ROOM_NOT_FOUND");
+            }
+
+            const room = roomSnapshot.data() || {};
+
+            if (room.type !== "shared" || room.status !== "active") {
+                throw new Error("COMMUNICATION_ROOM_NOT_FOUND");
+            }
+        }
+
+        const messagesRef = roomRef.collection("messages");
+        let query = messagesRef
+            .orderBy("createdAt", "desc");
+
+        if (before !== null) {
+            const cursorSnapshot = await messagesRef.doc(before).get();
+
+            if (!cursorSnapshot.exists) {
+                throw new Error("COMMUNICATION_MESSAGE_CURSOR_INVALID");
+            }
+
+            query = query.startAfter(cursorSnapshot);
+        }
+
+        const snapshot = await query.limit(limit + 1).get();
+        const hasMore = snapshot.docs.length > limit;
+        const pageDocs = snapshot.docs.slice(0, limit);
+
+        const messages = pageDocs.map(doc => {
+            const data = doc.data() || {};
+            const createdAt = data.createdAt;
+
+            return {
+                id: doc.id,
+                roomId,
+                text: data.text,
+                senderUid: data.senderUid,
+                senderRole: data.senderRole,
+                createdAt:
+                    createdAt && typeof createdAt.toDate === "function"
+                        ? createdAt.toDate().toISOString()
+                        : createdAt instanceof Date
+                            ? createdAt.toISOString()
+                            : null
+            };
+        });
+
+        return {
+            messages,
+            hasMore,
+            nextCursor: hasMore && pageDocs.length
+                ? pageDocs[pageDocs.length - 1].id
+                : null
+        };
+    }
+
+    return {
+        sendMessage,
+        listMessages
+    };
+}
+
+const defaultService = createCommunicationMessageService({
+    database: db,
+    timestamp: Timestamp,
+    audit: createActivityAudit({ db })
+});
+
+module.exports = {
+    MAX_MESSAGE_LENGTH,
+    MAX_PAGE_SIZE,
+    createCommunicationMessageService,
+    sendMessage: defaultService.sendMessage,
+    listMessages: defaultService.listMessages
+};

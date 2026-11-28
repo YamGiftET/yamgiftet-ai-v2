@@ -1,9 +1,73 @@
 const { db } = require("./firebase");
 const fs = require("fs");
 const path = require("path");
+const { createActivityAudit } = require("./activity-audit");
+const activityAudit = createActivityAudit({ db });
 
 function clean(value) {
     return String(value ?? "").trim();
+}
+
+const GENERIC_TRASH_POLICIES = {
+    contacts: {
+        type: "contact",
+        module: "contacts",
+        eventType: "contact.trashed"
+    },
+    deliveredOrders: {
+        type: "deliveredOrder",
+        module: "delivered",
+        eventType: "delivered-order.trashed"
+    },
+    suppliers: {
+        type: "supplier",
+        module: "suppliers",
+        eventType: "supplier.trashed"
+    },
+    notes: {
+        type: "note",
+        module: "notes",
+        eventType: "note.trashed"
+    },
+    appointmentHistory: {
+        type: "appointment-history",
+        module: "appointments",
+        eventType: "appointment.history.trashed"
+    },
+    appointments: {
+        type: "appointment",
+        module: "appointments",
+        eventType: "appointment.trashed"
+    },
+    expenses: {
+        type: "expense",
+        module: "raw-material-expense",
+        eventType: "expense.trashed"
+    }
+};
+
+function resolveGenericTrashPolicy(collection, type, extra) {
+    const direct = GENERIC_TRASH_POLICIES[collection];
+
+    if (direct && direct.type === type) return direct;
+
+    const parts = String(collection || "").split("/");
+    if (
+        parts.length === 3 &&
+        parts[0] === "contacts" &&
+        parts[1] &&
+        parts[2] === "recordings" &&
+        type === "contact-recording" &&
+        clean(extra?.contactId) === parts[1]
+    ) {
+        return {
+            type: "contact-recording",
+            module: "contacts",
+            eventType: "contact.recording.trashed"
+        };
+    }
+
+    throw new Error("ይህ Generic Trash Collection/Type አልተፈቀደም።");
 }
 
 async function moveToUniversalTrash({
@@ -12,32 +76,103 @@ async function moveToUniversalTrash({
     data,
     type,
     displayName = "",
-    extra = {}
+    extra = {},
+    actor
 }) {
-    const trashRef = db.collection("universalTrash").doc();
+    const sourceCollection = clean(collection);
+    const originalId = clean(id);
+    const actorUid = clean(actor?.uid);
+    const actorRole = clean(actor?.role);
 
+    if (!sourceCollection || !originalId) {
+        throw new Error("Trash Source Collection እና ID ያስፈልጋሉ።");
+    }
+
+    if (!actorUid || !actorRole) {
+        throw new Error("የTrash Actor መረጃ አልተረጋገጠም።");
+    }
+
+    if (!extra || typeof extra !== "object" || Array.isArray(extra)) {
+        throw new Error("የTrash Extra Metadata ትክክል አይደለም።");
+    }
+
+    const policy = resolveGenericTrashPolicy(
+        sourceCollection,
+        type,
+        extra
+    );
+
+    const safeExtra = {};
+    if (extra.deletedFrom !== undefined) {
+        const allowedDeletedFrom = {
+            contacts: "contacts",
+            "contact-recordings": "contact-recordings",
+            deliveredOrders: "deliveredOrders",
+            appointmentHistory: "appointmentHistory",
+            appointments: "appointments",
+            expenses: "expenses"
+        };
+
+        if (
+            !Object.values(allowedDeletedFrom).includes(extra.deletedFrom)
+        ) {
+            throw new Error("የTrash deletedFrom Metadata አልተፈቀደም።");
+        }
+
+        safeExtra.deletedFrom = extra.deletedFrom;
+    }
+
+    if (type === "contact-recording") {
+        safeExtra.contactId = clean(extra.contactId);
+        if (!safeExtra.contactId) {
+            throw new Error("Contact Recording Contact ID ያስፈልጋል።");
+        }
+    }
+
+    const sourceRef = db.collection(sourceCollection).doc(originalId);
+    const trashRef = db.collection("universalTrash").doc();
     const now = new Date().toISOString();
 
-    const trashData = {
-        ...data,
-
-        originalId: id,
-        sourceCollection: collection,
-        trashType: type,
-        displayName: clean(displayName),
-
-        deletedAt: now,
-        trashStatus: "deleted",
-
-        ...extra
-    };
+    let trashData;
 
     await db.runTransaction(async transaction => {
-        transaction.set(trashRef, trashData);
+        const sourceSnap = await transaction.get(sourceRef);
 
-        transaction.delete(
-            db.collection(collection).doc(id)
-        );
+        if (!sourceSnap.exists) {
+            throw new Error("ዋናው መረጃ አልተገኘም፤ Trash አልተፈጠረም።");
+        }
+
+        const sourceData = sourceSnap.data() || {};
+
+        trashData = {
+            ...sourceData,
+            ...safeExtra,
+            originalId,
+            sourceCollection,
+            trashType: policy.type,
+            displayName: clean(
+                displayName ||
+                sourceData.name ||
+                sourceData.title ||
+                originalId
+            ),
+            deletedAt: now,
+            trashStatus: "deleted"
+        };
+
+        activityAudit.writeInTransaction(transaction, {
+            actor: { uid: actorUid, role: actorRole },
+            eventType: policy.eventType,
+            module: policy.module,
+            recordId: originalId,
+            metadata: {
+                sourceCollection,
+                trashType: policy.type
+            }
+        });
+
+        transaction.set(trashRef, trashData);
+        transaction.delete(sourceRef);
     });
 
     return {
@@ -150,7 +285,13 @@ async function moveSelfProductToUniversalTrash({ id, displayName = "" }) {
 }
 
 
-async function moveOrderToUniversalTrash({ id, sourceCollection, displayName = "" }) {
+async function moveOrderToUniversalTrash({ id, sourceCollection, displayName = "", actor }) {
+    const actorUid = clean(actor?.uid);
+    const actorRole = clean(actor?.role);
+    if (!actorUid || !actorRole) {
+        throw new Error("የDelete Actor መረጃ አልተረጋገጠም።");
+    }
+
     const orderId = clean(id);
     const collection = clean(sourceCollection);
 
@@ -180,12 +321,25 @@ async function moveOrderToUniversalTrash({ id, sourceCollection, displayName = "
             throw new Error("Order History መዝገቡ በተጠበቀው ክፍል ውስጥ አይደለም።");
         }
 
+        activityAudit.writeInTransaction(transaction, {
+            actor: { uid: actorUid, role: actorRole },
+            eventType: "order.trashed",
+            module: "orders",
+            recordId: orderId,
+            metadata: {
+                sourceCollection: collection,
+                previousSection
+            }
+        });
+
         transaction.set(trashRef, {
             originalId: orderId,
             sourceCollection: collection,
             trashType: "order",
             displayName: clean(displayName || original.customerName || original.productName || orderId),
             deletedAt: now,
+            deletedByUid: actorUid,
+            deletedByRole: actorRole,
             trashStatus: "deleted",
             previousRecordSection: previousSection,
             customerName: clean(original.customerName),
@@ -197,7 +351,9 @@ async function moveOrderToUniversalTrash({ id, sourceCollection, displayName = "
             recordSection: "trash",
             previousRecordSection: previousSection,
             universalTrashId: trashRef.id,
-            trashedAt: now
+            trashedAt: now,
+            trashedByUid: actorUid,
+            trashedByRole: actorRole
         });
     });
 
@@ -266,7 +422,7 @@ async function moveRawMaterialToUniversalTrash({
     };
 }
 
-async function restoreFromUniversalTrash(trashId) {
+async function restoreFromUniversalTrash(trashId, actor) {
     const id = clean(trashId);
 
     if (!id) {
@@ -286,6 +442,12 @@ async function restoreFromUniversalTrash(trashId) {
     const trashData = trashSnap.data() || {};
 
     if (trashData.trashType === "order") {
+        const actorUid = clean(actor?.uid);
+        const actorRole = clean(actor?.role);
+        if (!actorUid || !actorRole) {
+            throw new Error("የRestore Actor መረጃ አልተረጋገጠም።");
+        }
+
         const originalId = clean(trashData.originalId);
         const collection = clean(trashData.sourceCollection);
 
@@ -321,12 +483,27 @@ async function restoreFromUniversalTrash(trashId) {
                 throw new Error("የOrder ቀድሞ ክፍል መረጃ አይዛመድም።");
             }
 
+            activityAudit.writeInTransaction(transaction, {
+                actor: { uid: actorUid, role: actorRole },
+                eventType: "order.restored",
+                module: "orders",
+                recordId: originalId,
+                metadata: {
+                    sourceCollection: collection,
+                    previousSection: expected
+                }
+            });
+
             transaction.update(originalRef, {
                 recordSection: expected,
                 previousRecordSection: null,
                 universalTrashId: null,
                 trashedAt: null,
-                restoredAt: new Date().toISOString()
+                restoredAt: new Date().toISOString(),
+                restoredByUid: actorUid,
+                restoredByRole: actorRole,
+                updatedByUid: actorUid,
+                updatedByRole: actorRole
             });
             transaction.delete(trashRef);
         });

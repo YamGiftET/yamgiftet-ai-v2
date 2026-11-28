@@ -247,6 +247,7 @@ router.delete("/contacts/:id", async (req, res) => {
         const data = snap.data() || {};
 
         const result = await moveToUniversalTrash({
+            actor: { uid: req.user?.uid, role: req.user?.role },
             collection: "contacts",
             id,
             data,
@@ -506,6 +507,7 @@ router.delete("/contacts/:id/recordings/:recordingId", async (req, res) => {
 
         const data = snap.data() || {};
         const result = await moveToUniversalTrash({
+            actor: { uid: req.user?.uid, role: req.user?.role },
             collection: "contacts/" + id + "/recordings",
             id: recordingId,
             data,

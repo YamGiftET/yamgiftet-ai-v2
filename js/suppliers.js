@@ -8,6 +8,14 @@
     let selectedSupplierId = null;
     let editingSupplierId = null;
 
+    let pendingSupplierPayment = null;
+
+    function createSupplierPaymentRequestId() {
+        return window.crypto?.randomUUID?.() ||
+            `supplier-payment-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
+
+
     const $ = id => document.getElementById(id);
 
     function clean(value) {
@@ -929,11 +937,40 @@
         const submitButton = event.submitter ||
             event.target.querySelector('button[type="submit"]');
 
+        const paymentSignature = JSON.stringify([
+            selectedSupplierId,
+            purchaseId,
+            purchaseType,
+            Number(amount.toFixed(2)),
+            paymentDate,
+            paymentTime,
+            notes,
+            receipt ? [
+                receipt.name,
+                receipt.type,
+                receipt.size,
+                receipt.lastModified
+            ] : null
+        ]);
+
+        if (
+            !pendingSupplierPayment ||
+            pendingSupplierPayment.signature !== paymentSignature
+        ) {
+            pendingSupplierPayment = {
+                signature: paymentSignature,
+                requestId: createSupplierPaymentRequestId()
+            };
+        }
+
+        const paymentRequestId = pendingSupplierPayment.requestId;
+
         try {
             if (submitButton) submitButton.disabled = true;
             message.textContent = "ክፍያው በመመዝገብ ላይ...";
 
             const formData = new FormData();
+        formData.append("requestId", paymentRequestId);
         formData.append("purchaseId", purchaseId);
         formData.append("purchaseType", purchaseType);
         formData.append("amount", String(amount));
@@ -952,6 +989,10 @@
                 body: formData
             }
         );
+
+            if (pendingSupplierPayment?.signature === paymentSignature) {
+                pendingSupplierPayment = null;
+            }
 
             alert(data.message || "ክፍያው ተመዝግቧል።");
             await loadSuppliers();

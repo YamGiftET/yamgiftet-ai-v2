@@ -2,6 +2,7 @@ const express = require("express");
 const multer = require("multer");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { db } = require("./firebase");
 const { ensureContact } = require("./contacts-routes");
 const { moveToUniversalTrash } = require("./trash-helper");
@@ -408,6 +409,7 @@ router.post("/suppliers/:id/payments", handleSupplierReceiptUpload, async (req, 
     try {
         const supplierId = clean(req.params.id);
         const body = req.body || {};
+        const requestId = clean(body.requestId);
         const purchaseId = clean(body.purchaseId);
         const purchaseType = clean(body.purchaseType).toUpperCase();
         const amount = Number(body.amount);
@@ -415,6 +417,13 @@ router.post("/suppliers/:id/payments", handleSupplierReceiptUpload, async (req, 
             new Date().toISOString().slice(0, 10);
         const paymentTime = clean(body.paymentTime);
         const notes = clean(body.notes);
+
+        if (!/^[A-Za-z0-9._:-]{8,200}$/.test(requestId)) {
+            return res.status(400).json({
+                success: false,
+                error: "የክፍያ ጥያቄ መለያ (requestId) የለም ወይም ትክክለኛ አይደለም።"
+            });
+        }
 
         if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(paymentTime)) {
             return res.status(400).json({
@@ -465,15 +474,7 @@ router.post("/suppliers/:id/payments", handleSupplierReceiptUpload, async (req, 
             });
         }
 
-        const supplierRef = db.collection("suppliers").doc(supplierId);
-        const purchaseCollection = purchaseType === "RESALE"
-            ? "resalePurchases"
-            : "materialPurchases";
-        const purchaseRef = db.collection(purchaseCollection).doc(purchaseId);
-        const paymentRef = db.collection("supplierPayments").doc();
-        const now = nowISO();
         const paymentAmount = Number(amount.toFixed(2));
-
         if (!Number.isFinite(paymentAmount) || paymentAmount <= 0) {
             return res.status(400).json({
                 success: false,
@@ -481,9 +482,64 @@ router.post("/suppliers/:id/payments", handleSupplierReceiptUpload, async (req, 
             });
         }
 
-        const result = await db.runTransaction(async transaction => {
+        const supplierRef = db.collection("suppliers").doc(supplierId);
+        const purchaseCollection = purchaseType === "RESALE"
+            ? "resalePurchases"
+            : "materialPurchases";
+        const purchaseRef = db.collection(purchaseCollection).doc(purchaseId);
+        const paymentRef = db.collection("supplierPayments").doc();
+
+        const idempotencyId = crypto.createHash("sha256")
+            .update("SUPPLIER_PAYMENT:" + requestId)
+            .digest("hex");
+        const idempotencyRef = db.collection("stockIdempotency").doc(idempotencyId);
+
+        const payload = {
+            supplierId,
+            purchaseId,
+            purchaseType,
+            amount: paymentAmount,
+            paymentDate,
+            paymentTime,
+            notes,
+            receipt: req.file ? {
+                originalname: clean(req.file.originalname),
+                mimetype: clean(req.file.mimetype),
+                size: Number(req.file.size) || 0
+            } : null
+        };
+        const payloadHash = crypto.createHash("sha256")
+            .update(JSON.stringify(payload))
+            .digest("hex");
+
+        const now = nowISO();
+
+        const outcome = await db.runTransaction(async transaction => {
+            // Firestore requires all transaction reads before writes.
+            const idempotencySnap = await transaction.get(idempotencyRef);
             const supplierSnap = await transaction.get(supplierRef);
             const purchaseSnap = await transaction.get(purchaseRef);
+
+            if (idempotencySnap.exists) {
+                const previous = idempotencySnap.data() || {};
+
+                if (previous.payloadHash !== payloadHash) {
+                    const error = new Error("IDEMPOTENCY_PAYLOAD_MISMATCH");
+                    error.statusCode = 409;
+                    throw error;
+                }
+
+                if (!previous.result || !previous.result.payment) {
+                    const error = new Error("IDEMPOTENCY_RESULT_MISSING");
+                    error.statusCode = 409;
+                    throw error;
+                }
+
+                return {
+                    result: previous.result,
+                    idempotentReplay: true
+                };
+            }
 
             if (!supplierSnap.exists) {
                 const error = new Error("SUPPLIER_NOT_FOUND");
@@ -514,7 +570,6 @@ router.post("/suppliers/:id/payments", handleSupplierReceiptUpload, async (req, 
             }
 
             const paidBefore = Number(purchase.supplierPaidAmount ?? 0);
-
             if (
                 !Number.isFinite(paidBefore) ||
                 paidBefore < 0 ||
@@ -525,10 +580,7 @@ router.post("/suppliers/:id/payments", handleSupplierReceiptUpload, async (req, 
                 throw error;
             }
 
-            const remainingBefore = Number(
-                (purchaseTotal - paidBefore).toFixed(2)
-            );
-
+            const remainingBefore = Number((purchaseTotal - paidBefore).toFixed(2));
             if (paymentAmount > remainingBefore) {
                 const error = new Error("PAYMENT_EXCEEDS_DUE");
                 error.statusCode = 400;
@@ -563,19 +615,12 @@ router.post("/suppliers/:id/payments", handleSupplierReceiptUpload, async (req, 
                 receiptFileName: req.file ? req.file.filename : "",
                 receiptMimeType: req.file ? req.file.mimetype : "",
                 receiptSize: req.file ? req.file.size : 0,
+                createdByUid: req.user?.uid || null,
+                createdByRole: req.user?.role || null,
                 createdAt: now
             };
 
-            transaction.update(purchaseRef, {
-                supplierPaidAmount: paidAfter,
-                supplierDueAmount: dueAfter,
-                supplierPaymentStatus: paymentStatus,
-                updatedAt: now
-            });
-
-            transaction.create(paymentRef, payment);
-
-            return {
+            const result = {
                 payment: { id: paymentRef.id, ...payment },
                 purchase: {
                     id: purchaseId,
@@ -585,14 +630,37 @@ router.post("/suppliers/:id/payments", handleSupplierReceiptUpload, async (req, 
                     supplierPaymentStatus: paymentStatus
                 }
             };
+
+            transaction.update(purchaseRef, {
+                supplierPaidAmount: paidAfter,
+                supplierDueAmount: dueAfter,
+                supplierPaymentStatus: paymentStatus,
+                updatedAt: now
+            });
+            transaction.create(paymentRef, payment);
+            transaction.create(idempotencyRef, {
+                operation: "SUPPLIER_PAYMENT",
+                requestId,
+                payloadHash,
+                result,
+                createdAt: now,
+                updatedAt: now
+            });
+
+            return { result, idempotentReplay: false };
         });
 
-        receiptSaved = true;
+        if (!outcome.idempotentReplay && req.file) {
+            receiptSaved = true;
+        }
 
-        res.status(201).json({
+        res.status(outcome.idempotentReplay ? 200 : 201).json({
             success: true,
-            message: "የአቅራቢው ክፍያ ተመዝግቧል።",
-            ...result
+            message: outcome.idempotentReplay
+                ? "ይህ ክፍያ ቀድሞ ተመዝግቧል።"
+                : "የአቅራቢው ክፍያ ተመዝግቧል።",
+            idempotentReplay: outcome.idempotentReplay,
+            ...outcome.result
         });
     } catch (error) {
         if (error.statusCode) {
@@ -602,7 +670,9 @@ router.post("/suppliers/:id/payments", handleSupplierReceiptUpload, async (req, 
                 PURCHASE_SUPPLIER_MISMATCH: "ይህ ግዢ ከተመረጠው አቅራቢ ጋር አይዛመድም።",
                 INVALID_PURCHASE_TOTAL: "የግዢው ጠቅላላ ዋጋ ትክክለኛ አይደለም።",
                 INVALID_EXISTING_PAYMENT_TOTAL: "በግዢው ላይ ያለው የቀድሞ ክፍያ መረጃ ትክክለኛ አይደለም።",
-                PAYMENT_EXCEEDS_DUE: "የክፍያው መጠን ከቀሪ ዕዳው በላይ ነው።"
+                PAYMENT_EXCEEDS_DUE: "የክፍያው መጠን ከቀሪ ዕዳው በላይ ነው።",
+                IDEMPOTENCY_PAYLOAD_MISMATCH: "ይህ requestId ከተለየ የክፍያ መረጃ ጋር ቀድሞ ተጠቅሟል።",
+                IDEMPOTENCY_RESULT_MISSING: "የቀድሞው የክፍያ መዝገብ ውጤት አልተሟላም፤ እባክዎ ያረጋግጡ።"
             };
 
             return res.status(error.statusCode).json({
@@ -762,6 +832,7 @@ router.delete("/suppliers/:id", async (req, res) => {
 
         const data = snap.data() || {};
         const result = await moveToUniversalTrash({
+            actor: { uid: req.user?.uid, role: req.user?.role },
             collection: "suppliers",
             id,
             data,

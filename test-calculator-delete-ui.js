@@ -119,10 +119,17 @@ async function fetchMock(url, options) {
     };
 }
 
+const windowMock = {};
+
 const context = {
+    window: windowMock,
     document: documentMock,
     localStorage: localStorageMock,
     fetch: fetchMock,
+
+    requestAnimationFrame(callback) {
+        callback();
+    },
 
     confirm() {
         return true;

@@ -4,6 +4,7 @@ const express = require("express");
 const router = express.Router();
 const { db } = require("./firebase");
 const { calculatePlanningEvaluation } = require("./planning-evaluation-engine");
+const { collectModuleEvidence } = require("./management-ai-evidence-registry");
 
 function num(value) {
     const n = Number(value);
@@ -691,6 +692,10 @@ async function collectManagementEvidence() {
             evaluations: planningEvaluations,
             evaluationErrors: planningEvaluationErrors
         };
+
+        // Include evidence from explicitly registered modules.
+        // Providers must remain read-only and use shared data sources.
+        evidence.moduleEvidence = await collectModuleEvidence();
 
         return evidence;
 }

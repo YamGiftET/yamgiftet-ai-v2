@@ -191,6 +191,7 @@ router.delete("/notes/:id", async (req, res) => {
         const data = snap.data() || {};
 
         const result = await moveToUniversalTrash({
+            actor: { uid: req.user?.uid, role: req.user?.role },
             collection: "notes",
             id,
             data,
