@@ -259,38 +259,123 @@ router.get("/appointments/:id", async (req, res) => {
 router.post("/appointments", async (req, res) => {
     try {
         const body = req.body || {};
+        const actorRole = clean(req.user?.role);
+        const actorUid = clean(req.user?.uid);
+        const isCustomer = actorRole === "customer";
 
-        const name = clean(body.name);
-        const phone = clean(body.phone);
         const date = clean(body.date);
         const gregorianDate = clean(body.gregorianDate);
         const time = clean(body.time);
 
-        if (!name || !phone || !date || !time) {
+        if (!date || !time) {
             return res.status(400).json({
                 success: false,
-                error: "ስም፣ ስልክ፣ ቀን እና ሰዓት ያስፈልጋሉ።"
+                error: "ቀን እና ሰዓት ያስፈልጋሉ።"
             });
         }
 
-        const requestedOrderId = clean(body.orderId);
-        const resolvedOrderId = requestedOrderId
-            ? await resolveAppointmentOrderId(requestedOrderId, phone)
-            : null;
+        let name = "";
+        let phone = "";
+        let contact = null;
+        let customerUid = null;
+        let resolvedOrderId = null;
 
-        if (resolvedOrderId === false) {
-            return res.status(404).json({
-                success: false,
-                error: "የተመረጠው Order አልተገኘም።"
-            });
-        }
+        if (isCustomer) {
+            if (!actorUid) {
+                return res.status(401).json({
+                    success: false,
+                    error: "የCustomer Account UID አልተገኘም።"
+                });
+            }
 
-        const contact = await ensureContact(name, phone);
-        if (!contact || !contact.id) {
-            return res.status(500).json({
-                success: false,
-                error: "Contact ማገናኘት አልተቻለም።"
-            });
+            const linkSnap = await db
+                .collection("customerAccountLinks")
+                .doc(actorUid)
+                .get();
+
+            if (!linkSnap.exists) {
+                return res.status(403).json({
+                    success: false,
+                    error: "Active Customer Account Link አልተገኘም።"
+                });
+            }
+
+            const link = linkSnap.data() || {};
+            const contactId = clean(link.contactId);
+
+            if (
+                link.status !== "active" ||
+                clean(link.uid) !== actorUid ||
+                !contactId
+            ) {
+                return res.status(403).json({
+                    success: false,
+                    error: "Customer Account Link ንቁ አይደለም።"
+                });
+            }
+
+            const contactSnap = await db
+                .collection("contacts")
+                .doc(contactId)
+                .get();
+
+            if (!contactSnap.exists) {
+                return res.status(403).json({
+                    success: false,
+                    error: "የተያያዘው Customer Contact አልተገኘም።"
+                });
+            }
+
+            const contactData = contactSnap.data() || {};
+
+            if (clean(contactData.customerUid) !== actorUid) {
+                return res.status(403).json({
+                    success: false,
+                    error: "Customer Contact Ownership አልተረጋገጠም።"
+                });
+            }
+
+            name = clean(contactData.name);
+            phone = clean(contactData.phone);
+            customerUid = actorUid;
+            contact = { id: contactId, ...contactData };
+
+            if (!name || !phone) {
+                return res.status(400).json({
+                    success: false,
+                    error: "በCustomer Contact ላይ ስምና ስልክ መሟላት አለባቸው።"
+                });
+            }
+        } else {
+            name = clean(body.name);
+            phone = clean(body.phone);
+
+            if (!name || !phone) {
+                return res.status(400).json({
+                    success: false,
+                    error: "ስምና ስልክ ያስፈልጋሉ።"
+                });
+            }
+
+            const requestedOrderId = clean(body.orderId);
+            resolvedOrderId = requestedOrderId
+                ? await resolveAppointmentOrderId(requestedOrderId, phone)
+                : null;
+
+            if (resolvedOrderId === false) {
+                return res.status(404).json({
+                    success: false,
+                    error: "የተመረጠው Order አልተገኘም።"
+                });
+            }
+
+            contact = await ensureContact(name, phone);
+            if (!contact || !contact.id) {
+                return res.status(500).json({
+                    success: false,
+                    error: "Contact ማገናኘት አልተቻለም።"
+                });
+            }
         }
 
         const now = new Date().toISOString();
@@ -298,22 +383,28 @@ router.post("/appointments", async (req, res) => {
             name,
             phone,
             contactId: contact.id,
+            customerUid,
             orderId: resolvedOrderId,
             date,
             gregorianDate,
             time,
             notes: clean(body.notes),
-            status: "scheduled",
+            status: isCustomer ? "pending" : "scheduled",
+            createdByUid: actorUid || null,
+            createdByRole: actorRole || null,
             createdAt: now,
             updatedAt: now
         };
+
         const ref = await db
             .collection("appointments")
             .add(appointment);
 
-        res.status(201).json({
+        return res.status(201).json({
             success: true,
-            message: "ቀጠሮው ተመዝግቧል።",
+            message: isCustomer
+                ? "የቀጠሮ ጥያቄዎ ተመዝግቧል። የOwner/Manager ማረጋገጫ ይጠብቁ።"
+                : "ቀጠሮው ተመዝግቧል።",
             appointment: {
                 id: ref.id,
                 ...appointment
@@ -322,11 +413,74 @@ router.post("/appointments", async (req, res) => {
     } catch (error) {
         console.error("Appointments CREATE Error:", error);
 
-        res.status(500).json({
+        return res.status(500).json({
             success: false,
             error: "ቀጠሮውን ማስቀመጥ አልተቻለም።"
         });
     }
+});
+
+/* ASSIGN APPOINTMENT TO EMPLOYEE */
+router.post("/appointments/:id/assign", async (req, res) => {
+  try {
+    const id = clean(req.params.id);
+    const employeeUid = req.body?.employeeUid;
+
+    if (!id || id.length > 128) {
+      return res.status(400).json({
+        success: false,
+        error: "የቀጠሮ ID ትክክል አይደለም።"
+      });
+    }
+
+    if (typeof employeeUid !== "string" || !employeeUid.trim() || employeeUid.trim().length > 128) {
+      return res.status(400).json({
+        success: false,
+        error: "የሰራተኛ UID ያስፈልጋል።"
+      });
+    }
+
+    const assignment = req.app.locals.recordAssignment;
+    if (!assignment || typeof assignment.assign !== "function") {
+      return res.status(503).json({
+        success: false,
+        error: "የAssignment አገልግሎት አሁን አይገኝም።"
+      });
+    }
+
+    const result = await assignment.assign({
+      actor: { uid: req.user?.uid, role: req.user?.role },
+      module: "appointments",
+      recordId: id,
+      employeeUid
+    });
+
+    return res.json({
+      success: true,
+      changed: result.changed,
+      assignment: result
+    });
+  } catch (error) {
+    const statusByCode = {
+      ASSIGNMENT_ACTOR_FORBIDDEN: 403,
+      ASSIGNMENT_MODULE_PERMISSION_DENIED: 403,
+      ASSIGNMENT_RECORD_ID_INVALID: 400,
+      ASSIGNMENT_EMPLOYEE_UID_INVALID: 400,
+      ASSIGNMENT_EMPLOYEE_NOT_FOUND: 404,
+      ASSIGNMENT_TARGET_NOT_EMPLOYEE: 403,
+      ASSIGNMENT_TARGET_DISABLED: 403,
+      ASSIGNMENT_RECORD_NOT_FOUND: 404
+    };
+
+    const status = statusByCode[error?.code] || 500;
+    console.error("Appointment ASSIGN Error:", error?.code || "UNKNOWN");
+    return res.status(status).json({
+      success: false,
+      error: status === 500
+        ? "ቀጠሮውን ለሰራተኛ መመደብ አልተቻለም።"
+        : "የAssignment ጥያቄው አልተሳካም።"
+    });
+  }
 });
 
 /* UPDATE APPOINTMENT */

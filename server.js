@@ -292,6 +292,46 @@ const rawMaterialExpenseFinancePolicyOverrides = [
   ] }
 ];
 
+const appointmentsPolicyOverrides = [
+  ...[
+    ["GET", "/api/appointments"],
+    ["GET", "/api/appointments/history"],
+    ["GET", "/api/appointments/history/:id"],
+    ["GET", "/api/appointments/:id"]
+  ].map(([method, path]) => ({
+    method, path,
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  })),
+  {
+    method: "POST",
+    path: "/api/appointments",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" },
+      { role: "customer", action: "create" }
+    ]
+  },
+  ...[
+    "/api/appointments/history/:id",
+    "/api/appointments/:id",
+    "/api/appointments/:id/status"
+  ].map(path => ({
+    method: "PATCH", path,
+    permissions: [
+      { role: "owner", action: "edit" },
+      { role: "manager", action: "edit" }
+    ]
+  })),
+  {
+    method: "POST",
+    path: "/api/appointments/:id/assign",
+    permissions: [{ role: "owner", action: "create" }]
+  }
+];
+
 const communicationPolicyOverrides = [
   {
     method: "GET",
@@ -391,6 +431,13 @@ for (const [moduleName, router] of centralSecurityRouters) {
       "/api",
       communicationPolicyOverrides
     );
+  } else if (moduleName === "appointments") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      appointmentsPolicyOverrides
+    );
   } else {
     centralSecurityRouteCount += registerExpressRouter(moduleName, router, "/api");
   }
@@ -439,8 +486,7 @@ app.get("/api/security/dashboard-access", (req, res) => {
     ],
     customers: [
       ["GET", "/api/contacts"],
-      ["GET", "/api/orders"],
-      ["GET", "/api/appointments"]
+      ["GET", "/api/orders"]
     ],
     appointments: [
       ["GET", "/api/appointments"]
