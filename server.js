@@ -790,6 +790,7 @@ app.get("/api/security/dashboard-access", (req, res) => {
 
   return res.json({
     success: true,
+    role: req.user.role,
     modules,
     overview,
     permissionManagement: ["owner", "manager"].includes(req.user.role),

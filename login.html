@@ -229,8 +229,7 @@
         </form>
 
         <p class="security-hint">
-          የሚና ምርጫው ለማሳያ ብቻ ነው።
-          ትክክለኛው የመለያ ሚናና ፈቃድ በCentral Security ይረጋገጣል።
+          የመለያዎ ሚና በCentral Security ይረጋገጣል፤ ከመረጡት ሚና ጋር መመሳሰል አለበት።
         </p>
       </section>
     </section>
@@ -367,7 +366,7 @@
           document.getElementById("staffEmail").value.trim(),
           document.getElementById("staffPassword").value
         );
-        showMessage("✅ የመግቢያ ጥያቄ ተሳክቷል።");
+        showMessage("⏳ የመለያ ሚና ማረጋገጫ በመጠበቅ ላይ...");
       } catch (error) {
         showMessage("የአስተዳደር መግቢያ አልተሳካም። መረጃዎን ያረጋግጡ።");
       } finally {
@@ -375,19 +374,72 @@
       }
     });
 
+    let handlingAuthUid = "";
+
     window.addEventListener("yamAuthStateChanged", async event => {
       const user = event.detail && event.detail.user;
-      if (!user) return;
+      if (!user) {
+        handlingAuthUid = "";
+        return;
+      }
+
+      if (handlingAuthUid === user.uid) return;
+      handlingAuthUid = user.uid;
+
       try {
-        const tokenResult = await user.getIdTokenResult();
-        if (tokenResult.claims.role === "customer") {
+        const token = await user.getIdToken(true);
+        const response = await fetch(
+          API_ORIGIN + "/api/security/dashboard-access",
+          {
+            method: "GET",
+            headers: {
+              "Accept": "application/json",
+              "Authorization": "Bearer " + token
+            },
+            cache: "no-store"
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("TRUSTED_ROLE_CHECK_FAILED");
+        }
+
+        const data = await response.json();
+        const trustedRole = data && data.success === true
+          ? data.role
+          : null;
+
+        if (!["owner", "manager", "employee", "customer"].includes(trustedRole)) {
+          throw new Error("UNASSIGNED_ACCOUNT_ROLE");
+        }
+
+        if (trustedRole === "customer") {
+          if (selectedStaffRole) {
+            await window.yamAuth.signOut(window.yamFirebaseAuth);
+            showMessage("ይህ የደንበኛ መለያ ነው። የStaff መግቢያ አይደለም።");
+            return;
+          }
+
           showMessage("✅ የደንበኛ መለያዎ ተገናኝቷል። የደንበኛ Dashboard ሲዘጋጅ ከዚህ ይቀጥላሉ።");
           return;
         }
+
+        if (selectedStaffRole && trustedRole !== selectedStaffRole) {
+          await window.yamAuth.signOut(window.yamFirebaseAuth);
+          showMessage("❌ የመለያው ሚና ከመረጡት ሚና ጋር አይመሳሰልም። ትክክለኛውን መለያ ይጠቀሙ።");
+          return;
+        }
+
         if (document.documentElement.classList.contains("customer-embed")) return;
         window.location.href = "dashboard.html";
-      } catch (_) {
-        showMessage("የመለያ ሁኔታን ማረጋገጥ አልተቻለም።");
+      } catch (error) {
+        console.error("Trusted account role verification failed:", error);
+        try {
+          await window.yamAuth.signOut(window.yamFirebaseAuth);
+        } catch (signOutError) {
+          console.error("Sign out after role verification failure:", signOutError);
+        }
+        showMessage("❌ የመለያ ሚናን ማረጋገጥ አልተቻለም። እንደገና ይሞክሩ።");
       }
     });
   </script>

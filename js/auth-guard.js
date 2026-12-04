@@ -110,10 +110,47 @@
     });
   };
 
-  sessionReady.then(function (session) {
+  sessionReady.then(async function (session) {
     if (!session.user) {
       window.location.replace("login.html");
       return;
+    }
+
+    // Staff Dashboard is restricted to a backend-verified staff role.
+    if (path.endsWith("/dashboard.html")) {
+      try {
+        const token = await session.user.getIdToken(true);
+        const response = await originalFetch(
+          renderOrigin + "/api/security/dashboard-access",
+          {
+            method: "GET",
+            headers: {
+              "Accept": "application/json",
+              "Authorization": "Bearer " + token
+            },
+            cache: "no-store"
+          }
+        );
+
+        if (!response.ok) throw new Error("DASHBOARD_ROLE_CHECK_FAILED");
+
+        const data = await response.json();
+        if (
+          !data ||
+          data.success !== true ||
+          !["owner", "manager", "employee"].includes(data.role)
+        ) {
+          throw new Error("STAFF_ROLE_REQUIRED");
+        }
+      } catch (error) {
+        console.error("YamGiftET Dashboard role verification failed:", error);
+        try {
+          await session.api.signOut(session.auth);
+        } finally {
+          window.location.replace("login.html");
+        }
+        return;
+      }
     }
 
     console.log("YamGiftET Firebase session verified:", session.user.uid);
@@ -128,7 +165,7 @@
     });
 
     window.setInterval(async function () {
-      if (locking || Date.now() - lastActivity < 15 * 60 * 1000) return;
+      if (locking || Date.now() - lastActivity < 60 * 1000) return;
 
       locking = true;
 
