@@ -35,14 +35,18 @@ async function applyDashboardSecurityAccess() {
     };
 
     const cards = Array.from(document.querySelectorAll(
-        ".yam-launcher-grid .yam-app-card:not(.yam-card-main)"
+        ".yam-launcher-grid .yam-app-card:not(.yam-card-main):not(.yam-permission-card):not(.yam-security-alerts-card)"
     ));
 
     const failClosed = () => {
         cards.forEach(card => card.classList.add("yam-security-hidden"));
+        const permissionCard = document.getElementById("yamPermissionCard");
+        if (permissionCard) permissionCard.classList.add("yam-security-hidden");
         document.body.classList.remove("yam-dashboard-overview-visible");
         document.body.classList.add("yam-dashboard-access-ready");
-        return { overview: false };
+        const alertsCard = document.getElementById("yamSecurityAlertsCard");
+        if (alertsCard) alertsCard.classList.add("yam-security-hidden");
+        return { overview: false, securityAlerts: false };
     };
 
     try {
@@ -77,11 +81,24 @@ async function applyDashboardSecurityAccess() {
             card.classList.toggle("yam-security-hidden", !allowed);
         });
 
+        const permissionCard = document.getElementById("yamPermissionCard");
+        if (permissionCard) {
+            permissionCard.classList.toggle(
+                "yam-security-hidden",
+                data.permissionManagement !== true
+            );
+        }
+
         const overview = data.overview === true;
         document.body.classList.toggle("yam-dashboard-overview-visible", overview);
         document.body.classList.add("yam-dashboard-access-ready");
 
-        return { overview };
+        const alertsCard = document.getElementById("yamSecurityAlertsCard");
+        if (alertsCard) {
+            alertsCard.classList.toggle("yam-security-hidden", data.securityAlerts !== true);
+        }
+
+        return { overview, securityAlerts: data.securityAlerts === true };
     } catch (error) {
         console.error("Dashboard Security access error:", error);
         return failClosed();
@@ -815,6 +832,105 @@ document.addEventListener(
 
         const dashboardAccess = await applyDashboardSecurityAccess();
         dashboard.overviewAllowed = dashboardAccess.overview === true;
+
+        const alertsCard = document.getElementById("yamSecurityAlertsCard");
+        const alertsPanel = document.getElementById("yamSecurityAlertsPanel");
+        const alertsList = document.getElementById("yamSecurityAlertsList");
+        const alertsStatus = document.getElementById("yamSecurityAlertsStatus");
+        const alertsCount = document.getElementById("yamSecurityAlertsCount");
+        const alertsRefresh = document.getElementById("yamSecurityAlertsRefresh");
+
+        let alertsLoading = false;
+        let alertsAutoRefreshTimer = null;
+
+        async function loadSecurityAlerts() {
+            if (
+                dashboardAccess.securityAlerts !== true ||
+                !alertsList ||
+                !alertsStatus ||
+                (alertsPanel && alertsPanel.hidden) ||
+                alertsLoading
+            ) return;
+
+            alertsLoading = true;
+            alertsStatus.textContent = "ማስጠንቀቂያዎችን በማምጣት ላይ…";
+            alertsList.replaceChildren();
+
+            try {
+                const response = await fetch("/api/security/alerts", {
+                    method: "GET",
+                    headers: { "Accept": "application/json" },
+                    cache: "no-store"
+                });
+                const data = await response.json();
+
+                if (!response.ok || data.success !== true || !Array.isArray(data.alerts)) {
+                    throw new Error("SECURITY_ALERTS_UNAVAILABLE");
+                }
+
+                if (alertsCount) alertsCount.textContent = String(data.alerts.length);
+
+                if (data.alerts.length === 0) {
+                    alertsStatus.textContent = "አሁን የተመዘገበ የፈቃድ እምቢታ ማስጠንቀቂያ የለም።";
+                    return;
+                }
+
+                alertsStatus.textContent = "የቅርብ ጊዜ የደህንነት ማስጠንቀቂያዎች";
+                for (const alertItem of data.alerts) {
+                    const item = document.createElement("article");
+                    item.className = "yam-security-alert-item";
+
+                    const heading = document.createElement("strong");
+                    heading.textContent = "የፈቃድ እምቢታ";
+
+                    const details = document.createElement("p");
+                    details.textContent =
+                        "ሞጁል: " + String(alertItem.module || "Unknown") +
+                        " • ሚና: " + String(alertItem.actorRole || "Unknown") +
+                        " • ዘዴ: " + String(alertItem.method || "Unknown");
+
+                    const reason = document.createElement("p");
+                    reason.textContent = "ምክንያት: " + String(alertItem.reason || "ያልተገለጸ");
+
+                    const time = document.createElement("small");
+                    const parsedDate = new Date(alertItem.createdAt);
+                    time.textContent = Number.isNaN(parsedDate.getTime())
+                        ? "ጊዜ: አልታወቀም"
+                        : "ጊዜ: " + parsedDate.toLocaleString();
+
+                    item.append(heading, details, reason, time);
+                    alertsList.appendChild(item);
+                }
+            } catch (error) {
+                console.error("Security Alerts load failed:", error);
+                if (alertsCount) alertsCount.textContent = "—";
+                alertsStatus.textContent = "ማስጠንቀቂያዎችን ማምጣት አልተቻለም። እንደገና ይሞክሩ።";
+            } finally {
+                alertsLoading = false;
+            }
+        }
+
+        if (alertsCard && alertsPanel) {
+            alertsCard.addEventListener("click", async () => {
+                const opening = alertsPanel.hidden;
+                alertsPanel.hidden = !opening;
+                alertsCard.setAttribute("aria-expanded", String(opening));
+                if (opening) {
+                    await loadSecurityAlerts();
+                    if (alertsAutoRefreshTimer === null) {
+                        alertsAutoRefreshTimer = setInterval(loadSecurityAlerts, 30000);
+                    }
+                    alertsPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+                } else if (alertsAutoRefreshTimer !== null) {
+                    clearInterval(alertsAutoRefreshTimer);
+                    alertsAutoRefreshTimer = null;
+                }
+            });
+        }
+
+        if (alertsRefresh) {
+            alertsRefresh.addEventListener("click", loadSecurityAlerts);
+        }
 
 
         const ordersToggle = document.getElementById("dashboardOrdersToggle");

@@ -172,6 +172,10 @@
 
             formData.append("customerName", customerName);
             formData.append("phone", phone);
+            formData.append(
+                "contactId",
+                el("orderLinkedCustomer")?.value || ""
+            );
             formData.append("productName", productName);
             formData.append("productId", productId);
         formData.append("quantity", String(orderQuantity));
@@ -303,6 +307,38 @@
     }
 
     // -------------------------------------------------
+    // 🔗 Load verified linked customer accounts
+    // -------------------------------------------------
+    async function loadLinkedCustomers() {
+        const customerSelect = el("orderLinkedCustomer");
+        if (!customerSelect) return;
+
+        try {
+            const response = await fetch("/api/orders/linked-customers");
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || "Customer Accounts መጫን አልተቻለም።");
+            }
+
+            customerSelect.innerHTML =
+                '<option value="">Guest / ያልተያያዘ ደንበኛ</option>';
+
+            (data.customers || []).forEach(customer => {
+                const option = document.createElement("option");
+                option.value = customer.id;
+                option.textContent =
+                    `${customer.name || "ስም የለም"} - ${customer.phone || "ስልክ የለም"}`;
+                option.dataset.name = customer.name || "";
+                option.dataset.phone = customer.phone || "";
+                customerSelect.appendChild(option);
+            });
+        } catch (error) {
+            console.error("Linked Customers Load Error:", error);
+        }
+    }
+
+    // -------------------------------------------------
     async function loadOrderProducts() {
     const productSelect = el("orderProductId");
     if (!productSelect) return;
@@ -344,6 +380,20 @@
         function () {
 
             loadOrderProducts();
+            loadLinkedCustomers();
+
+            const linkedCustomerSelect = el("orderLinkedCustomer");
+            if (linkedCustomerSelect) {
+                linkedCustomerSelect.addEventListener("change", function () {
+                    const selected = linkedCustomerSelect.selectedOptions?.[0];
+                    const nameInput = el("orderCustomerName");
+                    const phoneInput = el("orderPhone");
+
+                    if (nameInput) nameInput.value = selected?.dataset?.name || "";
+                    if (phoneInput) phoneInput.value = selected?.dataset?.phone || "";
+                });
+            }
+
             const productSelect = el("orderProductId");
           const productNameInput = el("orderProductName");
 

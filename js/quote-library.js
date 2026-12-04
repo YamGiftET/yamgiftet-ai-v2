@@ -2,6 +2,11 @@
    YamGiftET AI — Quote Library
    ===================================== */
 
+const QUOTE_LIBRARY_BIBLE_VERSION = "Amharic ULB v7.2";
+const QUOTE_LIBRARY_BIBLE_LICENSE = "CC BY-SA 4.0";
+const QUOTE_LIBRARY_BIBLE_ATTRIBUTION =
+    "Original work available at https://door43.org/.";
+
 const quoteLibrary = {
     quotes: [],
     activeTab: "all",
@@ -129,6 +134,14 @@ const quoteLibrary = {
                             ? "📖 የተረጋገጠ የመጽሐፍ ቅዱስ ምንጭ"
                             : "🤖 AI የተፈጠረ"}
                     </div>
+
+                    ${item.sourceVersion === QUOTE_LIBRARY_BIBLE_VERSION &&
+                      item.sourceLicense === QUOTE_LIBRARY_BIBLE_LICENSE ? `
+                    <div class="quote-library-source">
+                        ${QUOTE_LIBRARY_BIBLE_VERSION} · ${QUOTE_LIBRARY_BIBLE_LICENSE}
+                        <br>${QUOTE_LIBRARY_BIBLE_ATTRIBUTION}
+                    </div>
+                    ` : ""}
 
                     <div class="quote-library-meta">
                         <span>📅 ${formatQuoteDate(item.createdAt)}</span>
@@ -404,6 +417,15 @@ const quoteLibrary = {
 
         if (reference) {
             parts.push(`— ${reference}`);
+        }
+
+        if (
+            item.sourceVersion === QUOTE_LIBRARY_BIBLE_VERSION &&
+            item.sourceLicense === QUOTE_LIBRARY_BIBLE_LICENSE
+        ) {
+            parts.push(
+                `${QUOTE_LIBRARY_BIBLE_VERSION} · ${QUOTE_LIBRARY_BIBLE_LICENSE}\n${QUOTE_LIBRARY_BIBLE_ATTRIBUTION}`
+            );
         }
 
         await this.copy(parts.join(" "));

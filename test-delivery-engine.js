@@ -5,14 +5,23 @@ const assert = require("node:assert/strict");
 const Module = require("module");
 const path = require("path");
 
-function makeHarness({ source = true, archive = [], updatedAt = "v1" } = {}) {
+function makeHarness({
+    source = true,
+    sourceData = {},
+    archive = [],
+    updatedAt = "v1"
+} = {}) {
     const sources = new Map();
     const archives = new Map();
     let nextArchiveId = 0;
     let committedWrites = [];
 
     if (source) {
-        sources.set("order-1", { updatedAt, customerName: "Test Customer" });
+        sources.set("order-1", {
+            updatedAt,
+            customerName: "Test Customer",
+            ...sourceData
+        });
     }
 
     for (const item of archive) {
@@ -243,4 +252,40 @@ test("rejects invalid order id and archive data", async () => {
         h.engine.archiveOrderAtomically({ ...validInput, archiveData: [] }),
         error => error.code === "DELIVERY_ARCHIVE_DATA_INVALID" && error.statusCode === 400
     );
+});
+
+
+test("archive inherits customer identity from source and ignores forged archive UID", async () => {
+    const h = makeHarness({
+        sourceData: {
+            customerUid: "customer-source",
+            contactId: "contact-source"
+        }
+    });
+
+    const result = await h.engine.archiveOrderAtomically({
+        ...validInput,
+        archiveData: {
+            customerName: "Test Customer",
+            customerUid: "customer-forged",
+            contactId: "contact-forged"
+        }
+    });
+
+    assert.equal(result.archive.customerUid, "customer-source");
+    assert.equal(result.archive.contactId, "contact-source");
+});
+
+test("archive keeps legacy and guest orders unowned", async () => {
+    const h = makeHarness();
+
+    const result = await h.engine.archiveOrderAtomically({
+        ...validInput,
+        archiveData: {
+            customerName: "Guest Customer",
+            customerUid: "forged-customer"
+        }
+    });
+
+    assert.equal(result.archive.customerUid, null);
 });

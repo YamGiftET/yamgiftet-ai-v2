@@ -1,5 +1,6 @@
 const { adminAuth } = require("./firebase");
-const { resolveTrustedRole, ROLES, authorizeRegisteredRoute } = require("./security-engine");
+const { authorizeCustomerAuthPublicRoute } = require("./central-security-customer-auth-policy");
+const { resolveTrustedRole, ROLES, resolveRegisteredRoute, authorizeRegisteredRoute, authorizePublicRoute } = require("./security-engine");
 
 const OWNER_UID = String(process.env.YAM_OWNER_UID || "").trim();
 const OWNER_EMAIL = String(process.env.YAM_OWNER_EMAIL || "").trim().toLowerCase();
@@ -7,11 +8,7 @@ const OWNER_EMAIL = String(process.env.YAM_OWNER_EMAIL || "").trim().toLowerCase
 async function requireFirebaseOwner(req, res, next) {
   const pathname = String(req.originalUrl || "").split("?")[0];
 
-  if (
-    req.method === "OPTIONS" ||
-    pathname === "/api/health" ||
-    pathname === "/api/status"
-  ) {
+  if (req.method === "OPTIONS") {
     return next();
   }
 
@@ -60,11 +57,7 @@ async function requireFirebaseOwner(req, res, next) {
 async function requireFirebaseUser(req, res, next) {
   const pathname = String(req.originalUrl || "").split("?")[0];
 
-  if (
-    req.method === "OPTIONS" ||
-    pathname === "/api/health" ||
-    pathname === "/api/status"
-  ) {
+  if (req.method === "OPTIONS") {
     return next();
   }
 
@@ -82,7 +75,7 @@ async function requireFirebaseUser(req, res, next) {
     const decoded = await adminAuth.verifyIdToken(match[1], true);
     const role = resolveTrustedRole(decoded, OWNER_UID, OWNER_EMAIL);
 
-    if (!role || !ROLES.includes(role)) {
+    if (!role || (!ROLES.includes(role) && role !== "guest")) {
       return res.status(403).json({
         success: false,
         error: "ROLE_NOT_ASSIGNED"
@@ -135,50 +128,96 @@ function requireRoles(...allowedRoles) {
   };
 }
 
-function requireCentralSecurity(req, res, next) {
-  const pathname = String(req.originalUrl || "").split("?")[0];
-
-  // Preserve public health/status checks and CORS preflight.
-  if (
-    req.method === "OPTIONS" ||
-    pathname === "/api/health" ||
-    pathname === "/api/status"
-  ) {
-    return next();
-  }
-
-  return requireFirebaseUser(req, res, () => {
+function createCentralSecurityMiddleware({ activityAudit, permissionService } = {}) {
+  return function centralSecurityMiddleware(req, res, next) {
+    const pathname = String(req.originalUrl || "").split("?")[0];
     const method = String(req.method || "").toUpperCase();
 
-    const actionByMethod = {
-      GET: "view",
-      HEAD: "view",
-      POST: "create",
-      PUT: "edit",
-      PATCH: "edit",
-      DELETE: "delete"
-    };
-
-    const action = actionByMethod[method];
+    if (method === "OPTIONS") return next();
 
     if (
-      action &&
-      authorizeRegisteredRoute(method, pathname, req.user, action)
-    ) {
-      return next();
-    }
+      authorizePublicRoute(method, pathname) ||
+      authorizeCustomerAuthPublicRoute(method, pathname)
+    ) return next();
 
-    // Unregistered routes and unauthorized roles are denied.
-    return res.status(403).json({
-      success: false,
-      error: "SECURITY_POLICY_NOT_REGISTERED"
+    return requireFirebaseUser(req, res, async () => {
+      const actionByMethod = {
+        GET: "view",
+        HEAD: "view",
+        POST: "create",
+        PUT: "edit",
+        PATCH: "edit",
+        DELETE: "delete"
+      };
+
+      const action = actionByMethod[method];
+      const resolvedRoute = resolveRegisteredRoute(method, pathname);
+    let allowed = false;
+
+    if (req.user.role === "employee") {
+      const routeAllowsEmployee = Boolean(
+        action &&
+        resolvedRoute &&
+        Array.isArray(resolvedRoute.route.permissions) &&
+        resolvedRoute.route.permissions.some(permission =>
+          permission.role === "employee" && permission.action === action
+        )
+      );
+
+      if (routeAllowsEmployee && permissionService &&
+          typeof permissionService.hasEmployeePermission === "function") {
+        try {
+          allowed = await permissionService.hasEmployeePermission({
+            employeeUid: req.user.uid,
+            module: resolvedRoute.moduleName,
+            action
+          });
+        } catch {
+          allowed = false;
+        }
+      }
+    } else {
+      allowed =
+        (action && authorizeRegisteredRoute(method, pathname, req.user, action)) ||
+        (method === "POST" &&
+          authorizeRegisteredRoute(method, pathname, req.user, "manage"));
+    }
+if (allowed) return next();
+
+      if (activityAudit && req.user) {
+        try {
+          await activityAudit.write({
+            actor: { uid: req.user.uid, role: req.user.role },
+            eventType: "authorization.denied",
+            module: "central-security",
+            result: "denied",
+            metadata: {
+              method,
+              reason: "route_authorization_denied"
+            }
+          });
+        } catch (error) {
+          console.warn(
+            "Authorization deny audit failed:",
+            error && error.code ? error.code : "AUDIT_WRITE_FAILED"
+          );
+        }
+      }
+
+      return res.status(403).json({
+        success: false,
+        error: "SECURITY_POLICY_NOT_REGISTERED"
+      });
     });
-  });
+  };
 }
+
+const requireCentralSecurity = createCentralSecurityMiddleware();
 
 module.exports = {
   requireFirebaseOwner,
   requireFirebaseUser,
   requireRoles,
-  requireCentralSecurity
+  requireCentralSecurity,
+  createCentralSecurityMiddleware
 };

@@ -11,6 +11,7 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  signInWithCustomToken,
   signOut
 } from
   "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
@@ -35,6 +36,7 @@ window.yamFirebaseAuth = auth;
 window.yamFirebaseAuthAPI = {
   signIn: signInWithEmailAndPassword,
   signUp: createUserWithEmailAndPassword,
+  signInWithCustomToken,
   signOut,
   onAuthStateChanged
 };

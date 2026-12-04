@@ -113,6 +113,15 @@ async function archiveOrderAtomically({
 
         const finalArchive = {
             ...archiveData,
+
+            // Customer identity comes only from the trusted source Order.
+            customerUid:
+                String(currentOrder.customerUid ?? "").trim() || null,
+            contactId:
+                String(currentOrder.contactId ?? "").trim() ||
+                String(archiveData.contactId ?? "").trim() ||
+                null,
+
             id: deliveredRef.id,
             originalOrderId: id,
             delivered: true,

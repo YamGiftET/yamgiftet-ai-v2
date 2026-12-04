@@ -43,6 +43,11 @@ const GENERIC_TRASH_POLICIES = {
         type: "expense",
         module: "raw-material-expense",
         eventType: "expense.trashed"
+    },
+    communicationCallHistory: {
+        type: "communication-call",
+        module: "communication",
+        eventType: "communication.call.trashed"
     }
 };
 
@@ -50,6 +55,19 @@ function resolveGenericTrashPolicy(collection, type, extra) {
     const direct = GENERIC_TRASH_POLICIES[collection];
 
     if (direct && direct.type === type) return direct;
+
+    const messageMatch = /^communicationRooms\/([A-Za-z0-9_-]{1,150})\/messages$/.exec(String(collection || ""));
+    if (
+        messageMatch &&
+        type === "communication-message" &&
+        clean(extra?.roomId) === messageMatch[1]
+    ) {
+        return {
+            type: "communication-message",
+            module: "communication",
+            eventType: "communication.message.trashed"
+        };
+    }
 
     const parts = String(collection || "").split("/");
     if (
@@ -92,6 +110,15 @@ async function moveToUniversalTrash({
         throw new Error("የTrash Actor መረጃ አልተረጋገጠም።");
     }
 
+    if (type === "communication-message") {
+        if (actorRole !== "owner") {
+            throw new Error("COMMUNICATION_MESSAGE_TRASH_OWNER_ONLY");
+        }
+        if (!/^[A-Za-z0-9_-]{1,150}$/.test(originalId)) {
+            throw new Error("COMMUNICATION_MESSAGE_ID_INVALID");
+        }
+    }
+
     if (!extra || typeof extra !== "object" || Array.isArray(extra)) {
         throw new Error("የTrash Extra Metadata ትክክል አይደለም።");
     }
@@ -120,6 +147,13 @@ async function moveToUniversalTrash({
         }
 
         safeExtra.deletedFrom = extra.deletedFrom;
+    }
+
+    if (type === "communication-message") {
+        safeExtra.roomId = clean(extra.roomId);
+        if (!safeExtra.roomId) {
+            throw new Error("COMMUNICATION_MESSAGE_ROOM_ID_REQUIRED");
+        }
     }
 
     if (type === "contact-recording") {
@@ -233,7 +267,13 @@ async function moveReservationToUniversalTrash({
 }
 
 
-async function moveSelfProductToUniversalTrash({ id, displayName = "" }) {
+async function moveSelfProductToUniversalTrash({ id, displayName = "", actor }) {
+    const actorUid = clean(actor?.uid);
+    const actorRole = clean(actor?.role);
+    if (!actorUid || !actorRole) {
+        throw new Error("የDelete Actor መረጃ አልተረጋገጠም።");
+    }
+
     const productId = clean(id);
     if (!productId) throw new Error("የምርት ID ያስፈልጋል።");
 
@@ -250,6 +290,14 @@ async function moveSelfProductToUniversalTrash({ id, displayName = "" }) {
             throw new Error("Self Product አስቀድሞ Trash ውስጥ ነው።");
         }
 
+        activityAudit.writeInTransaction(transaction, {
+            actor: { uid: actorUid, role: actorRole },
+            eventType: "self-product.trashed",
+            module: "self-products",
+            recordId: productId,
+            metadata: { previousSection: "active" }
+        });
+
         transaction.set(trashRef, {
             originalId: productId,
             sourceCollection: "selfProducts",
@@ -262,6 +310,8 @@ async function moveSelfProductToUniversalTrash({ id, displayName = "" }) {
                 productId
             ),
             deletedAt: now,
+            deletedByUid: actorUid,
+            deletedByRole: actorRole,
             trashStatus: "deleted",
             previousRecordSection: "active",
             productName: clean(original.productName || original.name || original.title)
@@ -271,7 +321,9 @@ async function moveSelfProductToUniversalTrash({ id, displayName = "" }) {
             recordSection: "trash",
             previousRecordSection: "active",
             universalTrashId: trashRef.id,
-            trashedAt: now
+            trashedAt: now,
+            trashedByUid: actorUid,
+            trashedByRole: actorRole
         });
     });
 
@@ -441,6 +493,135 @@ async function restoreFromUniversalTrash(trashId, actor) {
 
     const trashData = trashSnap.data() || {};
 
+    if (trashData.trashType === "communication-message") {
+        const actorUid = clean(actor?.uid);
+        const actorRole = clean(actor?.role);
+        const originalId = clean(trashData.originalId);
+        const roomId = clean(trashData.roomId);
+        const expectedCollection = `communicationRooms/${roomId}/messages`;
+
+        if (
+            !actorUid || actorRole !== "owner" || !originalId ||
+            !/^[A-Za-z0-9_-]{1,150}$/.test(roomId) ||
+            trashData.sourceCollection !== expectedCollection
+        ) {
+            throw new Error("COMMUNICATION_MESSAGE_RESTORE_OWNER_ONLY_OR_INVALID");
+        }
+
+        const originalRef = db.collection("communicationRooms")
+            .doc(roomId).collection("messages").doc(originalId);
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            if (!currentTrashSnap.exists) {
+                throw new Error("COMMUNICATION_MESSAGE_TRASH_NOT_FOUND");
+            }
+
+            const currentTrash = currentTrashSnap.data() || {};
+            if (
+                currentTrash.trashType !== "communication-message" ||
+                currentTrash.sourceCollection !== expectedCollection ||
+                currentTrash.originalId !== originalId ||
+                clean(currentTrash.roomId) !== roomId
+            ) {
+                throw new Error("COMMUNICATION_MESSAGE_TRASH_LINK_INVALID");
+            }
+
+            const originalSnap = await transaction.get(originalRef);
+            if (originalSnap.exists) {
+                throw new Error("COMMUNICATION_MESSAGE_ALREADY_EXISTS");
+            }
+
+            const restoredData = { ...currentTrash };
+            for (const key of [
+                "originalId", "sourceCollection", "trashType",
+                "displayName", "deletedAt", "trashStatus"
+            ]) delete restoredData[key];
+
+            restoredData.restoredAt = new Date().toISOString();
+
+            activityAudit.writeInTransaction(transaction, {
+                actor: { uid: actorUid, role: actorRole },
+                eventType: "communication.message.restored",
+                module: "communication",
+                recordId: originalId,
+                metadata: { roomId, sourceCollection: expectedCollection }
+            });
+
+            transaction.set(originalRef, restoredData);
+            transaction.delete(trashRef);
+        });
+
+        return {
+            success: true,
+            id: originalId,
+            roomId,
+            collection: expectedCollection,
+            type: "communication-message"
+        };
+    }
+
+    if (trashData.trashType === "communication-call") {
+        const actorUid = clean(actor?.uid);
+        const actorRole = clean(actor?.role);
+        const originalId = clean(trashData.originalId);
+
+        if (!actorUid || actorRole !== "owner" || !originalId ||
+            trashData.sourceCollection !== "communicationCallHistory") {
+            throw new Error("COMMUNICATION_CALL_RESTORE_OWNER_ONLY_OR_INVALID");
+        }
+
+        const originalRef = db.collection("communicationCallHistory").doc(originalId);
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            if (!currentTrashSnap.exists) {
+                throw new Error("COMMUNICATION_CALL_TRASH_NOT_FOUND");
+            }
+
+            const currentTrash = currentTrashSnap.data() || {};
+            if (
+                currentTrash.trashType !== "communication-call" ||
+                currentTrash.sourceCollection !== "communicationCallHistory" ||
+                currentTrash.originalId !== originalId
+            ) {
+                throw new Error("COMMUNICATION_CALL_TRASH_LINK_INVALID");
+            }
+
+            const originalSnap = await transaction.get(originalRef);
+            if (originalSnap.exists) {
+                throw new Error("COMMUNICATION_CALL_ALREADY_EXISTS");
+            }
+
+            const restoredData = { ...currentTrash };
+            for (const key of [
+                "originalId", "sourceCollection", "trashType",
+                "displayName", "deletedAt", "trashStatus"
+            ]) delete restoredData[key];
+
+            restoredData.deletedAt = null;
+            restoredData.restoredAt = new Date().toISOString();
+
+            activityAudit.writeInTransaction(transaction, {
+                actor: { uid: actorUid, role: actorRole },
+                eventType: "communication.call.restored",
+                module: "communication",
+                recordId: originalId,
+                metadata: { sourceCollection: "communicationCallHistory" }
+            });
+
+            transaction.set(originalRef, restoredData);
+            transaction.delete(trashRef);
+        });
+
+        return {
+            success: true,
+            id: originalId,
+            collection: "communicationCallHistory",
+            type: "communication-call"
+        };
+    }
+
     if (trashData.trashType === "order") {
         const actorUid = clean(actor?.uid);
         const actorRole = clean(actor?.role);
@@ -513,6 +694,12 @@ async function restoreFromUniversalTrash(trashId, actor) {
 
 
     if (trashData.trashType === "selfProduct") {
+        const actorUid = clean(actor?.uid);
+        const actorRole = clean(actor?.role);
+        if (!actorUid || !actorRole) {
+            throw new Error("የRestore Actor መረጃ አልተረጋገጠም።");
+        }
+
         const originalId = clean(trashData.originalId);
         const collection = clean(trashData.sourceCollection);
 
@@ -554,12 +741,24 @@ async function restoreFromUniversalTrash(trashId, actor) {
                 throw new Error("የSelf Product ቀድሞ ክፍል መረጃ አይዛመድም።");
             }
 
+            activityAudit.writeInTransaction(transaction, {
+                actor: { uid: actorUid, role: actorRole },
+                eventType: "self-product.restored",
+                module: "self-products",
+                recordId: originalId,
+                metadata: { previousSection: "active" }
+            });
+
             transaction.update(originalRef, {
                 recordSection: "active",
                 previousRecordSection: null,
                 universalTrashId: null,
                 trashedAt: null,
-                restoredAt: new Date().toISOString()
+                restoredAt: new Date().toISOString(),
+                restoredByUid: actorUid,
+                restoredByRole: actorRole,
+                updatedByUid: actorUid,
+                updatedByRole: actorRole
             });
             transaction.delete(trashRef);
         });
@@ -841,6 +1040,16 @@ async function permanentlyDeleteFromUniversalTrash(
     }
 
     const trashData = trashSnap.data() || {};
+
+    if (
+        trashData.trashType === "communication-call" ||
+        trashData.sourceCollection === "communicationCallHistory" ||
+        trashData.trashType === "communication-message" ||
+        /^communicationRooms\/[A-Za-z0-9_-]{1,150}\/messages$/.test(clean(trashData.sourceCollection))
+    ) {
+        throw new Error("Communication Call History Trash በቋሚነት መሰረዝ አይፈቀድም።");
+    }
+
     if (trashData.trashType === "selfProduct") {
         throw new Error("Self Product Trash በቋሚነት መሰረዝ አይፈቀድም።");
     }

@@ -1,12 +1,277 @@
 <!DOCTYPE html>
 <html lang="am">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>YamGiftET AI</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#063f32">
+  <meta name="description" content="YamGiftET — ልዩ ስጦታዎች፣ የኢትዮጵያ ስጦታዎች እና Custom Gifts">
+  <title>YamGiftET — ስጦታ ብቻ ሳይሆን፣ የማይረሳ ትዝታ!</title>
+  <link rel="stylesheet" href="public-home.css">
 </head>
 <body>
-<script>window.location.replace("login.html");</script>
-<p>ወደ YamGiftET AI መግቢያ እየወሰደዎት ነው...</p>
+  <header class="home-header">
+    <a class="brand" href="index.html" aria-label="YamGiftET Home">
+      <span class="brand-mark">Y</span>
+      <span>YamGiftET</span>
+    </a>
+    <nav class="header-actions" aria-label="የመግቢያ አማራጮች">
+      <a class="staff-account-link" href="login.html#staffLogin">የቡድን መግቢያ</a>
+      <a class="account-link" href="login.html">ግባ / መለያ</a>
+    </nav>
+
+    <aside class="public-clock-quote" aria-label="የኢትዮጵያ ሰዓትና የዕለቱ ጥቅስ">
+      <div class="public-clock-brand">YamGift <span>✦</span> የኢትዮጵያ ሰዓት</div>
+      <div class="public-clock-time-row">
+        <strong class="public-clock-time" id="yamEthiopianClock">--:--:--</strong>
+        <span class="public-clock-period" id="yamEthiopianPeriod">ቀን</span>
+      </div>
+      <div class="public-clock-date" id="yamEthiopianDate">ቀን በመጫን ላይ…</div>
+      <div class="public-clock-quote-text" id="yamDailyQuote">
+        በትንሽ እርምጃ የሚጀምር ሥራ ወደ ታላቅ ስኬት ይደርሳል።
+      </div>
+    </aside>
+
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="hero-content">
+        <div class="welcome-intro" aria-label="Welcome to YamGift">
+          <div class="welcome-title">WELCOME TO</div>
+          <div class="welcome-brand">YAMGIFT</div>
+          <div class="welcome-subtitle">YOUR HOME OF UNIQUE GIFTS</div>
+          <div class="welcome-tagline">Where Every Gift Creates a Beautiful Memory ✨</div>
+        </div>
+
+        <div class="gift-scene" aria-hidden="true">
+          <div class="spark spark-one">✦</div>
+          <div class="spark spark-two">✧</div>
+          <div class="spark spark-three">✦</div>
+          <div class="gift">
+            <div class="gift-lid"><span class="ribbon"></span></div>
+            <div class="gift-box"><span class="ribbon"></span></div>
+            <div class="gift-bow"></div>
+          </div>
+        </div>
+
+        <p class="eyebrow hero-brand-title">YamGift</p>
+        <h1 id="hero-title" class="hero-animated-title">
+          ስጦታ ብቻ ሳይሆን፣<br>
+          <span>የማይረሳ ትዝታ!</span>
+        </h1>
+        <p class="hero-description hero-animated-description">
+          ለምትወዷቸው ሰዎች ልዩ ደስታን ይምረጡ።
+        </p>
+        <a class="hero-cta hero-animated-cta" href="login.html">
+          ስጦታዎን አሁን ይምረጡ <span>→</span>
+        </a>
+        <section class="customer-entry-promo" aria-label="የደንበኛ መግቢያና ምዝገባ">
+          <p class="customer-promo-message">
+            የYamGift ቤተሰብ አባል ይሁኑ!
+            <span class="customer-promo-arrow" aria-hidden="true">↓</span>
+          </p>
+          <iframe
+            class="customer-auth-frame"
+            src="login.html?customer=1#customerRegister"
+            title="የደንበኛ መግቢያና ምዝገባ"
+            loading="eager">
+          </iframe>
+        </section>
+
+        <p class="categories hero-animated-categories">
+          Modern Gifts <i>•</i> Ethiopian Gifts <i>•</i> Custom Gifts
+        </p>
+      </div>
+      <div class="hero-bottom" aria-hidden="true">MADE TO MAKE MOMENTS SPECIAL</div>
+    </section>
+
+
+
+    <section class="gift-categories-section" aria-label="የስጦታ ምድቦች">
+      <div class="gift-categories-heading">
+        <span>FIND YOUR PERFECT GIFT</span>
+        <h2>ለእያንዳንዱ ልዩ ሰው ልዩ ስጦታ</h2>
+        <p>የሚያስደስቱ ስጦታዎችን ከምድቦቻችን ይመልከቱ</p>
+      </div>
+      <div class="gift-category-image">
+        <img src="assets/gift-category-showcase.png"
+             alt="YamGift gift collection"
+             loading="lazy">
+      </div></section>
+
+    <section class="real-products-section" aria-label="የYamGift ምርቶች">
+      <div class="products-heading">
+        <span class="products-eyebrow">YAMGIFT COLLECTION</span>
+        <h2>የYamGift ልዩ ምርቶች</h2>
+        <p>ለምትወዷቸው ሰዎች የተዘጋጁ ልዩ ስጦታዎች</p>
+      </div>
+
+      <details class="real-products-box">
+        <summary>
+          <span>ምርቶቻችንን ይመልከቱ</span>
+          <span class="products-open-icon" aria-hidden="true">＋</span>
+        </summary>
+        <div class="real-products-content">
+          <div class="real-products-grid" id="yamgiftRealProducts">
+            <div class="products-empty-state">
+              <span aria-hidden="true">🎁</span>
+              <h3>ልዩ ስጦታዎች በቅርቡ!</h3>
+              <p>የራሳችንን ትክክለኛ ምርቶች፣ ፎቶዎችና ዋጋዎች እዚህ እናስገባለን።</p>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <section class="yam-faq-section" aria-labelledby="yam-faq-title">
+      <div class="yam-faq-heading">
+        <span>HELP & SUPPORT</span>
+        <h2 id="yam-faq-title">ጥያቄና መልስ</h2>
+        <p>ስለ YamGift አገልግሎት የተለመዱ ጥያቄዎች</p>
+      </div>
+
+      <div class="yam-faq-list">
+        <details>
+          <summary>ትዕዛዝ እንዴት መስጠት እችላለሁ?</summary>
+          <p>የሚፈልጉትን ስጦታ ለማዘዝ በTelegram ወይም በስልክ ያግኙን።</p>
+        </details>
+        <details>
+          <summary>ክፍያ እንዴት ነው የምፈጽመው?</summary>
+          <p>የሚቀበሉትን የክፍያ ዘዴና ዝርዝር በትዕዛዝ ጊዜ ከእኛ ያረጋግጡ።</p>
+        </details>
+        <details>
+          <summary>ስጦታው ወደ እኔ የሚደርሰው እንዴት ነው?</summary>
+          <p>የአቅርቦት አገልግሎት፣ ዋጋና የሚፈጀው ጊዜ እንደ መድረሻዎ ይለያያሉ። ከማዘዝዎ በፊት ያረጋግጡ።</p>
+        </details>
+        <details>
+          <summary>የተለየ ወይም Custom Gift ማዘዝ እችላለሁ?</summary>
+          <p>አዎ፣ የሚፈልጉትን የስጦታ አይነትና ሀሳብ በመግለጽ ያነጋግሩን።</p>
+        </details>
+        <details>
+          <summary>የትዕዛዜን ሁኔታ እንዴት ማወቅ እችላለሁ?</summary>
+          <p>የትዕዛዝ መረጃዎን ይዘው በስልክ ወይም Telegram ያግኙን።</p>
+        </details>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="yam-public-footer">
+      <div class="yam-footer-brand">
+        <span class="yam-footer-logo">Y</span>
+        <h2>Yam Gift Shop</h2>
+        <p>ስጦታ ብቻ ሳይሆን፣ የማይረሳ ትዝታ!</p>
+      </div>
+
+      <div class="yam-footer-contact">
+        <h3>ያግኙን</h3>
+        <a href="https://t.me/YamGiftET" target="_blank" rel="noopener noreferrer">✈️ Telegram</a>
+        <a href="https://www.tiktok.com/@yamgiftet" target="_blank" rel="noopener noreferrer">♪ TikTok</a>
+        <a href="tel:0987885638">☎ 0987885638</a>
+      </div>
+
+      <div class="yam-footer-location">
+        <h3>የንግድ ቦታ</h3>
+        <p>📍 Yam Gift Shop</p>
+        <p>Debre Zeyit, Ethiopia</p>
+      </div>
+
+      <div class="yam-footer-bottom">
+        <span>© 2026 YamGift. All rights reserved.</span>
+        <span>Made with care in Ethiopia</span>
+      </div>
+    </footer>
+
+<script src="js/dashboard-quotes.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  const quotes = Array.isArray(window.YAM_DASHBOARD_QUOTES)
+    ? window.YAM_DASHBOARD_QUOTES
+    : [];
+
+  function setDashboardQuote() {
+    if (!quotes.length) {
+      console.error('YAM dashboard quotes were not loaded');
+      return;
+    }
+    const key = "yamDashboardRecentQuoteIndexes";
+    let recent = [];
+    try {
+      recent = JSON.parse(localStorage.getItem(key) || "[]");
+      if (!Array.isArray(recent)) recent = [];
+    } catch (_) { recent = []; }
+
+    recent = recent.filter(i =>
+      Number.isInteger(i) && i >= 0 && i < quotes.length
+    );
+    const available = quotes.map((_, i) => i)
+      .filter(i => !recent.includes(i));
+    const pool = available.length ? available : quotes.map((_, i) => i);
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+
+    const el = document.getElementById("yamDailyQuote");
+    if (el) {
+      el.classList.remove("quote-enter");
+      void el.offsetWidth;
+      el.textContent = quotes[chosen];
+      el.classList.add("quote-enter");
+    }
+
+    recent.push(chosen);
+    try {
+      localStorage.setItem(key, JSON.stringify(recent.slice(-30)));
+    } catch (_) {}
+  }
+
+  function updateYamClock() {
+    const now = new Date();
+    const zone = "Africa/Addis_Ababa";
+
+    const timeParts = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23"
+    }).formatToParts(now);
+
+    const getPart = type =>
+      Number(timeParts.find(part => part.type === type).value);
+
+    const westernHour = getPart("hour");
+    const minute = getPart("minute");
+    const second = getPart("second");
+
+    // Ethiopian clock: 06:00 becomes 12:00.
+    const ethiopianHour = ((westernHour + 6) % 12) || 12;
+    const clock = [ethiopianHour, minute, second]
+      .map(value => String(value).padStart(2, "0"))
+      .join(":");
+
+    const hour = westernHour;
+
+    const date = new Intl.DateTimeFormat("am-ET-u-ca-ethiopic", {
+      timeZone: zone,
+      dateStyle: "full"
+    }).format(now);
+
+    document.getElementById("yamEthiopianClock").textContent = clock;
+    document.getElementById("yamEthiopianDate").textContent = date;
+
+    const period = document.getElementById("yamEthiopianPeriod");
+    period.textContent = hour >= 6 && hour < 18 ? "ቀን" : "ሌሊት";
+    period.classList.toggle("is-night", hour < 6 || hour >= 18);
+  }
+
+  setDashboardQuote();
+  updateYamClock();
+  window.setInterval(updateYamClock, 1000);
+  window.setInterval(setDashboardQuote, 60000);
+})();
+</script>
+
 </body>
 </html>

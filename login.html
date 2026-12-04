@@ -2,188 +2,372 @@
 <html lang="am">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>YamGiftET AI — Login</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#103d32">
+  <script>
+    if (new URLSearchParams(window.location.search).get("customer") === "1") {
+      document.documentElement.classList.add("customer-embed");
+    }
+  </script>
+  <title>YamGiftET AI — መግቢያ</title>
   <style>
-    * {
-      box-sizing: border-box;
-    }
-
+    * { box-sizing: border-box; }
     body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
+      margin: 0; min-height: 100vh; padding: 24px 14px;
+      display: grid; place-items: center;
       font-family: Arial, sans-serif;
-      background: linear-gradient(135deg, #0f3d2e, #123f35, #d4af37);
+      background: linear-gradient(145deg,#092d25,#145442 60%,#c5a34a);
+      color: #17231f;
     }
-
-    .auth-card {
-      width: 100%;
-      max-width: 430px;
-      padding: 30px;
-      border-radius: 22px;
-      background: #fff;
-      box-shadow: 0 20px 50px rgba(0,0,0,.25);
+    .shell { width: 100%; max-width: 620px; }
+    .brand { text-align: center; color: white; margin-bottom: 20px; }
+    .brand .mark { font-size: 42px; }
+    .brand h1 { margin: 7px 0; font-size: 27px; }
+    .brand p { margin: 0; color: #e5eee9; }
+    .card {
+      background: #fff; border-radius: 22px; padding: 25px;
+      box-shadow: 0 18px 55px #0003;
     }
-
-    h1 {
-      margin: 0 0 8px;
-      text-align: center;
-      color: #0f3d2e;
-    }
-
-    .subtitle {
-      margin-bottom: 25px;
-      text-align: center;
-      color: #666;
-    }
-
-    label {
-      display: block;
-      margin: 14px 0 7px;
-      font-weight: bold;
-    }
-
-    input {
-      width: 100%;
-      padding: 14px;
-      border: 1px solid #ddd;
-      border-radius: 12px;
-      font-size: 16px;
-    }
-
-    button {
-      width: 100%;
-      margin-top: 18px;
-      padding: 14px;
-      border: 0;
-      border-radius: 12px;
-      background: #0f3d2e;
-      color: white;
-      font-size: 16px;
-      font-weight: bold;
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 22px; }
+    .tab {
+      border: 1px solid #dce5df; background: #f4f7f5; color: #315044;
+      padding: 12px 8px; border-radius: 11px; font-weight: bold;
       cursor: pointer;
     }
+    .tab.active { background: #103d32; color: white; border-color: #103d32; }
+    h2 { margin: 0 0 7px; color: #103d32; font-size: 21px; }
+    .hint { color: #68766f; font-size: 14px; line-height: 1.6; margin: 0 0 18px; }
+    label { display: block; margin: 14px 0 7px; font-weight: bold; font-size: 14px; }
+    input {
+      width: 100%; padding: 14px; border: 1px solid #d6dfd9;
+      border-radius: 11px; font-size: 16px; background: #fff;
+    }
+    input:focus { outline: 2px solid #c5a34a; border-color: #c5a34a; }
+    button.primary {
+      width: 100%; border: 0; border-radius: 11px; padding: 14px;
+      margin-top: 19px; background: #103d32; color: white;
+      font-size: 16px; font-weight: bold; cursor: pointer;
+    }
+    button:disabled { opacity: .6; cursor: wait; }
+    .notice {
+      margin-top: 15px; padding: 11px; border-radius: 10px;
+      background: #fff8e7; color: #70551b; font-size: 12px; line-height: 1.6;
+    }
+    #message { min-height: 24px; margin-top: 14px; text-align: center; font-size: 14px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .divider { border: 0; border-top: 1px solid #e6ece8; margin: 23px 0; }
+    .staff-title { font-size: 16px; }
 
-    #signupBtn {
-      background: #d4af37;
-      color: #111;
+    .staff-panel { padding: 19px; border: 1px solid #e1eae4; border-radius: 17px; background: #fbfdfb; }
+    .staff-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 15px; }
+    .staff-icon { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: #e8f2ed; font-size: 23px; }
+    .staff-heading .hint { margin: 3px 0 0; }
+    .role-label { font-size: 13px; font-weight: bold; color: #52665b; }
+    .staff-role-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 20px; }
+    .staff-role { min-width: 0; padding: 12px 5px; border: 1px solid #dce6df; border-radius: 13px; background: white; color: #315044; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; }
+    .staff-role span { font-size: 23px; }
+    .staff-role strong { font-size: 13px; }
+    .staff-role small { font-size: 11px; color: #718078; }
+    .staff-role.active { border: 2px solid #176047; background: #edf6f0; box-shadow: 0 3px 12px #103d3218; }
+    .security-hint { margin: 14px 0 0; color: #68766f; font-size: 12px; line-height: 1.7; }
+    @media (max-width: 360px) { .staff-role-grid { gap: 5px; } .staff-role strong { font-size: 11px; } }
+
+
+    /* Responsive layout: phone, tablet and desktop */
+    @media (max-width: 480px) {
+      body { padding: 18px 12px; }
+      .card { padding: 19px; border-radius: 18px; }
+      .staff-panel { padding: 15px; }
+      .brand h1 { font-size: 24px; }
     }
 
-    #message {
-      min-height: 24px;
-      margin-top: 18px;
-      text-align: center;
-      font-weight: bold;
+    @media (min-width: 768px) {
+      body { padding: 36px 28px; }
+      .shell { max-width: 680px; }
+      .card { padding: 32px; }
+      .staff-panel { padding: 23px; }
+      .staff-role { padding: 16px 10px; }
+    }
+
+    @media (min-width: 1200px) {
+      .shell { max-width: 700px; }
+      .card { padding: 36px; }
+    }
+
+    .footer { color: #e5eee9; text-align: center; font-size: 12px; margin-top: 16px; }
+
+    /* Public Home embedded customer account card */
+    html.customer-embed body {
+      min-height: 0;
+      padding: 12px;
+      display: block;
+      background: transparent;
+    }
+    html.customer-embed .shell { max-width: 620px; margin: 0 auto; }
+    html.customer-embed .brand,
+    html.customer-embed .staff-panel,
+    html.customer-embed .divider,
+    html.customer-embed .footer { display: none !important; }
+    html.customer-embed .card {
+      padding: 22px;
+      border: 1px solid #e8bd62;
+      box-shadow: 0 12px 35px #0003, 0 0 18px #e8bd6225;
+    }
+    @media (max-width: 480px) {
+      html.customer-embed body { padding: 5px; }
+      html.customer-embed .card { padding: 17px; }
     }
   </style>
 </head>
-
 <body>
+  <main class="shell">
+    <header class="brand">
+      <div class="mark">🎁</div>
+      <h1>YamGiftET AI</h1>
+      <p>ስጦታዎን በፍቅር ይምረጡ</p>
+    </header>
 
-  <main class="auth-card">
-    <h1>🎁 YamGiftET AI</h1>
-    <div class="subtitle">የአስተዳደር መግቢያ</div>
+    <section class="card">
+      <div class="tabs">
+        <button class="tab active" id="loginTab" type="button">🔐 የደንበኛ መግቢያ</button>
+        <button class="tab" id="registerTab" type="button">📝 አዲስ መለያ</button>
+      </div>
 
-    <label for="email">ኢሜይል</label>
-    <input
-      id="email"
-      type="email"
-      autocomplete="email"
-      placeholder="example@email.com"
-    >
+      <section class="section active" id="customerLogin">
+        <h2>ወደ መለያዎ ይግቡ</h2>
+        <p class="hint">በስልክ ቁጥርዎና በይለፍ ቃልዎ ይግቡ።</p>
+        <form id="customerLoginForm">
+          <label for="loginPhone">ስልክ ቁጥር</label>
+          <input id="loginPhone" type="tel" autocomplete="tel"
+                 placeholder="09xxxxxxxx" required>
+          <label for="loginPassword">የይለፍ ቃል</label>
+          <input id="loginPassword" type="password"
+                 autocomplete="current-password" required>
+          <button class="primary" id="customerLoginBtn" type="submit">ግባ</button>
+        </form>
+      </section>
 
-    <label for="password">የይለፍ ቃል</label>
-    <input
-      id="password"
-      type="password"
-      autocomplete="current-password"
-      placeholder="የይለፍ ቃል"
-    >
+      <section class="section" id="customerRegister">
+        <h2>የደንበኛ መለያ ይፍጠሩ</h2>
+        <p class="hint">ሙሉ ስምዎን፣ ስልክ ቁጥርዎንና የራስዎን የይለፍ ቃል ያስገቡ።</p>
+        <form id="customerRegisterForm">
+          <label for="fullName">ሙሉ ስም</label>
+          <input id="fullName" type="text" autocomplete="name"
+                 maxlength="100" required>
+          <label for="registerPhone">ስልክ ቁጥር</label>
+          <input id="registerPhone" type="tel" autocomplete="tel"
+                 placeholder="09xxxxxxxx" required>
+          <label for="registerPassword">የይለፍ ቃል</label>
+          <input id="registerPassword" type="password"
+                 autocomplete="new-password" minlength="12" maxlength="128" required>
+          <label for="confirmPassword">የይለፍ ቃሉን ድገም</label>
+          <input id="confirmPassword" type="password"
+                 autocomplete="new-password" minlength="12" maxlength="128" required>
+          <button class="primary" id="customerRegisterBtn" type="submit">መለያ ፍጠር</button>
+        </form>
+        <div class="notice">
+          ማስታወሻ፦ ይህ ምዝገባ SMS/OTP አይጠቀምም።
+          ስለዚህ የስልክ ቁጥሩ ባለቤትነት አይረጋገጥም።
+          የሚጠቀሙት ቁጥር የእርስዎ መሆኑን ያረጋግጡ።
+        </div>
+      </section>
 
-    <button id="loginBtn">🔐 ግባ</button>
-    <button id="signupBtn">📝 አዲስ መለያ ፍጠር</button>
+      <div id="message" role="status" aria-live="polite"></div>
 
-    <div id="message"></div>
+      <hr class="divider">
+
+      <section class="staff-panel" id="staffLogin">
+        <div class="staff-heading">
+          <span class="staff-icon">🔐</span>
+          <div>
+            <h2 class="staff-title">የቡድን መግቢያ</h2>
+            <p class="hint">ለYamGiftET AI አስተዳደር ቡድን</p>
+          </div>
+        </div>
+
+        <p class="role-label">የመለያዎን አይነት ይምረጡ</p>
+        <div class="staff-role-grid">
+          <button class="staff-role" type="button" data-role="owner" aria-pressed="false">
+            <span>👑</span><strong>Owner</strong><small>ባለቤት</small>
+          </button>
+          <button class="staff-role" type="button" data-role="manager" aria-pressed="false">
+            <span>💼</span><strong>Manager</strong><small>አስተዳዳሪ</small>
+          </button>
+          <button class="staff-role" type="button" data-role="employee" aria-pressed="false">
+            <span>👥</span><strong>Employee</strong><small>ሰራተኛ</small>
+          </button>
+        </div>
+
+        <form id="staffLoginForm">
+          <label for="staffEmail">ኢሜይል</label>
+          <input id="staffEmail" type="email" autocomplete="username" required>
+          <label for="staffPassword">የይለፍ ቃል</label>
+          <input id="staffPassword" type="password" autocomplete="current-password" required>
+          <button class="primary" id="staffLoginBtn" type="submit">ወደ መለያዬ ግባ</button>
+        </form>
+
+        <p class="security-hint">
+          የሚና ምርጫው ለማሳያ ብቻ ነው።
+          ትክክለኛው የመለያ ሚናና ፈቃድ በCentral Security ይረጋገጣል።
+        </p>
+      </section>
+    </section>
+    <div class="footer">YamGiftET AI v2 · ደህንነቱ የተጠበቀ መግቢያ</div>
   </main>
 
   <script type="module" src="js/firebase.js"></script>
   <script src="js/auth.js"></script>
-
   <script>
-    const emailInput = document.getElementById('email');
-    const passwordInput = document.getElementById('password');
-    const message = document.getElementById('message');
+    const API_ORIGIN = "https://yamgiftet-ai-v2-backend.onrender.com";
+    const message = document.getElementById("message");
 
-    function showMessage(text) {
-      message.textContent = text;
+    function showMessage(text) { message.textContent = text; }
+
+    function switchTab(mode) {
+      const register = mode === "register";
+      document.getElementById("customerLogin").classList.toggle("active", !register);
+      document.getElementById("customerRegister").classList.toggle("active", register);
+      document.getElementById("loginTab").classList.toggle("active", !register);
+      document.getElementById("registerTab").classList.toggle("active", register);
+      showMessage("");
     }
 
-    window.addEventListener('yamAuthStateChanged', (event) => {
-      if (event.detail.user) {
-        showMessage('✅ በትክክል ገብተዋል።');
-setTimeout(() => {          window.location.href = 'dashboard.html';        }, 700);
+    document.getElementById("loginTab").addEventListener("click", () => switchTab("login"));
+    document.getElementById("registerTab").addEventListener("click", () => switchTab("register"));
+    if (location.hash === "#customerRegister") switchTab("register");
+    else if (location.hash === "#customerLogin") switchTab("login");
+
+    async function waitForAuth() {
+      for (let i = 0; i < 100; i++) {
+        if (window.yamAuth && window.yamFirebaseAuth &&
+            typeof window.yamAuth.signInWithCustomToken === "function") return;
+        await new Promise(resolve => setTimeout(resolve, 50));
       }
+      throw new Error("AUTH_INITIALIZATION_FAILED");
+    }
+
+    async function submitCustomerAuth(path, payload, button) {
+      button.disabled = true;
+      try {
+        showMessage("⏳ እባክዎ ይጠብቁ...");
+        const response = await fetch(API_ORIGIN + path, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok || !data.success || !data.customToken) {
+          const errors = {
+            400: "ምዝገባው አልተሳካም። መረጃዎን ያረጋግጡ ወይም ድጋፍ ያግኙ።",
+            401: "ስልክ ቁጥሩ ወይም የይለፍ ቃሉ ትክክል አይደለም።",
+            429: "ብዙ ጊዜ ሞክረዋል። ቆይተው ይሞክሩ።",
+            503: "የደንበኛ መመዝገቢያ አገልግሎት ገና አልተዘጋጀም።"
+          };
+          throw new Error(errors[response.status] || "ጥያቄው አልተሳካም። እባክዎ እንደገና ይሞክሩ።");
+        }
+
+        await waitForAuth();
+        await window.yamAuth.signInWithCustomToken(
+          window.yamFirebaseAuth,
+          data.customToken
+        );
+        showMessage("✅ የደንበኛ መግቢያ ተሳክቷል።");
+      } catch (error) {
+        showMessage(error.message === "AUTH_INITIALIZATION_FAILED"
+          ? "Firebase መግቢያ አልተዘጋጀም። ገጹን እንደገና ይክፈቱ።"
+          : error.message);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    document.getElementById("customerLoginForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      await submitCustomerAuth("/api/customer-auth/login", {
+        phone: document.getElementById("loginPhone").value.trim(),
+        password: document.getElementById("loginPassword").value
+      }, document.getElementById("customerLoginBtn"));
     });
 
-    document.getElementById('loginBtn').addEventListener('click', async () => {
-      const email = emailInput.value.trim();
-      const password = passwordInput.value;
+    document.getElementById("customerRegisterForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const password = document.getElementById("registerPassword").value;
+      const confirm = document.getElementById("confirmPassword").value;
 
-      if (!email || !password) {
-        showMessage('⚠️ ኢሜይል እና የይለፍ ቃል ያስገቡ።');
+      if (password.length < 12) {
+        showMessage("የይለፍ ቃሉ ቢያንስ 12 ቁምፊዎች ይኑሩት።");
+        return;
+      }
+      if (password !== confirm) {
+        showMessage("የይለፍ ቃሎቹ አይመሳሰሉም።");
         return;
       }
 
-      try {
-        showMessage('⏳ እየገባ ነው...');
+      await submitCustomerAuth("/api/customer-auth/register", {
+        fullName: document.getElementById("fullName").value.trim(),
+        phone: document.getElementById("registerPhone").value.trim(),
+        password
+      }, document.getElementById("customerRegisterBtn"));
+    });
 
+
+    let selectedStaffRole = "";
+
+    document.querySelectorAll(".staff-role").forEach(button => {
+      button.addEventListener("click", () => {
+        selectedStaffRole = button.dataset.role;
+        document.querySelectorAll(".staff-role").forEach(item => {
+          const active = item === button;
+          item.classList.toggle("active", active);
+          item.setAttribute("aria-pressed", String(active));
+        });
+        const labels = { owner: "Owner", manager: "Manager", employee: "Employee" };
+        document.getElementById("staffLoginBtn").textContent =
+          labels[selectedStaffRole] + " መግቢያ";
+        showMessage("");
+      });
+    });
+
+    document.getElementById("staffLoginForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!selectedStaffRole) {
+        showMessage("እባክዎ Owner፣ Manager ወይም Employee ይምረጡ።");
+        return;
+      }
+      const button = document.getElementById("staffLoginBtn");
+      button.disabled = true;
+      try {
+        await waitForAuth();
+        showMessage("⏳ ወደ አስተዳደር እየገባ ነው...");
         await window.yamAuth.signIn(
           window.yamFirebaseAuth,
-          email,
-          password
+          document.getElementById("staffEmail").value.trim(),
+          document.getElementById("staffPassword").value
         );
-
-        showMessage('✅ Login ተሳክቷል።');
+        showMessage("✅ የመግቢያ ጥያቄ ተሳክቷል።");
       } catch (error) {
-        console.error('Login error:', error);
-        showMessage('❌ Login አልተሳካም። ' + error.code);
+        showMessage("የአስተዳደር መግቢያ አልተሳካም። መረጃዎን ያረጋግጡ።");
+      } finally {
+        button.disabled = false;
       }
     });
 
-    document.getElementById('signupBtn').addEventListener('click', async () => {
-      const email = emailInput.value.trim();
-      const password = passwordInput.value;
-
-      if (!email || !password) {
-        showMessage('⚠️ ኢሜይል እና የይለፍ ቃል ያስገቡ።');
-        return;
-      }
-
-      if (password.length < 6) {
-        showMessage('⚠️ የይለፍ ቃሉ ቢያንስ 6 ፊደል/ቁጥር ይኑረው።');
-        return;
-      }
-
+    window.addEventListener("yamAuthStateChanged", async event => {
+      const user = event.detail && event.detail.user;
+      if (!user) return;
       try {
-        showMessage('⏳ መለያ እየተፈጠረ ነው...');
-
-        await window.yamAuth.signUp(
-          window.yamFirebaseAuth,
-          email,
-          password
-        );
-
-        showMessage('✅ መለያው ተፈጥሯል።');
-      } catch (error) {
-        console.error('Signup error:', error);
-        showMessage('❌ Signup አልተሳካም። ' + error.code);
+        const tokenResult = await user.getIdTokenResult();
+        if (tokenResult.claims.role === "customer") {
+          showMessage("✅ የደንበኛ መለያዎ ተገናኝቷል። የደንበኛ Dashboard ሲዘጋጅ ከዚህ ይቀጥላሉ።");
+          return;
+        }
+        window.location.href = "dashboard.html";
+      } catch (_) {
+        showMessage("የመለያ ሁኔታን ማረጋገጥ አልተቻለም።");
       }
     });
   </script>
-
 </body>
 </html>

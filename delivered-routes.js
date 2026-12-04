@@ -20,17 +20,33 @@ function clean(value) {
 
 router.get("/delivered-orders", async (req, res) => {
     try {
+        const isCustomer = req.user?.role === "customer";
+        const customerUid = clean(req.user?.uid);
+
+        if (isCustomer && !customerUid) {
+            return res.status(403).json({
+                success: false,
+                error: "የCustomer UID አልተገኘም።"
+            });
+        }
+
         const snapshot = await db
             .collection("deliveredOrders")
             .orderBy("deliveredAt", "desc")
             .get();
 
-        const orders = snapshot.docs.map(doc => ({
+        let orders = snapshot.docs.map(doc => ({
             id: doc.id,
             ...doc.data()
         }));
 
-        res.json({
+        if (isCustomer) {
+            orders = orders.filter(
+                order => clean(order.customerUid) === customerUid
+            );
+        }
+
+        return res.json({
             success: true,
             orders
         });

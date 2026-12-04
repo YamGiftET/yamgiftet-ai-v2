@@ -1,6 +1,7 @@
 const { initializeApp, getApps, cert } = require("firebase-admin/app");
-const { getFirestore, Timestamp } = require("firebase-admin/firestore");
+const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { getAuth } = require("firebase-admin/auth");
+const { getStorage } = require("firebase-admin/storage");
 const path = require("path");
 const fs = require("fs");
 
@@ -30,17 +31,21 @@ if (
 const firebaseApp =
   getApps().length === 0
     ? initializeApp({
-        credential: cert(serviceAccount)
+        credential: cert(serviceAccount),
+        storageBucket: "yam-gift-ai.firebasestorage.app"
       })
     : getApps()[0];
 
 const db = getFirestore(firebaseApp);
 
 const adminAuth = getAuth(firebaseApp);
+const storageBucket = getStorage(firebaseApp).bucket("yam-gift-ai.firebasestorage.app");
 
 module.exports = {
   firebaseApp,
   db,
   adminAuth,
-  Timestamp
+  storageBucket,
+  Timestamp,
+  FieldValue
 };

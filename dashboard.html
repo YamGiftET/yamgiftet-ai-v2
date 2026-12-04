@@ -318,6 +318,105 @@ body.yam-dashboard-open .yam-launcher-grid .yam-app-card.yam-card-main {
 }
 
 
+
+/* Central Security Permission Management Card */
+.yam-permission-card {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 142px;
+  box-sizing: border-box;
+  padding: 22px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  text-align: left;
+  color: #f8fbff;
+  border: 1px solid rgba(103,232,249,.48);
+  border-radius: 22px;
+  background: linear-gradient(125deg,#172554,#43308b 52%,#087e8b);
+  box-shadow: 0 12px 30px rgba(23,37,84,.22);
+  cursor: pointer;
+}
+.yam-permission-card .yam-app-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: rgba(255,255,255,.13);
+  font-size: 34px;
+}
+.yam-permission-card strong { font-size: 19px; line-height: 1.5; }
+.yam-permission-card small { color: #dbeafe; font-size: 13px; line-height: 1.7; }
+.yam-permission-panel {
+  grid-column: 1 / -1;
+  padding: 20px;
+  border: 1px solid #c4b5fd;
+  border-radius: 20px;
+  background: linear-gradient(145deg,#f8fafc,#eef2ff);
+  color: #172554;
+  line-height: 1.8;
+}
+.yam-permission-panel[hidden] { display: none !important; }
+@media(max-width:480px) {
+  .yam-permission-card { padding: 17px 14px; gap: 13px; }
+  .yam-permission-card .yam-app-icon {
+    flex-basis: 52px; width: 52px; height: 52px; font-size: 29px;
+  }
+  .yam-permission-card strong { font-size: 16px; }
+}
+
+.yam-security-alerts-card {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 120px;
+  box-sizing: border-box;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  color: #fff;
+  border: 1px solid #f59e0b;
+  border-radius: 20px;
+  background: linear-gradient(120deg,#7f1d1d,#b45309);
+  cursor: pointer;
+}
+.yam-security-alerts-card .yam-app-icon {
+  font-size: 34px;
+}
+.yam-security-alerts-card strong { font-size: 18px; }
+.yam-security-alerts-card small { color: #ffedd5; }
+.yam-security-alerts-panel {
+  grid-column: 1 / -1;
+  padding: 20px;
+  border: 1px solid #fed7aa;
+  border-radius: 18px;
+  background: #fff7ed;
+  color: #431407;
+}
+.yam-security-alerts-panel[hidden] { display: none !important; }
+.yam-security-alert-item {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px solid #fed7aa;
+  border-radius: 12px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.yam-security-alert-item p { margin: 7px 0; }
+.yam-security-alert-item small { color: #7c2d12; }
+#yamSecurityAlertsRefresh {
+  margin: 10px 0;
+  padding: 9px 15px;
+  border: 1px solid #9a3412;
+  border-radius: 9px;
+  background: #9a3412;
+  color: white;
+  cursor: pointer;
+}
+
 /* Central Security Dashboard access control */
 .yam-launcher-grid .yam-app-card:not(.yam-card-main) {
     display: none !important;
@@ -551,6 +650,46 @@ body.yam-dashboard-overview-visible #yamManagementAI {
       <strong>የውስጥ ግንኙነት</strong>
       <small>የባለቤትና የሥራ አስኪያጅ ውይይት • የንግድ ውይይቶች</small>
     </button>
+
+    <button id="yamPermissionCard"
+      class="yam-app-card yam-permission-card yam-security-hidden"
+      type="button" aria-controls="yamPermissionPanel" aria-expanded="false"
+      onclick="const p=document.getElementById('yamPermissionPanel');const open=p.hidden;p.hidden=!open;this.setAttribute('aria-expanded',String(open));if(open)p.scrollIntoView({behavior:'smooth',block:'nearest'});">
+      <span class="yam-app-icon">⚙️</span>
+      <span>
+        <strong>የፈቃድ አስተዳደር</strong><br>
+        <small>የማናጀር ወሰን • የሰራተኛ ፈቃዶች • ማግበርና ማገድ</small>
+      </span>
+    </button>
+    <button id="yamSecurityAlertsCard"
+      class="yam-app-card yam-security-alerts-card yam-security-hidden"
+      type="button" aria-controls="yamSecurityAlertsPanel" aria-expanded="false">
+      <span class="yam-app-icon">🛡️</span>
+      <span>
+        <strong>የደህንነት ማስጠንቀቂያ ማዕከል</strong><br>
+        <small>የተመዘገቡ የፈቃድ እምቢታዎች: <b id="yamSecurityAlertsCount">—</b></small>
+      </span>
+    </button>
+    <section id="yamSecurityAlertsPanel" class="yam-security-alerts-panel" hidden>
+      <h3>🛡️ የደህንነት ማስጠንቀቂያዎች</h3>
+      <p id="yamSecurityAlertsStatus" role="status">ማስጠንቀቂያዎችን ለማየት ካርዱን ይክፈቱ።</p>
+      <button id="yamSecurityAlertsRefresh" type="button">↻ እንደገና አምጣ</button>
+      <div id="yamSecurityAlertsList"></div>
+      <small>ማሳያው ከCentral Security Audit የተመዘገቡ የፈቃድ እምቢታዎችን ብቻ ያሳያል።</small>
+    </section>
+
+    <section id="yamPermissionPanel" class="yam-permission-panel" hidden>
+      <h3>የፈቃድ አስተዳደር</h3>
+      <p>ይህ የCentral Security የፈቃድ አስተዳደር ማዕከል ነው።</p>
+      <p><strong>የBackend አገልግሎቶች ገና አልተገናኙም፦</strong></p>
+      <ul>
+        <li>የማናጀር የተፈቀደ ወሰን</li>
+        <li>የሰራተኛ ንቁና የታገደ ፈቃድ ዝርዝር</li>
+        <li>ፈቃድ መስጠት፣ ማገድና በOwner ማስመለስ</li>
+      </ul>
+      <p>የBackend ማረጋገጫ እስኪጠናቀቅ ድረስ የፈቃድ ለውጥ አይፈጸምም።</p>
+    </section>
+
 
   </div>
 

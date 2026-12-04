@@ -5,9 +5,48 @@ const express = require("express");
 const http = require("http");
 const { Server: SocketIOServer } = require("socket.io");
 const cors = require("cors");
-const { db, adminAuth } = require("./firebase");
-const { requireCentralSecurity } = require("./auth-middleware");
+const helmet = require("helmet");
+const { rateLimit } = require("express-rate-limit");
+const { db, adminAuth, FieldValue, Timestamp } = require("./firebase");
+const { createCentralSecurityMiddleware } = require("./auth-middleware");
+const { createCentralSecurityPermissionService } = require("./central-security-permission-service");
+const { initializePublicAccessPolicy } = require("./central-security-public-policy");
+const { initializeCustomerAuthPublicPolicy } = require("./central-security-customer-auth-policy");
+const { createCustomerAuthRouter } = require("./customer-auth-routes");
+const { createActivityAudit } = require("./activity-audit");
+const { createRecordAssignment } = require("./record-assignment");
 const securityUserRoutes = require("./security-user-routes");
+const activityAudit = createActivityAudit({ db });
+
+const centralSecurityPermissionService = createCentralSecurityPermissionService({
+  database: db,
+  audit: activityAudit,
+  timestamp: Timestamp,
+  getAccountRole: async uid => {
+    const user = await adminAuth.getUser(uid);
+    const role = user.customClaims?.role;
+    if (role === "owner") return "owner";
+    return ["manager", "employee", "customer"].includes(role)
+      ? role
+      : "unassigned";
+  }
+});
+
+const { createCustomerAccountLinkingRouter } = require("./customer-account-linking-routes");
+const customerAccountLinkingRoutes = createCustomerAccountLinkingRouter({
+  db,
+  adminAuth,
+  activityAudit,
+  serverTimestamp: () => FieldValue.serverTimestamp()
+});
+
+const customerAuthRoutes = createCustomerAuthRouter({
+  db,
+  adminAuth,
+  activityAudit,
+  serverTimestamp: () => FieldValue.serverTimestamp(),
+  phoneIndexSecret: process.env.CUSTOMER_PHONE_INDEX_SECRET
+});
 const ordersRoutes = require("./orders-routes");
 const selfProductsRoutes = require("./self-products-routes");
 const deliveredRoutes = require("./delivered-routes");
@@ -31,9 +70,12 @@ const giftPackageAssemblyRoutes = require("./gift-package-assembly-routes");
 const giftPackageSaleRoutes = require("./gift-package-sale-routes");
 const stockReservationRoutes = require("./stock-reservation-routes");
 const communicationRoutes = require("./communication-routes");
+const { createCommunicationHistoryRouter } = require("./communication-history-routes");
+const communicationHistoryRoutes = createCommunicationHistoryRouter({ db });
 const { createCommunicationSocketAuth } = require("./communication-socket-auth");
 const { listRooms } = require("./communication-service");
 const { createCommunicationSocketEvents } = require("./communication-socket-events");
+const { createCommunicationCallSignaling } = require("./communication-call-signaling");
 
 const ALLOWED_FRONTEND_ORIGIN = "https://yamgiftet.github.io";
 
@@ -44,6 +86,7 @@ const io = new SocketIOServer(server, {
     origin: ALLOWED_FRONTEND_ORIGIN,
     methods: ["GET", "POST"]
   },
+  maxHttpBufferSize: 128 * 1024,
   allowRequest: (req, callback) => {
     const origin = req.headers.origin;
 
@@ -59,7 +102,8 @@ const io = new SocketIOServer(server, {
 const {
   registerExpressRouter,
   registerModule,
-  authorizeRegisteredRoute
+  authorizeRegisteredRoute,
+  authorizeModuleAction
 } = require("./security-engine");
 io.use(createCommunicationSocketAuth({
   adminAuth,
@@ -70,8 +114,43 @@ io.use(createCommunicationSocketAuth({
 app.set("io", io);
 createCommunicationSocketEvents({ io, listRooms });
 
+createCommunicationCallSignaling({
+  io,
+  db,
+  serverTimestamp: () => FieldValue.serverTimestamp(),
+  ownerUid: String(process.env.YAM_OWNER_UID || "").trim(),
+  resolveManager: async () => {
+    let pageToken;
+    let activeManager = null;
+
+    do {
+      const page = await adminAuth.listUsers(1000, pageToken || undefined);
+
+      for (const user of page.users) {
+        if (user.customClaims?.role !== "manager" || user.disabled === true) {
+          continue;
+        }
+
+        if (activeManager) return null;
+
+        activeManager = {
+          uid: user.uid,
+          role: "manager",
+          disabled: user.disabled
+        };
+      }
+
+      pageToken = page.pageToken;
+    } while (pageToken);
+
+    return activeManager;
+  }
+});
+
 const centralSecurityRouters = [
   ["security-users", securityUserRoutes],
+  ["customer-account-linking", customerAccountLinkingRoutes],
+  ["customer-auth", customerAuthRoutes],
   ["orders", ordersRoutes],
   ["self-products", selfProductsRoutes],
   ["delivered", deliveredRoutes],
@@ -94,10 +173,55 @@ const centralSecurityRouters = [
   ["gift-package-assembly", giftPackageAssemblyRoutes],
   ["gift-package-sales", giftPackageSaleRoutes],
   ["stock-reservations", stockReservationRoutes],
-  ["communication", communicationRoutes]
+  ["communication", communicationRoutes],
+  ["communication-history", communicationHistoryRoutes]
 ];
 
 let centralSecurityRouteCount = 0;
+
+const quoteAssistantPolicyOverrides = [
+  {
+    method: "POST",
+    path: "/api/quote-assistant/generate",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" },
+      { role: "employee", action: "create" },
+      { role: "customer", action: "create" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/quote-assistant/quotes",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" },
+      { role: "employee", action: "view" },
+      { role: "customer", action: "view" }
+    ]
+  },
+  {
+    method: "PATCH",
+    path: "/api/quote-assistant/quotes/:id/favorite",
+    permissions: [
+      { role: "owner", action: "edit" },
+      { role: "manager", action: "edit" },
+      { role: "employee", action: "edit" },
+      { role: "customer", action: "edit" }
+    ]
+  },
+  {
+    method: "PATCH",
+    path: "/api/quote-assistant/quotes/:id/used",
+    permissions: [
+      { role: "owner", action: "edit" },
+      { role: "manager", action: "edit" },
+      { role: "employee", action: "edit" },
+      { role: "customer", action: "edit" }
+    ]
+  }
+];
+
 const ordersPolicyOverrides = [
   {
     method: "POST",
@@ -112,6 +236,15 @@ const ordersPolicyOverrides = [
     path: "/api/orders",
     permissions: [
       { role: "owner", action: "view" },
+      { role: "manager", action: "view" },
+            { role: "customer", action: "view" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/orders/linked-customers",
+    permissions: [
+      { role: "owner", action: "view" },
       { role: "manager", action: "view" }
     ]
   },
@@ -120,7 +253,8 @@ const ordersPolicyOverrides = [
     path: "/api/orders/:id",
     permissions: [
       { role: "owner", action: "view" },
-      { role: "manager", action: "view" }
+      { role: "manager", action: "view" },
+            { role: "customer", action: "view" }
     ]
   },
   {
@@ -144,7 +278,8 @@ const ordersPolicyOverrides = [
     path: "/api/orders/:id/payments",
     permissions: [
       { role: "owner", action: "view" },
-      { role: "manager", action: "view" }
+      { role: "manager", action: "view" },
+      { role: "customer", action: "view" }
     ]
   },
   {
@@ -152,7 +287,8 @@ const ordersPolicyOverrides = [
     path: "/api/order-history",
     permissions: [
       { role: "owner", action: "view" },
-      { role: "manager", action: "view" }
+      { role: "manager", action: "view" },
+            { role: "customer", action: "view" }
     ]
   }
 ];
@@ -187,7 +323,8 @@ const deliveryPolicyOverrides = [
     path: "/api/delivered-orders",
     permissions: [
       { role: "owner", action: "view" },
-      { role: "manager", action: "view" }
+      { role: "manager", action: "view" },
+      { role: "customer", action: "view" }
     ]
   },
   {
@@ -328,7 +465,10 @@ const appointmentsPolicyOverrides = [
   {
     method: "POST",
     path: "/api/appointments/:id/assign",
-    permissions: [{ role: "owner", action: "create" }]
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "manage" }
+    ]
   }
 ];
 
@@ -371,11 +511,26 @@ const communicationPolicyOverrides = [
       { role: "owner", action: "create" },
       { role: "manager", action: "create" }
     ]
+  },
+  {
+    method: "GET",
+    path: "/api/communication/media/:roomId/:messageId",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
   }
 ];
 
 for (const [moduleName, router] of centralSecurityRouters) {
-  if (moduleName === "orders") {
+  if (moduleName === "quote-assistant") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      quoteAssistantPolicyOverrides
+    );
+  } else if (moduleName === "orders") {
     centralSecurityRouteCount += registerExpressRouter(
       moduleName,
       router,
@@ -450,6 +605,7 @@ registerModule("server-inline", [
   { method: "POST", path: "/api/management-ai", permissions: [{ role: "owner", action: "create" }] },
   { method: "GET", path: "/api/products", permissions: [{ role: "owner", action: "view" }] },
   { method: "GET", path: "/api/products/:id", permissions: [{ role: "owner", action: "view" }] },
+  { method: "GET", path: "/api/status", permissions: [{ role: "owner", action: "view" }] },
   {
     method: "GET",
     path: "/api/security/dashboard-access",
@@ -457,17 +613,53 @@ registerModule("server-inline", [
       role,
       action: "view"
     }))
+  },
+  {
+    method: "GET",
+    path: "/api/security/alerts",
+    permissions: [{ role: "owner", action: "view" }]
   }
 ]);
 
-centralSecurityRouteCount += 6;
+centralSecurityRouteCount += 8;
 console.log("Central Security registered routes:", centralSecurityRouteCount);
 
+const recordAssignment = createRecordAssignment({
+  db,
+  adminAuth,
+  activityAudit,
+  serverTimestamp: () => FieldValue.serverTimestamp(),
+  authorizeModuleAction
+});
+app.locals.recordAssignment = recordAssignment;
 
 
+
+const publicAccessPolicy = initializePublicAccessPolicy();
+console.log("Central Security public routes registered:", publicAccessPolicy.routeCount);
+const customerAuthPublicPolicy = initializeCustomerAuthPublicPolicy();
+console.log("Central Security customer auth public routes registered:", customerAuthPublicPolicy.routeCount);
+app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({ origin: ALLOWED_FRONTEND_ORIGIN }));
 app.use(express.json());
-app.use("/api", requireCentralSecurity);
+app.use("/api", createCentralSecurityMiddleware({ activityAudit, permissionService: centralSecurityPermissionService }));
+
+// ASGS: Customer Auth IP rate limit. Central Securityral Security remains the sole authority for access decisions.
+const apiUserRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  keyGenerator: req => `uid:${req.user.uid}`,
+  skip: req => !req.user || !req.user.uid,
+  handler: (_req, res) => res.status(429).json({
+    success: false,
+    error: "API_RATE_LIMIT_EXCEEDED",
+    message: "Too many requests. Please try again later."
+  })
+});
+app.use("/api", apiUserRateLimiter);
+
 
 // Dashboard access is calculated from the Central Security Registry.
 // Only boolean access decisions are returned; registry details stay private.
@@ -599,11 +791,54 @@ app.get("/api/security/dashboard-access", (req, res) => {
   return res.json({
     success: true,
     modules,
-    overview
+    overview,
+    permissionManagement: ["owner", "manager"].includes(req.user.role),
+    securityAlerts: req.user.role === "owner"
   });
 });
 
+app.get("/api/security/alerts", async (_req, res) => {
+  try {
+    const snapshot = await db.collection("activityAuditLogs")
+      .orderBy("createdAt", "desc")
+      .limit(100)
+      .get();
+
+    const alerts = snapshot.docs
+      .map(doc => ({ id: doc.id, ...doc.data() }))
+      .filter(entry =>
+        entry.eventType === "authorization.denied" &&
+        entry.result === "denied"
+      )
+      .slice(0, 50)
+      .map(entry => ({
+        id: entry.id,
+        eventType: entry.eventType,
+        actorRole: entry.actorRole,
+        module: entry.module,
+        result: entry.result,
+        method: typeof entry.metadata?.method === "string"
+          ? entry.metadata.method
+          : "",
+        reason: typeof entry.metadata?.reason === "string"
+          ? entry.metadata.reason
+          : "",
+        createdAt: entry.createdAt
+      }));
+
+    return res.json({ success: true, alerts });
+  } catch (error) {
+    console.error("Security alerts read failed:", error?.message || "Unknown error");
+    return res.status(500).json({
+      success: false,
+      error: "SECURITY_ALERTS_UNAVAILABLE"
+    });
+  }
+});
+
 app.use("/api", securityUserRoutes);
+app.use("/api", customerAccountLinkingRoutes);
+app.use("/api", customerAuthRoutes);
 
 /* STATIC_ALLOWLIST_SECURITY_V3 */
 const PUBLIC_STATIC_PATHS = new Set([
@@ -729,10 +964,7 @@ app.get("/", (req, res) => {
 // =====================================
 
 app.get("/api/health", (req, res) => {
-    res.json({
-        success: true,
-        openrouterKey: !!OPENROUTER_API_KEY
-    });
+    res.json({ success: true });
 });
 
 // =====================================
@@ -1145,6 +1377,34 @@ app.get("/api/products/:id", (req, res) => {
 });
 
 // =====================================
+// ASGS: centralized, safe API error responses.
+app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+
+    const isApi = req.path === "/api" || req.path.startsWith("/api/");
+    if (!isApi) return next(error);
+
+    if (error?.type === "entity.too.large") {
+        return res.status(413).json({
+            success: false,
+            error: "REQUEST_BODY_TOO_LARGE"
+        });
+    }
+
+    if (error?.type === "entity.parse.failed") {
+        return res.status(400).json({
+            success: false,
+            error: "INVALID_JSON_BODY"
+        });
+    }
+
+    console.error("Unhandled API error:", error?.message || "Unknown error");
+    return res.status(500).json({
+        success: false,
+        error: "INTERNAL_SERVER_ERROR"
+    });
+});
+
 // Start Server
 // =====================================
 

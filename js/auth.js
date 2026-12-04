@@ -18,6 +18,7 @@
       auth,
       signIn: api.signIn,
       signUp: api.signUp,
+      signInWithCustomToken: api.signInWithCustomToken,
       signOut: api.signOut,
       onAuthStateChanged: api.onAuthStateChanged
     };

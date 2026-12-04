@@ -46,12 +46,32 @@
     .comm-empty{margin:auto;text-align:center;color:#64748b;padding:24px}
     .comm-load-older{align-self:center}
     .comm-composer{padding:13px;border-top:1px solid #e8edf2;display:flex;gap:9px;align-items:flex-end}
-    .comm-composer textarea{box-sizing:border-box;flex:1;min-height:46px;max-height:130px;resize:vertical;padding:11px 12px;border:1px solid #cbd5e1;border-radius:11px;font:inherit}
+    .comm-composer input[type="file"]{max-width:145px;min-width:0;font-size:12px}\n    .comm-composer textarea{box-sizing:border-box;flex:1;min-height:46px;max-height:130px;resize:vertical;padding:11px 12px;border:1px solid #cbd5e1;border-radius:11px;font:inherit}
     .comm-composer textarea:focus,.comm-create-form input:focus{outline:2px solid #8ab4ff;outline-offset:1px}
     .comm-hint{padding:0 14px 12px;color:#64748b;font-size:12px}
     @media(max-width:760px){.comm-page{padding:12px}.comm-layout{grid-template-columns:1fr;min-height:0}.comm-chat{min-height:570px}.comm-messages{min-height:300px;max-height:55vh}.comm-room-list{grid-template-columns:repeat(2,minmax(0,1fr))}.comm-room{padding:10px}.comm-message{max-width:90%}}
     @media(max-width:420px){.comm-room-list{grid-template-columns:1fr 1fr}.comm-composer{padding:9px}.comm-composer .comm-btn{padding:10px}}
-  </style>
+
+    .comm-call-panel{margin:12px 14px;padding:13px;border:1px solid #dce5df;border-radius:12px;background:#f8fbf9}
+    .comm-call-actions{display:flex;gap:8px;flex-wrap:wrap}
+    .comm-call-panel button{margin:3px}
+    .comm-call-incoming{padding:10px;margin-top:10px;background:#fff7e6;border-radius:9px}
+    .comm-call-incoming[hidden],.comm-call-media[hidden]{display:none}
+    .comm-call-status{font-size:13px;color:#475569;margin:8px 0}
+    .comm-call-media{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+    .comm-call-media video{width:100%;max-height:230px;background:#172033;border-radius:10px;object-fit:cover}
+    @media(max-width:520px){.comm-call-media{grid-template-columns:1fr}}
+
+
+.comm-call-history{margin:0 14px 12px;padding:13px;border:1px solid #dce5df;border-radius:12px;background:#fff}
+.comm-call-history[hidden]{display:none}
+.comm-call-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.comm-call-history-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.comm-call-history-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px;border:1px solid #e8edf2;border-radius:9px}
+.comm-call-history-meta{font-size:13px;color:#475569;line-height:1.6}
+.comm-call-history-status{font-size:12px;color:#64748b;margin-top:8px}
+
+</style>
 </head>
 <body>
   <main class="comm-page">
@@ -93,11 +113,68 @@
           </div>
           <span id="commRoleLabel"></span>
         </div>
+
+        <section class="comm-call-panel" aria-label="የድምፅና ቪዲዮ ጥሪ">
+          <strong>📞 የድምፅ / ቪዲዮ ጥሪ</strong>
+          <div class="comm-call-actions">
+            <button id="commAudioCall" class="comm-btn comm-btn-primary" type="button">📞 ድምፅ ጥሪ</button>
+            <button id="commVideoCall" class="comm-btn comm-btn-primary" type="button">🎥 ቪዲዮ ጥሪ</button>
+            <button id="commHangup" class="comm-btn comm-btn-light" type="button" hidden>ጥሪ ዝጋ</button>
+          </div>
+          <div id="commIncomingCall" class="comm-call-incoming" hidden>
+            <p id="commIncomingText">ገቢ ጥሪ</p>
+            <button id="commAcceptCall" class="comm-btn comm-btn-primary" type="button">ተቀበል</button>
+            <button id="commRejectCall" class="comm-btn comm-btn-light" type="button">አትቀበል</button>
+          </div>
+          <div id="commCallStatus" class="comm-call-status" role="status" aria-live="polite">ጥሪ ለመጀመር ዝግጁ ነው።</div>
+          <div id="commCallMedia" class="comm-call-media" hidden>
+            <video id="commRemoteVideo" autoplay playsinline></video>
+            <video id="commLocalVideo" autoplay playsinline muted></video>
+          </div>
+        </section>
+
+        <section id="commCallHistoryPanel" class="comm-call-history" hidden
+          aria-label="የጥሪ ታሪክ">
+          <div class="comm-call-history-head">
+            <strong>📋 የጥሪ ታሪክ</strong>
+            <button id="commCallHistoryRefresh" class="comm-btn comm-btn-light" type="button">↻ አድስ</button>
+          </div>
+          <label for="commCallHistoryFilter">ማጣሪያ፦</label>
+          <select id="commCallHistoryFilter" aria-label="የጥሪ ታሪክ ማጣሪያ">
+            <option value="all">ሁሉም ጥሪዎች</option>
+            <option value="audio">የድምፅ ጥሪ</option>
+            <option value="video">የቪዲዮ ጥሪ</option>
+            <option value="missed">ያልተመለሱ ጥሪዎች</option>
+            <option value="incoming">ገቢ ጥሪዎች</option>
+            <option value="outgoing">ወጪ ጥሪዎች</option>
+          </select>
+          <div id="commCallHistoryList" class="comm-call-history-list"></div>
+          <div id="commCallHistoryStatus" class="comm-call-history-status" role="status" aria-live="polite"></div>
+        </section>
+        <section id="commMessageHistoryPanel" class="comm-call-history" hidden
+          aria-label="የመልዕክት ታሪክ">
+          <div class="comm-call-history-head">
+            <strong>📜 የመልዕክት ታሪክ</strong>
+            <button id="commMessageHistoryRefresh" class="comm-btn comm-btn-light" type="button">↻ አድስ</button>
+          </div>
+          <div id="commMessageHistoryList" class="comm-call-history-list"></div>
+          <div id="commMessageHistoryStatus" class="comm-call-history-status" role="status" aria-live="polite"></div>
+        </section>
+        <section id="commMediaFileHistoryPanel" class="comm-call-history" hidden
+          aria-label="የሚዲያ እና ፋይል ታሪክ">
+          <div class="comm-call-history-head">
+            <strong>📎 የሚዲያ እና ፋይል ታሪክ</strong>
+            <button id="commMediaFileHistoryRefresh" class="comm-btn comm-btn-light" type="button">↻ አድስ</button>
+          </div>
+          <div id="commMediaFileHistoryList" class="comm-call-history-list"></div>
+          <div id="commMediaFileHistoryStatus" class="comm-call-history-status" role="status" aria-live="polite"></div>
+        </section>
         <div id="commStatus" class="comm-status" role="status" aria-live="polite">ስርዓቱ በመጫን ላይ…</div>
         <div id="commMessages" class="comm-messages" aria-live="polite">
           <p class="comm-empty">የውይይት ክፍል ይምረጡ።</p>
         </div>
         <form id="commComposer" class="comm-composer">
+          <input id="commFileInput" type="file" aria-label="ፋይል ይምረጡ" disabled>
           <textarea id="commMessageInput" maxlength="4000" rows="2" placeholder="መልዕክትዎን እዚህ ይጻፉ…" aria-label="መልዕክት" disabled></textarea>
           <button id="commSend" class="comm-btn comm-btn-primary" type="submit" disabled>ላክ ➤</button>
         </form>

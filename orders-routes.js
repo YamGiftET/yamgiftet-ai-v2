@@ -175,6 +175,46 @@ function buildDeliveryFields(status, oldOrder = {}) {
 }
 
 /* =========================================================
+   LINKED CUSTOMER ACCOUNTS FOR ORDERS
+   ========================================================= */
+router.get("/orders/linked-customers", async (req, res) => {
+    try {
+        const linksSnap = await db.collection("customerAccountLinks")
+            .where("status", "==", "active")
+            .get();
+
+        const linkedCustomers = await Promise.all(
+            linksSnap.docs.map(async linkDoc => {
+                const link = linkDoc.data() || {};
+                const contactId = clean(link.contactId);
+                if (!contactId) return null;
+
+                const contactSnap = await db.collection("contacts").doc(contactId).get();
+                if (!contactSnap.exists) return null;
+
+                const contact = contactSnap.data() || {};
+                if (clean(contact.customerUid) !== linkDoc.id) return null;
+
+                return {
+                    id: contactId,
+                    name: clean(contact.name),
+                    phone: clean(contact.phone)
+                };
+            })
+        );
+
+        const customers = linkedCustomers.filter(Boolean);
+        return res.json({ success: true, count: customers.length, customers });
+    } catch (error) {
+        console.error("Linked Customers GET Error:", error);
+        return res.status(500).json({
+            success: false,
+            error: "የተያያዙ Customer Accounts ማምጣት አልተቻለም።"
+        });
+    }
+});
+
+/* =========================================================
    CREATE ORDER
    ========================================================= */
 
@@ -298,13 +338,52 @@ router.post(
                 updatedAt: now
             };
 
-              let orderContact = null;
-              try {
-                  orderContact = await ensureContact(order.customerName, order.phone);
-                  if (orderContact?.id) order.contactId = orderContact.id;
-              } catch (contactError) {
-                  console.error("⚠️ Contact Auto-Sync Error:", contactError);
-              }
+        const selectedContactId = clean(req.body?.contactId);
+
+        if (selectedContactId) {
+            const contactSnap = await db.collection("contacts").doc(selectedContactId).get();
+
+            if (!contactSnap.exists) {
+                return res.status(400).json({
+                    success: false,
+                    error: "የተመረጠው Contact አልተገኘም።"
+                });
+            }
+
+            const contactData = contactSnap.data() || {};
+            const linkedUid = clean(contactData.customerUid);
+
+            if (!linkedUid) {
+                return res.status(400).json({
+                    success: false,
+                    error: "ይህ Contact ከCustomer Account ጋር አልተያያዘም።"
+                });
+            }
+
+            const linkSnap = await db.collection("customerAccountLinks").doc(linkedUid).get();
+            const linkData = linkSnap.exists ? (linkSnap.data() || {}) : {};
+
+            if (!linkSnap.exists || linkData.status !== "active" ||
+                clean(linkData.contactId) !== selectedContactId) {
+                return res.status(400).json({
+                    success: false,
+                    error: "የCustomer Account Link ንቁ አይደለም።"
+                });
+            }
+
+            order.contactId = selectedContactId;
+            order.customerUid = linkedUid;
+            order.customerName = clean(contactData.name) || order.customerName;
+            order.phone = clean(contactData.phone) || order.phone;
+        } else {
+            let orderContact = null;
+            try {
+                orderContact = await ensureContact(order.customerName, order.phone);
+                if (orderContact?.id) order.contactId = orderContact.id;
+            } catch (contactError) {
+                console.error("⚠️ Contact Auto-Sync Error:", contactError);
+            }
+        }
 
             if (depositReceiptFile) {
                 if (number(order.deposit) <= 0) {
@@ -342,6 +421,8 @@ router.post(
                         orderCollection: "orders",
                         customerName: order.customerName,
                         phone: order.phone,
+                        contactId: order.contactId || null,
+                        customerUid: order.customerUid || null,
                         amount: number(order.deposit),
                         paymentType: "initial_deposit",
                         paymentDate: order.orderDate,
@@ -401,6 +482,16 @@ router.get(
     async (req, res) => {
         try {
 
+            const isCustomer = req.user?.role === "customer";
+            const customerUid = clean(req.user?.uid);
+
+            if (isCustomer && !customerUid) {
+                return res.status(403).json({
+                    success: false,
+                    error: "Customer UID አልተረጋገጠም።"
+                });
+            }
+
             const snapshot =
                 await db
                     .collection("orders")
@@ -410,9 +501,14 @@ router.get(
                     )
                     .get();
 
-            const visibleDocs = snapshot.docs.filter(doc =>
-                (doc.data() || {}).recordSection !== "trash"
-            );
+            const visibleDocs = snapshot.docs.filter(doc => {
+                const data = doc.data() || {};
+                if (data.recordSection === "trash") return false;
+                if (isCustomer) {
+                    return clean(data.customerUid) === customerUid;
+                }
+                return true;
+            });
 
             const orders =
                 visibleDocs.map(doc => {
@@ -509,6 +605,19 @@ router.get(
                 return res.status(404).json({
                     success: false,
                     error: "ትዕዛዙ በTrash ውስጥ ነው።"
+                });
+            }
+
+            if (
+                req.user?.role === "customer" &&
+                (
+                    !clean(req.user?.uid) ||
+                    clean(data.customerUid) !== clean(req.user.uid)
+                )
+            ) {
+                return res.status(404).json({
+                    success: false,
+                    error: "ትዕዛዙ አልተገኘም።"
                 });
             }
 
@@ -1338,6 +1447,8 @@ router.post(
                     orderCollection: resolved.collection,
                     customerName: clean(order.customerName),
                     phone: clean(order.phone),
+                    contactId: clean(order.contactId) || null,
+                    customerUid: clean(order.customerUid) || null,
                     amount,
                     paymentType: "additional",
                     paymentDate,
@@ -1453,6 +1564,26 @@ router.get(
                 });
             }
 
+            const isCustomer = req.user?.role === "customer";
+            const customerUid = clean(req.user?.uid);
+
+            if (isCustomer && !customerUid) {
+                return res.status(403).json({
+                    success: false,
+                    error: "Customer UID አልተረጋገጠም።"
+                });
+            }
+
+            if (
+                isCustomer &&
+                clean(resolved.data?.customerUid) !== customerUid
+            ) {
+                return res.status(404).json({
+                    success: false,
+                    error: "የክፍያ ታሪኩ አልተገኘም።"
+                });
+            }
+
             const canonicalId = resolved.canonicalOrderId;
 
             const snap = await db
@@ -1465,6 +1596,10 @@ router.get(
                     id: doc.id,
                     ...doc.data()
                 }))
+                .filter(payment =>
+                    !isCustomer ||
+                    clean(payment.customerUid) === customerUid
+                )
                 .sort((a, b) =>
                     String(a.paymentDate || a.createdAt || "")
                         .localeCompare(
@@ -1501,8 +1636,25 @@ router.get("/order-history", async (req, res) => {
             .orderBy("historyArchivedAt", "desc")
             .get();
 
+        const isCustomer = req.user?.role === "customer";
+        const customerUid = clean(req.user?.uid);
+
+        if (isCustomer && !customerUid) {
+            return res.status(403).json({
+                success: false,
+                error: "Customer UID አልተረጋገጠም።"
+            });
+        }
+
         const orders = snap.docs
-            .filter(doc => (doc.data() || {}).recordSection !== "trash")
+            .filter(doc => {
+                const data = doc.data() || {};
+                if (data.recordSection === "trash") return false;
+                if (isCustomer) {
+                    return clean(data.customerUid) === customerUid;
+                }
+                return true;
+            })
             .map(doc => ({
                 ...doc.data(),
                 id: doc.id

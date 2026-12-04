@@ -911,7 +911,11 @@ router.delete("/self-products/:id", async (req, res) => {
                 data.name ||
                 data.productName ||
                 data.title ||
-                "Self Product"
+                "Self Product",
+            actor: {
+                uid: req.user?.uid,
+                role: req.user?.role
+            }
         });
 
         return res.json({

@@ -25,12 +25,7 @@ function ownerOnly(req, res, next) {
 function getAccountRole(user) {
   const claims = user.customClaims || {};
 
-  if (
-    claims.owner === true ||
-    claims.admin === true ||
-    claims.role === "owner" ||
-    claims.role === "admin"
-  ) {
+  if (claims.role === "owner") {
     return "owner";
   }
 

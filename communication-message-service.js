@@ -102,11 +102,35 @@ function createCommunicationMessageService({
         };
     }
 
-    async function sendMessage({ actor, roomId, text } = {}) {
+    async function sendMessage({ actor, roomId, text, attachment = null } = {}) {
         validateActor(actor);
         validateRoomId(roomId);
 
-        const messageText = validateMessageText(text);
+        const messageText = typeof text === "string" ? text.trim() : "";
+        if (messageText.length > MAX_MESSAGE_LENGTH ||
+            /[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/.test(messageText)) {
+            throw new Error("COMMUNICATION_MESSAGE_INVALID");
+        }
+
+        if (attachment !== null) {
+            if (!attachment || typeof attachment !== "object" ||
+                typeof attachment.storagePath !== "string" ||
+                !attachment.storagePath.startsWith("communication/" + roomId + "/") ||
+                typeof attachment.originalName !== "string" ||
+                !attachment.originalName.trim() ||
+                attachment.originalName.length > 255 ||
+                typeof attachment.mimeType !== "string" ||
+                !/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(attachment.mimeType) ||
+                !Number.isSafeInteger(attachment.size) ||
+                attachment.size < 1 || attachment.size > 20 * 1024 * 1024) {
+                throw new Error("COMMUNICATION_ATTACHMENT_INVALID");
+            }
+        }
+
+        if (!messageText && !attachment) {
+            throw new Error("COMMUNICATION_MESSAGE_INVALID");
+        }
+
         const roomRef = getRoomReference(roomId);
         const messagesRef = roomRef.collection("messages");
         const messageRef = messagesRef.doc();
@@ -117,6 +141,7 @@ function createCommunicationMessageService({
             const message = {
                 roomId,
                 text: messageText,
+                ...(attachment ? { attachment } : {}),
                 senderUid: actor.uid,
                 senderRole: actor.role,
                 createdAt: timestamp.now()
@@ -132,7 +157,9 @@ function createCommunicationMessageService({
                 result: "success",
                 metadata: {
                     roomId,
-                    messageLength: messageText.length
+                    messageLength: messageText.length,
+                    hasAttachment: Boolean(attachment),
+                    attachmentSize: attachment ? attachment.size : 0
                 }
             });
 
@@ -141,6 +168,7 @@ function createCommunicationMessageService({
                 roomId,
                 roomName: room.name,
                 text: messageText,
+                attachment: attachment || null,
                 senderUid: actor.uid,
                 senderRole: actor.role,
                 createdAt: message.createdAt
@@ -216,7 +244,8 @@ function createCommunicationMessageService({
             return {
                 id: doc.id,
                 roomId,
-                text: data.text,
+                text: data.text || "",
+                attachment: data.attachment || null,
                 senderUid: data.senderUid,
                 senderRole: data.senderRole,
                 createdAt:

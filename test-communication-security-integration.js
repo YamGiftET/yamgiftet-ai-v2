@@ -7,7 +7,11 @@ const tokens = {
   owner: { uid: "test-owner", role: "owner" },
   manager: { uid: "test-manager", role: "manager" },
   employee: { uid: "test-employee", role: "employee" },
-  customer: { uid: "test-customer", role: "customer" }
+  customer: { uid: "test-customer", role: "customer" },
+  anonymous: {
+    uid: "test-anonymous",
+    firebase: { sign_in_provider: "anonymous" }
+  }
 };
 
 // Mock Firebase authentication only; use the real Security Engine
@@ -38,7 +42,8 @@ const routeDefinitions = [
   ["GET", "/communication/rooms"],
   ["POST", "/communication/rooms"],
   ["GET", "/communication/rooms/:roomId/messages"],
-  ["POST", "/communication/rooms/:roomId/messages"]
+  ["POST", "/communication/rooms/:roomId/messages"],
+    ["POST", "/communication/rooms/:roomId/assign"]
 ];
 
 const router = {
@@ -88,6 +93,14 @@ const overrides = [
     permissions: [
       { role: "owner", action: "create" },
       { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/communication/rooms/:roomId/assign",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "manage" }
     ]
   }
 ];
@@ -228,4 +241,71 @@ test("HEAD uses GET view permission", async () => {
     "manager"
   );
   assert.equal(result.nextCalled, true);
+});
+
+test("Manager can access an explicitly registered POST manage route", async () => {
+  const result = await request(
+    "POST",
+    "/api/communication/rooms/sales/assign",
+    "manager"
+  );
+  assert.equal(result.nextCalled, true);
+});
+
+test("Manager manage permission does not grant create on that route", () => {
+  assert.equal(
+    security.authorizeRegisteredRoute(
+      "POST",
+      "/api/communication/rooms/sales/assign",
+      tokens.manager,
+      "create"
+    ),
+    false
+  );
+});
+
+test("Manager manage permission does not grant unrelated POST access", async () => {
+  const result = await request("POST", "/api/communication/rooms", "manager");
+  assert.equal(result.statusCode, 403);
+  assert.equal(result.nextCalled, false);
+});
+
+
+test("Public route bypasses Firebase authentication only when registered", async () => {
+  security.registerPublicRoute("GET", "/api/public-access-test");
+
+  const result = await request("GET", "/api/public-access-test");
+
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.nextCalled, true);
+});
+
+test("Public write methods cannot bypass Firebase authentication", async () => {
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+    const result = await request(method, "/api/public-write-test", null);
+
+    assert.equal(result.statusCode, 401, `${method} must require authentication`);
+    assert.equal(result.body.error, "AUTHENTICATION_REQUIRED");
+    assert.equal(result.nextCalled, false);
+  }
+});
+
+test("Unregistered route does not receive public access", async () => {
+  const result = await request("GET", "/api/not-public-access-test");
+
+  assert.equal(result.statusCode, 401);
+  assert.equal(result.body.error, "AUTHENTICATION_REQUIRED");
+  assert.equal(result.nextCalled, false);
+});
+
+test("Firebase anonymous token cannot use authenticated RBAC routes", async () => {
+  const result = await request(
+    "GET",
+    "/api/communication/rooms",
+    "anonymous"
+  );
+
+  assert.equal(result.statusCode, 403);
+  assert.equal(result.body.error, "ROLE_NOT_ASSIGNED");
+  assert.equal(result.nextCalled, false);
 });

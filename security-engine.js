@@ -3,6 +3,7 @@
 const ROLES = Object.freeze(["owner", "manager", "employee", "customer"]);
 const ACTIONS = Object.freeze(["view", "create", "edit", "delete", "approve", "manage"]);
 const registry = new Map();
+const publicRegistry = new Map();
 
 function registerModule(name, routes) {
   if (typeof name !== "string" || !name.trim()) throw new Error("INVALID_MODULE_NAME");
@@ -111,8 +112,171 @@ function registerModule(name, routes) {
   return true;
 }
 
+function getPermissionCatalog() {
+  return Object.freeze(Array.from(registry.entries()).map(([moduleName, routes]) => {
+    const permissions = new Map();
+
+    for (const route of routes) {
+      for (const permission of route.permissions) {
+        const key = JSON.stringify([permission.role, permission.action]);
+        if (!permissions.has(key)) {
+          permissions.set(key, {
+            role: permission.role,
+            action: permission.action
+          });
+        }
+      }
+    }
+
+    return Object.freeze({
+      module: moduleName,
+      permissions: Object.freeze(
+        Array.from(permissions.values()).map(permission =>
+          Object.freeze(permission)
+        )
+      )
+    });
+  }));
+}
+
 function getModulePolicy(name) {
   return registry.get(name) || null;
+}
+
+function normalizePublicRoute(method, path) {
+  const normalizedMethod = String(method || "").toUpperCase() === "HEAD"
+    ? "GET"
+    : String(method || "").toUpperCase();
+
+  if (normalizedMethod !== "GET") {
+    throw new Error("INVALID_PUBLIC_ROUTE_METHOD");
+  }
+
+  if (
+    typeof path !== "string" ||
+    !path ||
+    path.trim() !== path ||
+    !path.startsWith("/") ||
+    /[\s?#]/.test(path) ||
+    path.includes("//")
+  ) {
+    throw new Error("INVALID_PUBLIC_ROUTE_PATH");
+  }
+
+  const normalizedPath = path.length > 1
+    ? path.replace(/\/+$/, "")
+    : path;
+
+  const segments = normalizedPath === "/"
+    ? []
+    : normalizedPath.slice(1).split("/");
+
+  const parameterNames = new Set();
+
+  for (const segment of segments) {
+    if (segment.startsWith(":")) {
+      if (!/^:[A-Za-z][A-Za-z0-9_]*$/.test(segment)) {
+        throw new Error("INVALID_PUBLIC_ROUTE_PATH");
+      }
+
+      const name = segment.slice(1);
+      if (parameterNames.has(name)) {
+        throw new Error("INVALID_PUBLIC_ROUTE_PATH");
+      }
+      parameterNames.add(name);
+    } else if (
+      segment === "." ||
+      segment === ".." ||
+      !/^[A-Za-z0-9._~-]+$/.test(segment)
+    ) {
+      throw new Error("INVALID_PUBLIC_ROUTE_PATH");
+    }
+  }
+
+  return { method: normalizedMethod, path: normalizedPath };
+}
+
+function publicRouteShapeKey(method, path) {
+  return JSON.stringify([
+    method,
+    path.split("/").map(segment =>
+      segment.startsWith(":") ? ":" : segment
+    )
+  ]);
+}
+
+function registerPublicRoute(method, path) {
+  const route = normalizePublicRoute(method, path);
+  const key = publicRouteShapeKey(route.method, route.path);
+
+  for (const existing of publicRegistry.values()) {
+    if (publicRouteShapeKey(existing.method, existing.path) === key) {
+      throw new Error("DUPLICATE_PUBLIC_ROUTE");
+    }
+  }
+
+  publicRegistry.set(
+    JSON.stringify([route.method, route.path]),
+    Object.freeze(route)
+  );
+
+  return true;
+}
+
+function authorizePublicRoute(method, path) {
+  const normalizedMethod =
+    String(method || "").toUpperCase() === "HEAD"
+      ? "GET"
+      : String(method || "").toUpperCase();
+
+  if (
+    normalizedMethod !== "GET" ||
+    typeof path !== "string"
+  ) {
+    return false;
+  }
+
+  const routes = Array.from(publicRegistry.values());
+
+  const route =
+    routes.find(r =>
+      r.method === normalizedMethod &&
+      !r.path.split("/").some(segment => segment.startsWith(":")) &&
+      routePathMatches(r.path, path)
+    ) ||
+    routes.find(r =>
+      r.method === normalizedMethod &&
+      routePathMatches(r.path, path)
+    );
+
+  return Boolean(route);
+}
+
+
+function authorizeModuleAction(moduleName, user, action) {
+  if (
+    typeof moduleName !== "string" ||
+    !moduleName.trim() ||
+    !user ||
+    !ROLES.includes(user.role) ||
+    typeof action !== "string" ||
+    !ACTIONS.includes(action)
+  ) {
+    return false;
+  }
+
+  const routes = getModulePolicy(moduleName);
+  if (!routes) return false;
+
+  if (user.role === "owner") return true;
+
+  return routes.some(route =>
+    route.permissions.some(
+      permission =>
+        permission.role === user.role &&
+        permission.action === action
+    )
+  );
 }
 
 function isRegistered(name) {
@@ -161,6 +325,7 @@ function authorizeRoute(moduleName, method, path, user, action) {
     );
 
   if (!route) return false;
+  if (user.role === "owner") return true;
   return route.permissions.some(p => p.role === user.role && p.action === action);
 }
 
@@ -266,33 +431,45 @@ function registerExpressRouter(name, router, mountPath = "/api", policyOverrides
   registerModule(name, routes);
   return routes.length;
 }
-function authorizeRegisteredRoute(method, path, user, action) {
-  if (!user || !ROLES.includes(user.role)) return false;
-  if (!ACTIONS.includes(action)) return false;
-
+function resolveRegisteredRoute(method, path) {
   const normalizedMethod =
     String(method || "").toUpperCase() === "HEAD"
       ? "GET"
       : String(method || "").toUpperCase();
 
-  const allRoutes = [];
-  for (const routes of registry.values()) {
-    allRoutes.push(...routes);
+  if (
+    !["GET", "POST", "PUT", "PATCH", "DELETE"].includes(normalizedMethod) ||
+    typeof path !== "string"
+  ) {
+    return null;
   }
 
-  // Static paths take priority across the complete registry.
-  const route =
-    allRoutes.find(r =>
-      r.method === normalizedMethod &&
-      !r.path.split("/").some(segment => segment.startsWith(":")) &&
-      routePathMatches(r.path, path)
-    ) ||
-    allRoutes.find(r =>
-      r.method === normalizedMethod &&
-      routePathMatches(r.path, path)
-    );
+  const candidates = [];
+  for (const [moduleName, routes] of registry.entries()) {
+    for (const route of routes) {
+      if (
+        route.method === normalizedMethod &&
+        routePathMatches(route.path, path)
+      ) {
+        candidates.push({ moduleName, route });
+      }
+    }
+  }
+
+  return candidates.find(
+    item => !item.route.path.split("/").some(segment => segment.startsWith(":"))
+  ) || candidates[0] || null;
+}
+
+function authorizeRegisteredRoute(method, path, user, action) {
+  if (!user || !ROLES.includes(user.role)) return false;
+  if (!ACTIONS.includes(action)) return false;
+
+  const resolved = resolveRegisteredRoute(method, path);
+  const route = resolved && resolved.route;
 
   if (!route) return false;
+  if (user.role === "owner") return true;
 
   return route.permissions.some(
     permission =>
@@ -306,15 +483,13 @@ function resolveTrustedRole(decoded, ownerUid, ownerEmail) {
     return null;
   }
 
+
+
   const configuredUid = String(ownerUid || "").trim();
   const configuredEmail = String(ownerEmail || "").trim().toLowerCase();
   const tokenEmail = String(decoded.email || "").trim().toLowerCase();
 
-  const ownerClaim =
-    decoded.owner === true ||
-    decoded.admin === true ||
-    decoded.role === "owner" ||
-    decoded.role === "admin";
+  const ownerClaim = decoded.role === "owner";
 
   const configuredOwner =
     (configuredUid && decoded.uid === configuredUid) ||
@@ -335,11 +510,16 @@ function resolveTrustedRole(decoded, ownerUid, ownerEmail) {
 module.exports = {
   ROLES,
   ACTIONS,
+  registerPublicRoute,
+  authorizePublicRoute,
   registerModule,
   getModulePolicy,
+  getPermissionCatalog,
+  authorizeModuleAction,
   isRegistered,
   authorizeRoute,
   authorizeRegisteredRoute,
+  resolveRegisteredRoute,
   registerExpressRouter,
   routePathMatches,
   resolveTrustedRole
