@@ -2587,3 +2587,38 @@ main {
     width: min(76vw, 280px);
   }
 }
+
+/* MOBILE PERFORMANCE: lighter gift animation for smooth scrolling */
+@media (max-width: 760px) {
+  .gift {
+    animation: gift-topview-scroll-friendly 6s ease-in-out infinite !important;
+    will-change: transform;
+  }
+
+  .gift-lid {
+    animation-duration: 5s !important;
+  }
+
+  .gift-bow {
+    animation-duration: 5s !important;
+  }
+
+  .gift-hearts span {
+    animation-duration: 5s !important;
+  }
+}
+
+@keyframes gift-topview-scroll-friendly {
+  0%, 100% {
+    transform: translate(0, 0) rotateX(-28deg) rotateY(28deg) scale(1);
+  }
+  25% {
+    transform: translate(-3px, -3px) rotateX(-28deg) rotateY(28deg) rotateZ(-1deg) scale(1.008);
+  }
+  50% {
+    transform: translate(3px, -2px) rotateX(-28deg) rotateY(28deg) rotateZ(1deg) scale(1.006);
+  }
+  75% {
+    transform: translate(-2px, -3px) rotateX(-28deg) rotateY(28deg) rotateZ(-1deg) scale(1.008);
+  }
+}

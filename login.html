@@ -384,6 +384,7 @@
           showMessage("✅ የደንበኛ መለያዎ ተገናኝቷል። የደንበኛ Dashboard ሲዘጋጅ ከዚህ ይቀጥላሉ።");
           return;
         }
+        if (document.documentElement.classList.contains("customer-embed")) return;
         window.location.href = "dashboard.html";
       } catch (_) {
         showMessage("የመለያ ሁኔታን ማረጋገጥ አልተቻለም።");
