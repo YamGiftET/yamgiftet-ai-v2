@@ -303,7 +303,6 @@ body {
   25% { transform: translateY(-3px) scale(1.02); }
   50% { transform: translateY(0) scale(1); }
   75% { transform: translateY(-2px) scale(1.01); }
-}
   22%, 80% { opacity: 1; transform: translateY(0) scale(1); }
   92%, 100% { opacity: 0; transform: translateY(-4px) scale(.99); }
 }
@@ -1125,4 +1124,1466 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .yam-footer-contact a { transition: none; }
+}
+
+
+/* homepage-visual-overrides-v2 */
+
+/* Header grows naturally; clock/date/quote are never clipped. */
+.home-header {
+  height: auto !important;
+  min-height: 76px;
+  flex-wrap: wrap !important;
+  align-items: center;
+  row-gap: 12px;
+  padding-top: 14px !important;
+  padding-bottom: 14px !important;
+  overflow: visible !important;
+}
+.public-clock-quote {
+  height: auto !important;
+  min-height: 0;
+  max-height: none !important;
+  overflow: visible !important;
+  flex: 1 1 300px;
+  margin: 8px 0 0 auto;
+  padding: 14px 18px !important;
+  line-height: 1.65;
+  text-align: right;
+}
+.public-clock-time,
+.public-clock-date,
+.public-clock-quote-text {
+  overflow: visible !important;
+  white-space: normal;
+}
+
+/* Two-column desktop layout: welcome/animation on left, registration on right. */
+.hero {
+  overflow: visible !important;
+  min-height: calc(100svh - 76px);
+  padding-top: 34px;
+  padding-bottom: 54px;
+}
+.hero-content {
+  width: min(100%, 1160px) !important;
+  display: grid !important;
+  grid-template-columns: minmax(0, 1.05fr) minmax(320px, .85fr);
+  grid-template-areas:
+    "welcome promo"
+    "gift promo"
+    "eyebrow promo"
+    "title promo"
+    "description promo"
+    "cta promo"
+    "categories promo";
+  align-items: center;
+  column-gap: clamp(22px, 4vw, 58px);
+  row-gap: 10px;
+}
+.welcome-intro {
+  grid-area: welcome;
+  opacity: 1 !important;
+  visibility: visible !important;
+  animation: welcome-visible-v2 5s ease-in-out infinite !important;
+}
+.gift-scene {
+  grid-area: gift;
+  width: min(100%, 520px) !important;
+  height: clamp(205px, 32vw, 360px) !important;
+  overflow: visible !important;
+  margin: 0 auto;
+}
+.hero-brand-title { grid-area: eyebrow; }
+.hero-animated-title { grid-area: title; }
+.hero-animated-description { grid-area: description; }
+.hero-animated-cta { grid-area: cta; }
+.hero-animated-categories { grid-area: categories; }
+.customer-entry-promo {
+  grid-area: promo;
+  align-self: center;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto !important;
+  padding: 12px !important;
+  border: 1px solid #ffd76b;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #075c46, #032c25);
+  box-shadow: 0 0 25px #f2c45a55, 0 16px 38px #0007;
+}
+.customer-promo-message {
+  margin: 2px 0 8px !important;
+  color: #fff0b8 !important;
+  font-weight: 900;
+  font-size: clamp(15px, 1.5vw, 19px);
+}
+.customer-auth-frame {
+  display: block;
+  width: 100%;
+  height: 570px !important;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+}
+
+/* Welcome text is visible immediately, including the first painted frame. */
+@keyframes welcome-visible-v2 {
+  0%, 100% { opacity: 1; transform: translateY(0) scale(1); }
+  50% { opacity: 1; transform: translateY(-5px) scale(1.025); }
+}
+
+/* More noticeable gift movement and a clearly lifted lid. */
+.gift {
+  animation: gift-shake-v2 2.4s ease-in-out infinite !important;
+  transform-origin: center bottom;
+}
+.gift-lid {
+  transform-origin: 50% 100% !important;
+  animation: gift-lid-open-v2 3.6s ease-in-out infinite !important;
+}
+@keyframes gift-shake-v2 {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  15% { transform: translateY(-8px) rotate(3deg); }
+  30% { transform: translateY(0) rotate(-4deg); }
+  45% { transform: translateY(-10px) rotate(4deg); }
+  60% { transform: translateY(0) rotate(-2deg); }
+  75% { transform: translateY(-6px) rotate(3deg); }
+}
+@keyframes gift-lid-open-v2 {
+  0%, 15%, 100% { transform: rotateX(0) rotateZ(0) translateY(0); }
+  35%, 72% { transform: rotateX(-72deg) rotateZ(-9deg) translateY(-15px); }
+}
+
+/* Additional visible twinkling stars around the gift. */
+.gift-scene .spark {
+  z-index: 5;
+  color: #fff3a6 !important;
+  font-size: clamp(22px, 3vw, 36px) !important;
+  text-shadow: 0 0 8px #fff, 0 0 20px #ffd34d, 0 0 34px #ffe9a0;
+  animation: star-twinkle-v2 1.5s ease-in-out infinite !important;
+}
+.spark-four { top: 8%; left: 18%; animation-delay: .2s !important; }
+.spark-five { top: 20%; right: 12%; animation-delay: .5s !important; }
+.spark-six { bottom: 18%; left: 10%; animation-delay: .8s !important; }
+.spark-seven { bottom: 12%; right: 16%; animation-delay: 1.1s !important; }
+@keyframes star-twinkle-v2 {
+  0%, 100% { opacity: .55; transform: scale(.8) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.45) rotate(35deg); }
+}
+
+/* Stronger, clearer social and contact links. */
+.yam-footer-contact a {
+  font-size: 18px;
+  font-weight: 850;
+  color: #fff2bd !important;
+  text-shadow: 0 0 10px #f2c45a55;
+}
+.yam-footer-contact .yam-footer-visit {
+  display: inline-block;
+  padding: 11px 16px;
+  border: 1px solid #ffe08a;
+  border-radius: 12px;
+  background: linear-gradient(120deg, #a56b12, #e0ad35);
+  color: #fff !important;
+  font-size: 17px;
+  font-weight: 900;
+  box-shadow: 0 0 18px #f4c85b66;
+}
+
+/* Tablet and phone: stack content without clipping or hiding the welcome. */
+@media (max-width: 760px) {
+  .home-header {
+    justify-content: center;
+    padding: 12px 14px !important;
+  }
+  .public-clock-quote {
+    flex: 1 0 100%;
+    width: 100%;
+    margin: 8px 0 0 !important;
+    text-align: center;
+  }
+  .hero-content {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "welcome"
+      "gift"
+      "eyebrow"
+      "title"
+      "description"
+      "cta"
+      "promo"
+      "categories";
+    row-gap: 12px;
+  }
+  .customer-entry-promo {
+    width: 100%;
+    max-width: 540px;
+    margin: 12px auto !important;
+  }
+  .customer-auth-frame {
+    height: 610px !important;
+  }
+  .gift-scene {
+    height: clamp(205px, 58vw, 330px) !important;
+  }
+}
+@media (max-width: 380px) {
+  .customer-auth-frame { height: 620px !important; }
+  .customer-entry-promo { padding: 8px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome-intro, .gift, .gift-lid, .gift-scene .spark {
+    animation: none !important;
+  }
+}
+
+
+
+/* YamGift premium emerald-gold visual upgrade v3 */
+:root {
+  --yam-emerald-bright: #00D084;
+  --yam-emerald-deep: #003B2B;
+  --yam-gold-bright: #FFD700;
+  --yam-gold-light: #FFF2A6;
+  --yam-white: #FFFFFF;
+}
+
+/* Premium welcome typography */
+.welcome-intro {
+  position: relative;
+  z-index: 8;
+  padding: 18px 12px 14px !important;
+  overflow: visible !important;
+  filter: drop-shadow(0 8px 16px #001b12aa);
+  animation: welcome-premium-v3 3.5s ease-in-out infinite !important;
+}
+.welcome-title,
+.welcome-brand {
+  color: var(--yam-gold-bright) !important;
+  font-weight: 1000 !important;
+  -webkit-text-stroke: .35px #fff3a6;
+  text-shadow:
+    1px 2px 0 #805000,
+    2px 4px 0 #593700,
+    0 0 5px #fff,
+    0 0 12px #FFD700,
+    0 0 24px #FFB800,
+    0 0 42px #FF9900,
+    0 0 65px #FFD700aa !important;
+}
+.welcome-title {
+  font-size: clamp(25px, 4.5vw, 39px) !important;
+  letter-spacing: clamp(3px, 1vw, 8px) !important;
+}
+.welcome-brand {
+  font-size: clamp(42px, 8vw, 76px) !important;
+  letter-spacing: clamp(4px, 1.5vw, 12px) !important;
+  line-height: 1.08 !important;
+}
+.welcome-subtitle {
+  color: #FFFFFF !important;
+  font-weight: 900 !important;
+  text-shadow: 0 2px 4px #001b12, 0 0 12px #FFFFFFaa !important;
+}
+.welcome-tagline {
+  color: #FFF2A6 !important;
+  font-weight: 800 !important;
+  text-shadow: 0 2px 5px #001b12, 0 0 13px #FFD700 !important;
+}
+@keyframes welcome-premium-v3 {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-7px) scale(1.025); }
+}
+
+/* Strong emerald and gold gift scene */
+.gift-scene {
+  overflow: visible !important;
+  filter:
+    drop-shadow(0 0 13px #FFD700aa)
+    drop-shadow(0 12px 18px #001b12cc);
+}
+.gift {
+  animation: gift-travel-v3 1.65s ease-in-out infinite !important;
+  transform-origin: center bottom !important;
+  filter:
+    drop-shadow(0 0 9px #FFD700)
+    drop-shadow(0 0 22px #00D084aa);
+}
+.gift-box {
+  box-shadow:
+    0 0 12px #FFD700,
+    0 0 25px #00D084,
+    0 12px 22px #001b12cc !important;
+}
+.gift-lid {
+  transform-origin: 50% 100% !important;
+  transform-style: preserve-3d !important;
+  animation: gift-lid-premium-v3 2.6s ease-in-out infinite !important;
+  filter: drop-shadow(0 0 12px #FFD700);
+}
+.gift-bow {
+  filter:
+    drop-shadow(0 0 7px #FFFFFF)
+    drop-shadow(0 0 15px #FFD700) !important;
+}
+@keyframes gift-travel-v3 {
+  0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1); }
+  15% { transform: translate(-17px, -13px) rotate(-7deg) scale(1.035); }
+  30% { transform: translate(18px, -5px) rotate(8deg) scale(1.02); }
+  45% { transform: translate(-13px, -19px) rotate(-6deg) scale(1.04); }
+  60% { transform: translate(16px, -9px) rotate(7deg) scale(1.025); }
+  78% { transform: translate(-8px, -14px) rotate(-4deg) scale(1.02); }
+}
+@keyframes gift-lid-premium-v3 {
+  0%, 12%, 100% {
+    transform: rotateX(0deg) rotateZ(0deg) translateY(0);
+  }
+  32%, 72% {
+    transform: rotateX(-105deg) rotateZ(-15deg) translateY(-25px);
+  }
+}
+
+/* More stars, brighter twinkle and wider movement */
+.gift-scene .spark {
+  z-index: 10 !important;
+  color: #FFFFFF !important;
+  font-size: clamp(25px, 3.5vw, 43px) !important;
+  font-weight: 1000 !important;
+  opacity: 1 !important;
+  text-shadow:
+    0 0 5px #FFFFFF,
+    0 0 13px #FFF2A6,
+    0 0 25px #FFD700,
+    0 0 42px #FFB800 !important;
+  animation: star-burst-v3 1.05s ease-in-out infinite !important;
+}
+.spark-eight { top: 38%; left: 3%; animation-delay: .15s !important; }
+.spark-nine { top: 3%; right: 35%; animation-delay: .35s !important; }
+.spark-ten { bottom: 5%; left: 38%; animation-delay: .55s !important; }
+.spark-eleven { top: 48%; right: 2%; animation-delay: .75s !important; }
+@keyframes star-burst-v3 {
+  0%, 100% { opacity: .65; transform: scale(.72) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.65) rotate(45deg); }
+}
+
+/* Emerald page identity, bright readable text */
+.hero {
+  background-color: #003B2B;
+}
+.hero-brand-title {
+  color: #FFD700 !important;
+  font-weight: 1000 !important;
+  text-shadow:
+    0 0 5px #FFFFFF,
+    0 0 12px #FFD700,
+    0 0 26px #FFB800,
+    0 3px 5px #001b12 !important;
+}
+.hero-animated-title,
+.hero-animated-description,
+.categories {
+  color: #FFFFFF !important;
+  text-shadow: 0 2px 5px #001b12, 0 0 12px #FFFFFF55 !important;
+}
+.hero-animated-title span {
+  color: #FFD700 !important;
+  text-shadow: 0 0 8px #FFD700, 0 0 20px #FFB800 !important;
+}
+
+/* Clear, luminous call-to-action */
+.hero-cta,
+.yam-footer-contact .yam-footer-visit {
+  color: #003B2B !important;
+  background: linear-gradient(120deg, #FFF2A6 0%, #FFD700 48%, #FFB800 100%) !important;
+  border: 2px solid #FFFFFF !important;
+  font-weight: 1000 !important;
+  text-shadow: 0 1px 0 #FFFFFF88 !important;
+  box-shadow:
+    0 0 8px #FFFFFF,
+    0 0 20px #FFD700,
+    0 0 38px #FFB800aa,
+    0 8px 18px #001b12aa !important;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.hero-cta:hover,
+.yam-footer-contact .yam-footer-visit:hover {
+  transform: translateY(-3px) scale(1.035);
+  box-shadow: 0 0 12px #FFFFFF, 0 0 30px #FFD700, 0 12px 25px #001b12cc !important;
+}
+
+/* Compact registration panel, matching the homepage */
+.customer-entry-promo {
+  background: linear-gradient(145deg, #006B4B, #003B2B 75%) !important;
+  border: 2px solid #FFD700 !important;
+  box-shadow:
+    0 0 10px #FFD70088,
+    0 0 24px #00D08466,
+    0 14px 30px #001b12cc !important;
+  border-radius: 18px !important;
+  padding: 10px !important;
+}
+.customer-promo-message {
+  color: #FFFFFF !important;
+  text-shadow: 0 0 9px #00D084, 0 0 12px #FFD70055 !important;
+}
+.customer-auth-frame {
+  height: 495px !important;
+  border-radius: 12px !important;
+}
+
+/* Larger, high-contrast contact links */
+.yam-footer-contact a {
+  color: #FFFFFF !important;
+  font-size: clamp(17px, 2vw, 21px) !important;
+  font-weight: 900 !important;
+  text-shadow: 0 0 8px #00D084, 0 0 12px #FFD70055 !important;
+  padding: 7px 10px;
+}
+.yam-footer-contact a:focus-visible,
+.yam-footer-contact a:hover {
+  outline: 2px solid #FFD700;
+  outline-offset: 3px;
+}
+.yam-footer-contact .yam-footer-visit {
+  color: #003B2B !important;
+  font-size: clamp(16px, 2vw, 19px) !important;
+}
+
+/* Balanced desktop and tablet layout */
+@media (min-width: 761px) {
+  .hero-content {
+    grid-template-columns: minmax(0, 1.08fr) minmax(290px, .82fr) !important;
+    column-gap: clamp(20px, 3vw, 44px) !important;
+    row-gap: 8px !important;
+  }
+  .customer-entry-promo {
+    max-width: 460px !important;
+  }
+  .customer-auth-frame {
+    height: 495px !important;
+  }
+}
+
+/* Phone layout: keep all content visible without horizontal overflow */
+@media (max-width: 760px) {
+  .hero {
+    padding-top: 22px !important;
+    padding-bottom: 32px !important;
+  }
+  .hero-content {
+    grid-template-columns: minmax(0, 1fr) !important;
+    row-gap: 9px !important;
+  }
+  .welcome-intro {
+    width: 100% !important;
+    margin: 0 auto 5px !important;
+    padding: 14px 5px 10px !important;
+  }
+  .gift-scene {
+    width: min(100%, 440px) !important;
+    height: clamp(220px, 66vw, 330px) !important;
+    margin: 0 auto !important;
+  }
+  .customer-entry-promo {
+    width: 100% !important;
+    max-width: 500px !important;
+    margin: 8px auto !important;
+    padding: 8px !important;
+  }
+  .customer-auth-frame {
+    height: 510px !important;
+  }
+  .gift-scene .spark {
+    font-size: clamp(23px, 6vw, 34px) !important;
+  }
+}
+@media (max-width: 380px) {
+  .welcome-brand {
+    font-size: clamp(36px, 11vw, 45px) !important;
+  }
+  .customer-auth-frame {
+    height: 515px !important;
+  }
+}
+
+/* Respect device accessibility motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  .welcome-intro, .gift, .gift-lid, .gift-scene .spark {
+    animation: none !important;
+  }
+}
+
+/* FINAL RESPONSIVE HEADER AND CUSTOMER REGISTRATION FIX */
+@media (max-width: 700px) {
+  .home-header {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    align-items: center !important;
+    column-gap: 8px !important;
+    row-gap: 10px !important;
+    height: auto !important;
+    min-height: 64px !important;
+    padding: 12px clamp(10px, 3vw, 18px) !important;
+    overflow: visible !important;
+  }
+
+  .home-header > .brand {
+    min-width: 0 !important;
+  }
+
+  .home-header .header-actions {
+    min-width: 0 !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    justify-content: flex-end !important;
+    gap: 6px !important;
+  }
+
+  .home-header .staff-account-link,
+  .home-header .account-link {
+    min-height: 34px !important;
+    padding: 6px 9px !important;
+    font-size: clamp(9px, 2.5vw, 11px) !important;
+    white-space: nowrap !important;
+  }
+
+  .home-header .public-clock-quote {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    text-align: center !important;
+    overflow: visible !important;
+  }
+
+  .home-header .public-clock-time-row {
+    justify-content: center !important;
+    flex-wrap: wrap !important;
+  }
+
+  .home-header .public-clock-date,
+  .home-header .public-clock-quote-text {
+    width: 100% !important;
+    overflow-wrap: anywhere !important;
+    text-align: center !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .hero {
+    min-height: auto !important;
+  }
+
+  .customer-auth-frame {
+    display: block !important;
+    width: 100% !important;
+    height: 550px !important;
+    border: 0 !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .home-header {
+    column-gap: 5px !important;
+    padding-inline: 8px !important;
+  }
+
+  .home-header .staff-account-link,
+  .home-header .account-link {
+    padding-inline: 7px !important;
+    font-size: 9px !important;
+  }
+
+  .customer-auth-frame {
+    height: 565px !important;
+  }
+}
+
+
+/* REGISTRATION BELOW HERO: scroll to reach customer sign-in */
+@media (min-width: 761px) {
+  .hero-content {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas:
+      "welcome"
+      "gift"
+      "eyebrow"
+      "title"
+      "description"
+      "cta"
+      "categories" !important;
+    justify-items: center;
+  }
+
+  .hero-content > * {
+    max-width: 100%;
+  }
+}
+
+.hero-content .customer-entry-promo {
+  display: none !important;
+}
+
+.hero + .customer-entry-promo {
+  display: block !important;
+  grid-area: auto !important;
+  width: min(100% - 32px, 620px) !important;
+  max-width: 620px !important;
+  margin: 36px auto 48px !important;
+  padding: 14px !important;
+}
+
+.hero + .customer-entry-promo .customer-auth-frame {
+  display: block !important;
+  width: 100% !important;
+}
+
+
+/* KEEP REGISTRATION BELOW FIRST SCREEN */
+.hero {
+  min-height: 100vh !important;
+  min-height: 100svh !important;
+}
+
+/* CLOCK FIRST: standalone section before the Welcome hero */
+main > .public-clock-quote {
+  display: block !important;
+  width: min(calc(100% - 32px), 760px) !important;
+  max-width: 760px !important;
+  min-width: 0 !important;
+  margin: 20px auto 8px !important;
+  flex: none !important;
+  text-align: center !important;
+}
+
+main > .public-clock-quote .public-clock-time-row {
+  justify-content: center !important;
+}
+
+main > .public-clock-quote .public-clock-date,
+main > .public-clock-quote .public-clock-quote-text {
+  width: 100%;
+  text-align: center !important;
+}
+
+/* Keep registration below the first screen */
+.hero {
+  min-height: 100vh !important;
+  min-height: 100svh !important;
+}
+
+
+/* HOMEPAGE VISUAL SIZE + RESPONSIVE HERO CORRECTION */
+
+/* Enlarge Ethiopian clock, date and daily quote card */
+main > .public-clock-quote {
+  width: min(calc(100% - 32px), 860px) !important;
+  max-width: 860px !important;
+  padding: 18px 24px !important;
+  margin: 22px auto 12px !important;
+  border-radius: 20px !important;
+  box-sizing: border-box !important;
+}
+
+main > .public-clock-quote .public-clock-time {
+  font-size: clamp(29px, 4vw, 38px) !important;
+}
+
+main > .public-clock-quote .public-clock-date {
+  font-size: 14px !important;
+  line-height: 1.8 !important;
+}
+
+main > .public-clock-quote .public-clock-quote-text {
+  font-size: clamp(16px, 2.2vw, 19px) !important;
+  line-height: 1.9 !important;
+  font-weight: 700 !important;
+  margin-top: 10px !important;
+  padding-top: 10px !important;
+}
+
+/* Enlarge both header login buttons */
+.home-header .staff-account-link,
+.home-header .account-link {
+  min-height: 48px !important;
+  padding: 12px 20px !important;
+  font-size: 15px !important;
+  border-radius: 28px !important;
+}
+
+@media (max-width: 700px) {
+  .home-header .staff-account-link,
+  .home-header .account-link {
+    min-height: 42px !important;
+    padding: 9px 12px !important;
+    font-size: clamp(11px, 3vw, 13px) !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .home-header .staff-account-link,
+  .home-header .account-link {
+    min-height: 40px !important;
+    padding: 8px 10px !important;
+    font-size: 10px !important;
+  }
+}
+
+/* Desktop hero fills the first screen; mobile hero uses natural height */
+@media (min-width: 761px) {
+  main > .hero {
+    min-height: 100vh !important;
+    min-height: 100svh !important;
+  }
+}
+
+@media (max-width: 760px) {
+  main > .hero {
+    min-height: auto !important;
+  }
+}
+
+
+/* YamGiftET final heartfelt closing message */
+.yam-footer-love {
+  grid-column: 1 / -1;
+  width: min(900px, 100%);
+  justify-self: center;
+  box-sizing: border-box;
+  margin: 22px auto 8px;
+  padding: 30px 24px;
+  text-align: center;
+  border: 2px solid #e8bd62;
+  border-radius: 26px;
+  background: linear-gradient(145deg, #075443, #03251f 78%);
+  box-shadow: 0 0 18px #e8bd6244, 0 12px 32px #0005;
+}
+
+.yam-love-heart {
+  font-size: clamp(64px, 12vw, 100px);
+  line-height: 1.25;
+  margin-bottom: 12px;
+  filter: drop-shadow(0 0 16px #ff557788);
+  animation: yam-love-beat 1.6s ease-in-out infinite;
+}
+
+.yam-footer-love h2 {
+  color: #ffe19a;
+  font-size: clamp(20px, 3vw, 28px);
+  line-height: 1.7;
+  margin: 8px 0 12px;
+}
+
+.yam-footer-love h3 {
+  color: #ffffff;
+  font-size: clamp(17px, 2.5vw, 22px);
+  margin: 10px 0;
+}
+
+.yam-footer-love p {
+  max-width: 720px;
+  margin: 12px auto 18px;
+  color: #fff8e8;
+  font-size: clamp(15px, 2vw, 18px);
+  line-height: 2;
+}
+
+.yam-footer-love strong {
+  display: block;
+  color: #ffe19a;
+  font-size: clamp(16px, 2.2vw, 20px);
+  line-height: 1.8;
+}
+
+@keyframes yam-love-beat {
+  0%, 100% { transform: scale(1); }
+  15% { transform: scale(1.12); }
+  30% { transform: scale(1); }
+  45% { transform: scale(1.08); }
+  60% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yam-love-heart { animation: none; }
+}
+
+@media (max-width: 520px) {
+  .yam-footer-love {
+    padding: 24px 16px;
+    border-radius: 20px;
+  }
+}
+
+
+/* Large, touch-friendly TikTok, Telegram and phone cards */
+.yam-footer-social-card {
+  display: flex !important;
+  align-items: center;
+  gap: 16px;
+  width: min(100%, 340px);
+  min-height: 82px;
+  box-sizing: border-box;
+  padding: 14px 18px !important;
+  border: 1px solid #e8bd62;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #0b654d, #032f27);
+  color: #fff !important;
+  text-decoration: none !important;
+  box-shadow: 0 7px 20px #0004, 0 0 12px #e8bd6233;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.yam-footer-social-card:hover,
+.yam-footer-social-card:focus-visible {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 26px #0005, 0 0 18px #e8bd6688;
+  outline: 2px solid #ffe19a;
+  outline-offset: 3px;
+}
+
+.yam-footer-social-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: #ffffff18;
+  color: #ffe19a;
+  font-size: 30px;
+  font-weight: 900;
+}
+
+.yam-footer-social-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.yam-footer-social-copy strong {
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.yam-footer-social-copy small {
+  color: #ffe8ad;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.yam-footer-social-card.yam-phone-card {
+  border-color: #39d98a;
+  background: linear-gradient(135deg, #075b39, #023321);
+}
+
+.yam-phone-card .yam-footer-social-icon {
+  color: #35e58a;
+  background: #00b85c25;
+  font-size: 32px;
+}
+
+@media (max-width: 520px) {
+  .yam-footer-social-card {
+    width: 100%;
+    min-height: 76px;
+    padding: 12px 14px !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .yam-footer-social-card { transition: none; }
+}
+
+
+/* Keep quote area stable when daily quotes change */
+main > .public-clock-quote .public-clock-quote-text {
+  min-height: 7.6em;
+  box-sizing: border-box;
+}
+
+/* Clock surrounding area — wide emerald and golden glow */
+main {
+  display: flow-root;
+  background-color: #032d25;
+  background-image:
+    radial-gradient(ellipse at 50% 5%, #f5cf7060 0%, #d9b45f45 24%, #d9b45f18 52%, transparent 76%),
+    radial-gradient(ellipse at 15% 20%, #176b5050 0%, transparent 48%),
+    radial-gradient(ellipse at 85% 22%, #176b5045 0%, transparent 48%),
+    linear-gradient(145deg, #07513d, #032d25 78%);
+}
+
+/* Ultra-bright premium white-gold shimmer */
+.gift-box {
+  background-image:
+    linear-gradient(
+      110deg,
+      transparent 18%,
+      #ffd700 32%,
+      #fff8d6 40%,
+      #ffffff 46%,
+      #ffffff 60%,
+      #fff8d6 67%,
+      #ffd700 75%,
+      transparent 88%
+    ),
+    linear-gradient(110deg, #d6a448, #f5d78b 48%, #bd8531);
+  background-size: 240% 100%, 100% 100%;
+  background-position: -140% 0, 0 0;
+  animation: gift-box-shimmer 2.4s ease-in-out infinite;
+  filter:
+    brightness(1.3) saturate(1.5)
+    drop-shadow(0 0 20px #fff4b8)
+    drop-shadow(0 0 38px #ffd700);
+}
+
+.gift-lid {
+  background-image:
+    linear-gradient(
+      110deg,
+      transparent 18%,
+      #ffd700 32%,
+      #fff8d6 40%,
+      #ffffff 46%,
+      #ffffff 60%,
+      #fff8d6 67%,
+      #ffd700 75%,
+      transparent 88%
+    ),
+    linear-gradient(90deg, #bd8736, #f6d88d, #c28d3a);
+  background-size: 240% 100%, 100% 100%;
+  background-position: -140% 0, 0 0;
+  filter:
+    brightness(1.35) saturate(1.6)
+    drop-shadow(0 0 24px #fff4b8)
+    drop-shadow(0 0 46px #ffd700);
+  animation:
+    gift-lid-premium-v3 2.6s ease-in-out infinite,
+    gift-lid-shimmer 2.4s ease-in-out infinite !important;
+}
+
+@keyframes gift-box-shimmer {
+  0% { background-position: -140% 0, 0 0; }
+  55%, 100% { background-position: 140% 0, 0 0; }
+}
+
+@keyframes gift-lid-shimmer {
+  0% { background-position: -140% 0, 0 0; }
+  55%, 100% { background-position: 140% 0, 0 0; }
+}
+
+/* FINAL GIFT DESIGN: clear gold box with a dimensional satin ribbon */
+.gift-box {
+  background-image:
+    linear-gradient(
+      to bottom,
+      transparent 0 43%,
+      #9b681e 43%,
+      #e9b94f 47%,
+      #f5d27b 53%,
+      #a97022 57%,
+      transparent 57%
+    ),
+    linear-gradient(110deg, #a96f22 0%, #e5b653 25%, #f3d17b 48%, #d5a044 72%, #98601d 100%) !important;
+  background-size: 100% 100%, 100% 100% !important;
+  background-position: 0 0, 0 0 !important;
+  animation: none !important;
+  filter: none !important;
+  box-shadow:
+    inset -12px 0 16px #70471966,
+    inset 8px 0 12px #fff2,
+    0 12px 22px #001b12cc !important;
+}
+
+.gift-box > .ribbon {
+  left: 40.14% !important;
+  width: 16.9% !important;
+  background: linear-gradient(
+    90deg,
+    #8b5517 0%,
+    #d69b35 20%,
+    #ffdf83 48%,
+    #e8b94e 70%,
+    #9a641e 100%
+  ) !important;
+  box-shadow:
+    inset 2px 0 3px #fff5,
+    inset -3px 0 4px #70471988,
+    2px 0 5px #57370c66;
+}
+
+.gift-lid {
+  background: linear-gradient(
+    100deg,
+    #9b681f,
+    #d9a747 28%,
+    #f1ce76 50%,
+    #c38c32 76%,
+    #87571d
+  ) !important;
+  filter: drop-shadow(0 5px 5px #39250b66) !important;
+  animation: gift-lid-premium-v3 2.6s ease-in-out infinite !important;
+}
+
+.gift-lid .ribbon {
+  background: linear-gradient(
+    90deg,
+    #8b5517,
+    #e5b64f 28%,
+    #ffdf83 50%,
+    #d69b35 75%,
+    #8b5517
+  ) !important;
+}
+
+.gift-bow {
+  position: absolute;
+  transform-style: preserve-3d !important;
+  border: 0 !important;
+  border-radius: 50% 50% 35% 35% !important;
+  background: radial-gradient(
+    ellipse at 35% 30%,
+    #ffe59a 0%,
+    #e7b64c 38%,
+    #9b641c 100%
+  ) !important;
+  box-shadow:
+    inset 0 2px 4px #fff8,
+    0 4px 7px #39250b99 !important;
+  animation: gift-bow-sway 3s ease-in-out infinite !important;
+}
+
+.gift-bow::before,
+.gift-bow::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 48%;
+  height: 90%;
+  border: 3px solid #dca744;
+  border-radius: 80% 20% 75% 25%;
+  background: linear-gradient(
+    145deg,
+    #ffe59a,
+    #dba43e 55%,
+    #8e5b1b
+  );
+  box-shadow:
+    inset 2px 2px 4px #fff7,
+    2px 4px 5px #39250b77;
+  transform-style: preserve-3d;
+}
+
+.gift-bow::before {
+  left: -20%;
+  transform: rotate(28deg) rotateY(-20deg);
+}
+
+.gift-bow::after {
+  right: -20%;
+  transform: rotate(-28deg) rotateY(20deg);
+}
+
+@keyframes gift-bow-sway {
+  0%, 100% { transform: rotate(-3deg) translateY(0); }
+  50% { transform: rotate(3deg) translateY(-3px); }
+}
+
+/* PREMIUM EMERALD GIFT BOX — FINAL DESIGN */
+
+.gift-box {
+  background:
+    linear-gradient(90deg,
+      #064332 0%,
+      #087653 22%,
+      #0b9468 48%,
+      #087653 76%,
+      #043b2d 100%
+    ) !important;
+  border: 2px solid #32bd8b !important;
+  border-radius: 7px 7px 12px 12px !important;
+  box-shadow:
+    inset 9px 0 14px #ffffff18,
+    inset -12px 0 16px #001e1688,
+    inset 0 -9px 14px #00291e66,
+    0 20px 30px #0009 !important;
+  filter: none !important;
+  overflow: visible !important;
+}
+
+.gift-box > .ribbon,
+.gift-lid .ribbon {
+  background:
+    linear-gradient(90deg,
+      #790d26 0%,
+      #c51e43 24%,
+      #fa6680 48%,
+      #c51e43 72%,
+      #710d25 100%
+    ) !important;
+  box-shadow:
+    inset 2px 0 4px #ffffff55,
+    inset -3px 0 5px #45081788,
+    0 0 5px #0005 !important;
+}
+
+.gift-lid {
+  background:
+    linear-gradient(180deg,
+      #0b9468 0%,
+      #087653 35%,
+      #064332 100%
+    ) !important;
+  border: 2px solid #35c493 !important;
+  box-shadow:
+    inset 0 3px 6px #ffffff30,
+    inset 0 -5px 8px #00291e88,
+    0 9px 15px #0008 !important;
+  animation: gift-lid-premium-v3 2.6s ease-in-out infinite !important;
+  filter: none !important;
+}
+
+.gift-bow {
+  position: absolute !important;
+  z-index: 5 !important;
+  width: 30px !important;
+  height: 23px !important;
+  border: 2px solid #ff8297 !important;
+  border-radius: 45% !important;
+  background:
+    radial-gradient(circle at 35% 25%,
+      #ff9caf 0%,
+      #e52b53 48%,
+      #850e2c 100%
+    ) !important;
+  box-shadow:
+    inset 0 2px 4px #ffffff66,
+    0 4px 8px #0008 !important;
+  transform-style: preserve-3d !important;
+  animation: gift-bow-sway 3s ease-in-out infinite !important;
+  filter: drop-shadow(0 3px 5px #0008) !important;
+}
+
+.gift-bow::before,
+.gift-bow::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  width: 23px;
+  height: 22px;
+  border: 2px solid #ff8297;
+  border-radius: 80% 20% 75% 25%;
+  background:
+    linear-gradient(145deg,
+      #ff9caf 0%,
+      #e52b53 48%,
+      #850e2c 100%
+    );
+  box-shadow:
+    inset 2px 2px 5px #ffffff66,
+    2px 4px 6px #0007;
+  transform-style: preserve-3d;
+}
+
+.gift-bow::before {
+  left: -17px;
+  transform: rotate(28deg) rotateY(-25deg);
+}
+
+.gift-bow::after {
+  right: -17px;
+  transform: rotate(-28deg) rotateY(25deg);
+}
+
+@keyframes gift-bow-sway {
+  0%, 100% { transform: rotate(-4deg) translateY(0); }
+  50% { transform: rotate(4deg) translateY(-3px); }
+}
+
+
+/* YAMGIFT — 45 DEGREE ISOMETRIC GIFT BOX */
+
+.gift-scene {
+  perspective: 950px !important;
+  perspective-origin: 50% 38% !important;
+  overflow: visible !important;
+}
+
+.gift {
+  transform-style: preserve-3d !important;
+  transform-origin: center center !important;
+  animation: gift-isometric-travel 1.65s ease-in-out infinite !important;
+}
+
+/* Visible top face of the box */
+.gift-box {
+  transform-style: preserve-3d !important;
+  position: absolute !important;
+  overflow: visible !important;
+}
+
+.gift-box::before {
+  background: linear-gradient(
+    180deg, #087653, #03402f
+  ) !important;
+  border: 1px solid #32bd8b !important;
+  transform: rotateY(90deg) !important;
+  transform-origin: left center !important;
+}
+
+.gift-box::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: -25px;
+  width: 100%;
+  height: 25px;
+  box-sizing: border-box;
+  border: 2px solid #32bd8b;
+  background: linear-gradient(
+    100deg,
+    #07513d 0%,
+    #0da875 45%,
+    #087653 100%
+  );
+  transform: rotateX(65deg);
+  transform-origin: bottom center;
+  backface-visibility: visible;
+}
+
+/* Lid top surface and right side */
+.gift-lid {
+  transform-style: preserve-3d !important;
+  backface-visibility: visible !important;
+  transform-origin: 50% 100% !important;
+}
+
+.gift-lid::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: -12px;
+  width: 100%;
+  height: 12px;
+  box-sizing: border-box;
+  border: 1px solid #35c493;
+  background: linear-gradient(
+    90deg, #07513d, #0da875 50%, #064332
+  );
+  transform: rotateX(65deg);
+  transform-origin: bottom center;
+}
+
+.gift-lid::after {
+  background: linear-gradient(
+    180deg, #087653, #03402f
+  ) !important;
+  border-color: #35c493 !important;
+}
+
+/* Keep the original movement while maintaining the 45° view */
+@keyframes gift-isometric-travel {
+  0%, 100% {
+    transform: translate(0, 0) rotateX(-12deg)
+      rotateY(45deg) rotateZ(0deg) scale(1);
+  }
+  15% {
+    transform: translate(-12px, -13px) rotateX(-12deg)
+      rotateY(45deg) rotateZ(-7deg) scale(1.035);
+  }
+  30% {
+    transform: translate(13px, -5px) rotateX(-12deg)
+      rotateY(45deg) rotateZ(8deg) scale(1.02);
+  }
+  45% {
+    transform: translate(-10px, -19px) rotateX(-12deg)
+      rotateY(45deg) rotateZ(-6deg) scale(1.04);
+  }
+  60% {
+    transform: translate(12px, -9px) rotateX(-12deg)
+      rotateY(45deg) rotateZ(7deg) scale(1.025);
+  }
+  78% {
+    transform: translate(-7px, -14px) rotateX(-12deg)
+      rotateY(45deg) rotateZ(-4deg) scale(1.02);
+  }
+}
+
+
+/* YAMGIFT — TOP VIEW, RIGHT-OPENING LID & GOLDEN HEARTS */
+
+.gift-scene {
+  perspective: 850px !important;
+  perspective-origin: 50% 25% !important;
+}
+
+.gift {
+  transform-style: preserve-3d !important;
+  animation: gift-topview-motion 1.65s ease-in-out infinite !important;
+}
+
+@keyframes gift-topview-motion {
+  0%, 100% {
+    transform: translateY(0) rotateX(-28deg) rotateY(28deg) scale(1);
+  }
+  25% {
+    transform: translate(-9px,-12px) rotateX(-28deg) rotateY(28deg) rotateZ(-4deg) scale(1.025);
+  }
+  50% {
+    transform: translate(10px,-7px) rotateX(-28deg) rotateY(28deg) rotateZ(4deg) scale(1.02);
+  }
+  75% {
+    transform: translate(-6px,-14px) rotateX(-28deg) rotateY(28deg) rotateZ(-3deg) scale(1.03);
+  }
+}
+
+/* Lid opens upward, then turns to the right */
+.gift-lid {
+  z-index: 7 !important;
+  transform-origin: 50% 100% !important;
+  transform-style: preserve-3d !important;
+  animation: gift-lid-open-right 3.8s ease-in-out infinite !important;
+}
+
+@keyframes gift-lid-open-right {
+  0%, 12%, 100% {
+    transform: rotateX(0deg) rotateZ(0deg) translateY(0);
+  }
+  25% {
+    transform: rotateX(-75deg) rotateZ(0deg) translateY(-8px);
+  }
+  42%, 75% {
+    transform: rotateX(-105deg) rotateZ(58deg) translateY(-15px);
+  }
+  88% {
+    transform: rotateX(-55deg) rotateZ(25deg) translateY(-8px);
+  }
+}
+
+/* Floating golden hearts emerging from the box */
+.gift-hearts {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: 48%;
+  width: 90px;
+  height: 100px;
+  transform: translateX(-50%);
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+.gift-hearts span {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  color: #ffd34f;
+  font-size: 23px;
+  line-height: 1;
+  opacity: 0;
+  text-shadow:
+    0 0 5px #fff2a6,
+    0 0 13px #ffc52e,
+    0 0 25px #ffad00;
+  animation: golden-heart-rise 3.8s ease-out infinite;
+}
+
+.gift-hearts span:nth-child(1) { --heart-x: -30px; --heart-y: -105px; animation-delay: .55s; font-size: 19px; }
+.gift-hearts span:nth-child(2) { --heart-x: 22px; --heart-y: -125px; animation-delay: .8s; font-size: 26px; }
+.gift-hearts span:nth-child(3) { --heart-x: -8px; --heart-y: -145px; animation-delay: 1.05s; font-size: 22px; }
+.gift-hearts span:nth-child(4) { --heart-x: 38px; --heart-y: -95px; animation-delay: 1.3s; font-size: 17px; }
+.gift-hearts span:nth-child(5) { --heart-x: -42px; --heart-y: -135px; animation-delay: 1.55s; font-size: 24px; }
+.gift-hearts span:nth-child(6) { --heart-x: 8px; --heart-y: -115px; animation-delay: 1.8s; font-size: 18px; }
+.gift-hearts span:nth-child(7) { --heart-x: 0px; --heart-y: -165px; animation-delay: 2.05s; font-size: 21px; }
+
+@keyframes golden-heart-rise {
+  0%, 12% {
+    opacity: 0;
+    transform: translate(-50%, 0) scale(.35) rotate(-15deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--heart-x)), var(--heart-y)) scale(1.1) rotate(12deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--heart-x)), calc(var(--heart-y) - 25px)) scale(.65) rotate(25deg);
+  }
+}
+
+/* HEARTS MATCH THE EXISTING STAR COLOR AND GLOW */
+.gift-hearts span {
+  color: #FFFFFF !important;
+  text-shadow:
+    0 0 5px #FFFFFF,
+    0 0 13px #FFF2A6,
+    0 0 25px #FFD700,
+    0 0 42px #FFB800 !important;
+}
+
+/* MORE TOP-DOWN CAMERA — LESS VISIBLE SIDE WALLS */
+.gift-scene {
+  perspective: 750px !important;
+  perspective-origin: 50% 18% !important;
+}
+
+@keyframes gift-topview-motion {
+  0%, 100% {
+    transform: translateY(0) rotateX(-42deg)
+      rotateY(18deg) scale(1);
+  }
+  25% {
+    transform: translate(-9px,-12px) rotateX(-42deg)
+      rotateY(18deg) rotateZ(-4deg) scale(1.025);
+  }
+  50% {
+    transform: translate(10px,-7px) rotateX(-42deg)
+      rotateY(18deg) rotateZ(4deg) scale(1.02);
+  }
+  75% {
+    transform: translate(-6px,-14px) rotateX(-42deg)
+      rotateY(18deg) rotateZ(-3deg) scale(1.03);
+  }
+}
+/* YAM GIFT BRAND LOGO — RESPONSIVE CIRCULAR DISPLAY */
+.yam-footer-brand-logo {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  margin: 30px auto 26px;
+  padding: 0 14px;
+  box-sizing: border-box;
+}
+
+.yam-footer-brand-logo img {
+  display: block;
+  width: clamp(190px, 34vw, 340px);
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  border-radius: 50%;
+  border: 3px solid #e8bd62;
+  background: #032f27;
+  box-shadow:
+    0 0 12px #ffd70088,
+    0 0 28px #e8bd6666,
+    0 12px 30px #0006;
+}
+
+@media (max-width: 520px) {
+  .yam-footer-brand-logo {
+    margin: 24px auto 20px;
+  }
+
+  .yam-footer-brand-logo img {
+    width: min(76vw, 280px);
+  }
 }

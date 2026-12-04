@@ -42,11 +42,13 @@ async function applyDashboardSecurityAccess() {
         cards.forEach(card => card.classList.add("yam-security-hidden"));
         const permissionCard = document.getElementById("yamPermissionCard");
         if (permissionCard) permissionCard.classList.add("yam-security-hidden");
+        const userManagementCard = document.getElementById("yamUserManagementCard");
+        if (userManagementCard) userManagementCard.classList.add("yam-security-hidden");
         document.body.classList.remove("yam-dashboard-overview-visible");
         document.body.classList.add("yam-dashboard-access-ready");
         const alertsCard = document.getElementById("yamSecurityAlertsCard");
         if (alertsCard) alertsCard.classList.add("yam-security-hidden");
-        return { overview: false, securityAlerts: false };
+        return { overview: false, securityAlerts: false, userManagement: false };
     };
 
     try {
@@ -88,6 +90,13 @@ async function applyDashboardSecurityAccess() {
                 data.permissionManagement !== true
             );
         }
+        const userManagementCard = document.getElementById("yamUserManagementCard");
+        if (userManagementCard) {
+            userManagementCard.classList.toggle(
+                "yam-security-hidden",
+                data.userManagement !== true
+            );
+        }
 
         const overview = data.overview === true;
         document.body.classList.toggle("yam-dashboard-overview-visible", overview);
@@ -98,7 +107,7 @@ async function applyDashboardSecurityAccess() {
             alertsCard.classList.toggle("yam-security-hidden", data.securityAlerts !== true);
         }
 
-        return { overview, securityAlerts: data.securityAlerts === true };
+        return { overview, securityAlerts: data.securityAlerts === true, userManagement: data.userManagement === true };
     } catch (error) {
         console.error("Dashboard Security access error:", error);
         return failClosed();

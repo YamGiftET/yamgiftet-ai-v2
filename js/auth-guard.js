@@ -43,8 +43,7 @@
         url.pathname.startsWith("/api/");
 
       const publicPath =
-        url.pathname === "/api/health" ||
-        url.pathname === "/api/status";
+        url.pathname === "/api/health";
 
       return trustedOrigin && apiPath && !publicPath;
     } catch (_) {

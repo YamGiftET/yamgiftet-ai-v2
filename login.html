@@ -118,6 +118,27 @@
       html.customer-embed body { padding: 5px; }
       html.customer-embed .card { padding: 17px; }
     }
+
+    /* customer-embed-registration-notice */
+    html.customer-embed #customerRegister .notice {
+      display: none !important;
+    }
+    html.customer-embed .card {
+      padding: 14px 18px;
+    }
+    html.customer-embed #customerRegister h2 {
+      margin-top: 4px;
+      margin-bottom: 8px;
+    }
+    html.customer-embed #customerRegister form {
+      gap: 9px;
+    }
+    @media (max-width: 480px) {
+      html.customer-embed .card {
+        padding: 12px;
+      }
+    }
+
   </style>
 </head>
 <body>

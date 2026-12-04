@@ -793,6 +793,7 @@ app.get("/api/security/dashboard-access", (req, res) => {
     modules,
     overview,
     permissionManagement: ["owner", "manager"].includes(req.user.role),
+    userManagement: req.user.role === "owner",
     securityAlerts: req.user.role === "owner"
   });
 });

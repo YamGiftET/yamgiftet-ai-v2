@@ -436,6 +436,106 @@ body.yam-dashboard-overview-visible #yamManagementAI {
     display: block !important;
 }
 
+
+.yam-user-management-card {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 112px;
+  box-sizing: border-box;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  text-align: left;
+  color: #fff;
+  border: 1px solid rgba(16,185,129,.5);
+  border-radius: 22px;
+  background: linear-gradient(125deg,#064e3b,#047857 55%,#b8860b);
+  box-shadow: 0 12px 30px rgba(6,78,59,.2);
+  cursor: pointer;
+}
+.yam-user-management-card .yam-app-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: rgba(255,255,255,.14);
+  font-size: 34px;
+}
+.yam-user-management-card strong { font-size: 19px; line-height: 1.5; }
+.yam-user-management-card small { color: #ecfdf5; font-size: 13px; line-height: 1.7; }
+.yam-user-management-panel {
+  grid-column: 1 / -1;
+  padding: 20px;
+  border: 1px solid #a7f3d0;
+  border-radius: 20px;
+  background: linear-gradient(145deg,#f0fdf4,#fffbeb);
+  color: #064e3b;
+  line-height: 1.7;
+}
+.yam-user-management-panel[hidden] { display: none !important; }
+.yam-user-management-panel input,
+.yam-user-management-panel select {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: 5px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #a7b9ad;
+  border-radius: 10px;
+  background: #fff;
+  color: #172554;
+  font: inherit;
+}
+.yam-user-management-panel button {
+  min-height: 40px;
+  margin: 4px;
+  padding: 8px 13px;
+  border: 1px solid #047857;
+  border-radius: 10px;
+  background: #047857;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.yam-user-management-panel button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+.yam-user-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px 14px;
+}
+.yam-user-field { min-width: 0; }
+.yam-user-management-table-wrap { overflow-x: auto; margin-top: 16px; }
+.yam-user-management-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 570px;
+  background: #fff;
+}
+.yam-user-management-table th,
+.yam-user-management-table td {
+  padding: 10px;
+  border-bottom: 1px solid #d1e5d8;
+  text-align: left;
+  vertical-align: middle;
+}
+.yam-user-management-table th { background: #dcfce7; }
+.yam-user-management-status { font-weight: 700; }
+.yam-user-management-message { margin: 10px 0; font-weight: 600; }
+@media(max-width:560px) {
+  .yam-user-form-grid { grid-template-columns: 1fr; }
+  .yam-user-management-card { padding: 16px 13px; gap: 12px; }
+  .yam-user-management-card .yam-app-icon {
+    flex-basis: 52px; width: 52px; height: 52px; font-size: 29px;
+  }
+  .yam-user-management-card strong { font-size: 16px; }
+}
+
 </style>
 </head>
 
@@ -651,6 +751,17 @@ body.yam-dashboard-overview-visible #yamManagementAI {
       <small>የባለቤትና የሥራ አስኪያጅ ውይይት • የንግድ ውይይቶች</small>
     </button>
 
+
+    <button id="yamUserManagementCard"
+      class="yam-app-card yam-user-management-card yam-security-hidden"
+      type="button" aria-controls="yamUserManagementPanel" aria-expanded="false">
+      <span class="yam-app-icon">👤</span>
+      <span>
+        <strong>የመለያ አስተዳደር</strong><br>
+        <small>Manager/Employee መፍጠር • መለያዎችን ማስተዳደር</small>
+      </span>
+    </button>
+
     <button id="yamPermissionCard"
       class="yam-app-card yam-permission-card yam-security-hidden"
       type="button" aria-controls="yamPermissionPanel" aria-expanded="false"
@@ -676,6 +787,47 @@ body.yam-dashboard-overview-visible #yamManagementAI {
       <button id="yamSecurityAlertsRefresh" type="button">↻ እንደገና አምጣ</button>
       <div id="yamSecurityAlertsList"></div>
       <small>ማሳያው ከCentral Security Audit የተመዘገቡ የፈቃድ እምቢታዎችን ብቻ ያሳያል።</small>
+    </section>
+
+
+    <section id="yamUserManagementPanel" class="yam-user-management-panel" hidden>
+      <h3>👤 የመለያ አስተዳደር</h3>
+      <p>ይህ ክፍል Owner ብቻ ይጠቀማል። Manager እና Employee መለያዎችን ከዚህ ይፍጠሩ።</p>
+
+      <h4>አዲስ መለያ ፍጠር</h4>
+      <form id="yamUserCreateForm" autocomplete="off">
+        <div class="yam-user-form-grid">
+          <label class="yam-user-field">ሙሉ ስም
+            <input id="yamNewUserName" name="displayName" type="text"
+              maxlength="100" autocomplete="off" placeholder="ሙሉ ስም">
+          </label>
+          <label class="yam-user-field">የኢሜይል አድራሻ
+            <input id="yamNewUserEmail" name="email" type="email"
+              maxlength="254" required autocomplete="off" placeholder="name@example.com">
+          </label>
+          <label class="yam-user-field">የይለፍ ቃል
+            <input id="yamNewUserPassword" name="password" type="password"
+              minlength="12" maxlength="128" required autocomplete="new-password"
+              placeholder="ቢያንስ 12 ቁምፊ">
+          </label>
+          <label class="yam-user-field">የመለያ ሚና
+            <select id="yamNewUserRole" name="role" required>
+              <option value="manager">Manager — ሥራ አስኪያጅ</option>
+              <option value="employee">Employee — ሰራተኛ</option>
+            </select>
+          </label>
+        </div>
+        <button id="yamUserCreateSubmit" type="submit">＋ መለያ ፍጠር</button>
+      </form>
+
+      <p id="yamUserManagementMessage" class="yam-user-management-message" role="status" aria-live="polite"></p>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <h4>የManager/Employee መለያዎች</h4>
+        <button id="yamUserManagementRefresh" type="button">↻ ዝርዝሩን አድስ</button>
+      </div>
+      <div id="yamUserManagementList" aria-live="polite">ዝርዝሩን ለማየት ካርዱን ይክፈቱ።</div>
+      <small>የOwner እና Customer መለያዎች በዚህ ዝርዝር ውስጥ አይታዩም። Guest መዳረሻ አይነቃም።</small>
     </section>
 
     <section id="yamPermissionPanel" class="yam-permission-panel" hidden>
@@ -829,6 +981,7 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 <script src="js/ethiopian-calendar.js"></script>
 <script src="js/products.js"></script>
 <script src="js/dashboard.js?v=20261122-delivery-visible-1"></script>
+<script src="js/security-user-management.js"></script>
 <script src="js/raw-material-expense-dashboard.js"></script>
 <script src="js/management-controller.js"></script>
 <script src="js/management-ai-v2.js"></script>
