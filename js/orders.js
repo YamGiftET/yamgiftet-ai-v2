@@ -9,41 +9,6 @@
         return document.getElementById(id);
     }
 
-    function num(id) {
-        return Number(el(id)?.value || 0);
-    }
-
-    // -------------------------------------------------
-    // 💰 Calculate money
-    // -------------------------------------------------
-    function calculateOrderAmounts() {
-        const total = Math.max(num("orderTotalAmount"), 0);
-        const deposit = Math.max(num("orderDeposit"), 0);
-        const workCost = Math.max(num("orderWorkCost"), 0);
-
-        const remaining = Math.max(total - deposit, 0);
-        const profit = total - workCost;
-
-        if (el("orderRemaining")) {
-            el("orderRemaining").value = remaining.toFixed(2);
-        }
-
-        if (el("orderProfit")) {
-            el("orderProfit").value = profit.toFixed(2);
-        }
-
-        return {
-            totalAmount: total,
-            deposit,
-            remaining,
-            workCost,
-            profit
-        };
-    }
-
-    // -------------------------------------------------
-    // 📸 Photo preview
-    // -------------------------------------------------
     function previewOrderPhoto() {
         const input = el("orderPhoto");
         const preview = el("orderPhotoPreview");
@@ -148,10 +113,7 @@
                 "የትዕዛዝ ብዛት ከ1 ጀምሮ ሙሉ ቁጥር መሆን አለበት።"
             );
         }
-
-        const money = calculateOrderAmounts();
-
-            const orderDate = getDate("orderDate");
+const orderDate = getDate("orderDate");
             const pickupDate = getDate("pickupDate");
 
             const orderDateGregorian =
@@ -165,10 +127,7 @@
 
             const photoInput = el("orderPhoto");
             const photoFile = photoInput?.files?.[0] || null;
-            const depositReceiptInput = el("orderDepositReceipt");
-            const depositReceiptFile = depositReceiptInput?.files?.[0] || null;
-
-            const formData = new FormData();
+const formData = new FormData();
 
             formData.append("customerName", customerName);
             formData.append("phone", phone);
@@ -180,31 +139,6 @@
             formData.append("productId", productId);
         formData.append("quantity", String(orderQuantity));
             formData.append("orderInfo", orderInfo);
-
-            formData.append(
-                "totalAmount",
-                String(money.totalAmount)
-            );
-
-            formData.append(
-                "deposit",
-                String(money.deposit)
-            );
-
-            formData.append(
-                "remaining",
-                String(money.remaining)
-            );
-
-            formData.append(
-                "workCost",
-                String(money.workCost)
-            );
-
-            formData.append(
-                "profit",
-                String(money.profit)
-            );
 
             formData.append("orderDate", orderDate);
             formData.append(
@@ -223,10 +157,6 @@
 
             if (photoFile) {
                 formData.append("photo", photoFile);
-            }
-
-            if (depositReceiptFile) {
-                formData.append("depositReceipt", depositReceiptFile);
             }
 
             console.log("📦 ትዕዛዝ እየተላከ ነው...");
@@ -250,10 +180,17 @@
                 data.orderId
             );
 
+            const pricingStatus = data.order?.pricingStatus;
+            const serverTotal = Number(data.order?.totalAmount);
+            const pricingMessage =
+                pricingStatus === "priced" && Number.isFinite(serverTotal)
+                    ? "\n💰 የተሰላው ዋጋ: " + serverTotal.toFixed(2) + " ብር"
+                    : "\n⏳ Pending Quote: ዋጋው እስኪረጋገጥ ድረስ ክፍያ አይቀበልም።";
+
             alert(
                 "✅ ትዕዛዙ በትክክል ተመዝግቧል።\n\n" +
-                "🆔 Order ID: " +
-                data.orderId
+                "🆔 Order ID: " + data.orderId +
+                pricingMessage
             );
 
             loadOrderProducts();
@@ -271,8 +208,6 @@
                 preview.src = "";
                 preview.style.display = "none";
             }
-
-            calculateOrderAmounts();
 
             // Refresh dashboard if available
             if (typeof window.loadOrders === "function") {
@@ -450,23 +385,6 @@
                 );
             }
 
-            [
-                "orderTotalAmount",
-                "orderDeposit",
-                "orderWorkCost"
-            ].forEach(function (id) {
-                const input = el(id);
-
-                if (input) {
-                    input.addEventListener(
-                        "input",
-                        calculateOrderAmounts
-                    );
-                }
-            });
-
-            calculateOrderAmounts();
-
             console.log(
                 "✅ NEW YamGiftET Order System initialized"
             );
@@ -474,9 +392,6 @@
     );
 
     // Make available globally
-    window.calculateOrderAmounts =
-        calculateOrderAmounts;
-
     window.previewOrderPhoto =
         previewOrderPhoto;
 

@@ -18,6 +18,52 @@ const { createRecordAssignment } = require("./record-assignment");
 const securityUserRoutes = require("./security-user-routes");
 const activityAudit = createActivityAudit({ db });
 
+const { createFinancialReportArchiveEngine } = require("./financial-report-archive-engine");
+const { createFinancialReportSourceLoader } = require("./financial-report-source-loader");
+
+const { loadSources: loadFinancialReportSources } =
+  createFinancialReportSourceLoader({ db });
+
+const financialReportArchiveEngine = createFinancialReportArchiveEngine({
+  db,
+  activityAudit,
+  loadSources: loadFinancialReportSources
+});
+
+let financialReportClosePromise = null;
+
+function runFinancialReportClose(trigger) {
+  if (financialReportClosePromise) {
+    return financialReportClosePromise;
+  }
+
+  financialReportClosePromise = financialReportArchiveEngine
+    .closeDueReports()
+    .then(result => {
+      console.log("Financial report closing completed:", {
+        trigger,
+        checked: result.checked,
+        created: result.created,
+        skipped: result.skipped,
+        businessDate: result.businessDate
+      });
+      return result;
+    })
+    .catch(error => {
+      console.error("Financial report closing failed:", {
+        trigger,
+        message: error?.message || "Unknown error"
+      });
+      throw error;
+    })
+    .finally(() => {
+      financialReportClosePromise = null;
+    });
+
+  return financialReportClosePromise;
+}
+
+
 const centralSecurityPermissionService = createCentralSecurityPermissionService({
   database: db,
   audit: activityAudit,
@@ -49,12 +95,14 @@ const customerAuthRoutes = createCustomerAuthRouter({
 });
 const ordersRoutes = require("./orders-routes");
 const selfProductsRoutes = require("./self-products-routes");
+const pricingConfigRoutes = require("./pricing-config-routes");
 const deliveredRoutes = require("./delivered-routes");
 const rawMaterialExpenseRoutes = require("./raw-material-expense-routes");
 const financeRoutes = require("./finance-routes");
 const financialTruthReconciliationRoutes = require("./financial-truth-reconciliation");
 const managementAIEvidenceRegistry = require("./management-ai-evidence-registry");
 const trashRoutes = require("./trash-routes");
+const { moveSecurityAlertToUniversalTrash } = require("./trash-helper");
 const notesRoutes = require("./notes-routes");
 const quoteAssistantRoutes = require("./quote-assistant-routes");
 const appointmentsRoutes = require("./appointments-routes");
@@ -70,8 +118,14 @@ const giftPackageAssemblyRoutes = require("./gift-package-assembly-routes");
 const giftPackageSaleRoutes = require("./gift-package-sale-routes");
 const stockReservationRoutes = require("./stock-reservation-routes");
 const communicationRoutes = require("./communication-routes");
+const { createManagerLocationRouter } = require("./manager-location-routes");
 const { createCommunicationHistoryRouter } = require("./communication-history-routes");
 const communicationHistoryRoutes = createCommunicationHistoryRouter({ db });
+const managerLocationRoutes = createManagerLocationRouter({
+  db,
+  activityAudit,
+  serverTimestamp: () => FieldValue.serverTimestamp()
+});
 const { createCommunicationSocketAuth } = require("./communication-socket-auth");
 const { listRooms } = require("./communication-service");
 const { createCommunicationSocketEvents } = require("./communication-socket-events");
@@ -153,6 +207,7 @@ const centralSecurityRouters = [
   ["customer-auth", customerAuthRoutes],
   ["orders", ordersRoutes],
   ["self-products", selfProductsRoutes],
+  ["pricing-config", pricingConfigRoutes],
   ["delivered", deliveredRoutes],
   ["notes", notesRoutes],
   ["quote-assistant", quoteAssistantRoutes],
@@ -174,6 +229,7 @@ const centralSecurityRouters = [
   ["gift-package-sales", giftPackageSaleRoutes],
   ["stock-reservations", stockReservationRoutes],
   ["communication", communicationRoutes],
+  ["manager-location", managerLocationRoutes],
   ["communication-history", communicationHistoryRoutes]
 ];
 
@@ -415,6 +471,10 @@ const financePolicyOverrides = [
   { method: "GET", path: "/api/finance/history", permissions: [
     { role: "owner", action: "view" },
     { role: "manager", action: "view" }
+  ] },
+  { method: "GET", path: "/api/finance/reports", permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" }
   ] }
 ];
 
@@ -472,6 +532,19 @@ const appointmentsPolicyOverrides = [
   }
 ];
 
+const managerLocationPolicyOverrides = [
+  {
+    method: "POST",
+    path: "/api/manager-location/update",
+    permissions: [{ role: "manager", action: "create" }]
+  },
+  {
+    method: "GET",
+    path: "/api/manager-location/latest",
+    permissions: [{ role: "owner", action: "view" }]
+  }
+];
+
 const communicationPolicyOverrides = [
   {
     method: "GET",
@@ -518,6 +591,47 @@ const communicationPolicyOverrides = [
     permissions: [
       { role: "owner", action: "view" },
       { role: "manager", action: "view" }
+    ]
+  }
+];
+
+const trashPolicyOverrides = [
+  { method: "GET", path: "/api/universal-trash",
+    permissions: [{ role: "owner", action: "view" }] },
+  { method: "POST", path: "/api/universal-trash/:id/restore",
+    permissions: [{ role: "owner", action: "create" }] },
+  { method: "DELETE", path: "/api/universal-trash/:id/permanent",
+    permissions: [{ role: "owner", action: "delete" }] },
+  { method: "DELETE", path: "/api/universal-trash",
+    permissions: [{ role: "owner", action: "delete" }] },
+  { method: "POST", path: "/api/universal-trash/calculator-history",
+    permissions: [{ role: "owner", action: "create" }] },
+  { method: "POST", path: "/api/universal-trash/calculator-history/:id/restore",
+    permissions: [{ role: "owner", action: "create" }] }
+];
+
+const giftPackagePolicyOverrides = [
+  {
+    method: "GET",
+    path: "/api/gift-package-catalog",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" },
+      { role: "employee", action: "view" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/gift-package-history",
+    permissions: [
+      { role: "owner", action: "view" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/gift-packages/:id/trash",
+    permissions: [
+      { role: "owner", action: "create" }
     ]
   }
 ];
@@ -579,12 +693,30 @@ for (const [moduleName, router] of centralSecurityRouters) {
       "/api",
       rawMaterialExpenseFinancePolicyOverrides
     );
+  } else if (moduleName === "manager-location") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      managerLocationPolicyOverrides
+    );
   } else if (moduleName === "communication") {
     centralSecurityRouteCount += registerExpressRouter(
       moduleName,
       router,
       "/api",
       communicationPolicyOverrides
+    );
+  } else if (moduleName === "trash") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName, router, "/api", trashPolicyOverrides
+    );
+  } else if (moduleName === "gift-packages") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      giftPackagePolicyOverrides
     );
   } else if (moduleName === "appointments") {
     centralSecurityRouteCount += registerExpressRouter(
@@ -618,6 +750,11 @@ registerModule("server-inline", [
     method: "GET",
     path: "/api/security/alerts",
     permissions: [{ role: "owner", action: "view" }]
+  },
+  {
+    method: "DELETE",
+    path: "/api/security/alerts/:id",
+    permissions: [{ role: "owner", action: "delete" }]
   }
 ]);
 
@@ -697,7 +834,8 @@ app.get("/api/security/dashboard-access", (req, res) => {
     ],
     finance: [
       ["GET", "/api/finance/summary"],
-      ["GET", "/api/finance/history"]
+      ["GET", "/api/finance/history"],
+      ["GET", "/api/finance/reports"]
     ],
     rawMaterialExpense: [
       ["GET", "/api/raw-materials"],
@@ -764,6 +902,9 @@ app.get("/api/security/dashboard-access", (req, res) => {
       ["GET", "/api/delivered-orders"],
       ["PATCH", "/api/orders/:id", "edit"]
     ],
+    giftPackages: [
+      ["GET", "/api/gift-package-catalog"]
+    ],
     communication: [
       ["GET", "/api/communication/rooms"],
       ["GET", "/api/communication/session"],
@@ -795,7 +936,9 @@ app.get("/api/security/dashboard-access", (req, res) => {
     overview,
     permissionManagement: ["owner", "manager"].includes(req.user.role),
     userManagement: req.user.role === "owner",
-    securityAlerts: req.user.role === "owner"
+    securityAlerts: req.user.role === "owner",
+    pricingConfig: routeAllowed("GET", "/api/pricing-config") &&
+      routeAllowed("PUT", "/api/pricing-config", "edit")
   });
 });
 
@@ -806,12 +949,24 @@ app.get("/api/security/alerts", async (_req, res) => {
       .limit(100)
       .get();
 
-    const alerts = snapshot.docs
+    const sourceAlerts = snapshot.docs
       .map(doc => ({ id: doc.id, ...doc.data() }))
       .filter(entry =>
         entry.eventType === "authorization.denied" &&
         entry.result === "denied"
+      );
+
+    const dismissalSnapshots = await Promise.all(
+      sourceAlerts.map(entry =>
+        db.collection("securityAlertDismissals").doc(entry.id).get()
       )
+    );
+    const dismissedIds = new Set(
+      dismissalSnapshots.filter(doc => doc.exists).map(doc => doc.id)
+    );
+
+    const alerts = sourceAlerts
+      .filter(entry => !dismissedIds.has(entry.id))
       .slice(0, 50)
       .map(entry => ({
         id: entry.id,
@@ -838,6 +993,32 @@ app.get("/api/security/alerts", async (_req, res) => {
   }
 });
 
+
+app.delete("/api/security/alerts/:id", async (req, res) => {
+  try {
+    const result = await moveSecurityAlertToUniversalTrash(req.params.id, {
+      uid: req.user?.uid,
+      role: req.user?.role
+    });
+
+    return res.json({
+      success: true,
+      ...result,
+      message: "የደህንነት ማስጠንቀቂያው ወደ Trash ተወስዷል።"
+    });
+  } catch (error) {
+    const code = error?.message || "SECURITY_ALERT_TRASH_FAILED";
+    const status =
+      code === "SECURITY_ALERT_NOT_FOUND" ? 404 :
+      code === "SECURITY_ALERT_ALREADY_IN_TRASH" ? 409 :
+      code === "SECURITY_ALERT_SOURCE_INVALID" ? 400 :
+      code === "SECURITY_ALERT_TRASH_OWNER_ONLY_OR_INVALID" ? 403 : 500;
+
+    console.error("Security alert trash failed:", code);
+    return res.status(status).json({ success: false, error: code });
+  }
+});
+
 app.use("/api", securityUserRoutes);
 app.use("/api", customerAccountLinkingRoutes);
 app.use("/api", customerAuthRoutes);
@@ -846,7 +1027,8 @@ app.use("/api", customerAuthRoutes);
 const PUBLIC_STATIC_PATHS = new Set([
   "/ai.html", "/appointments.html", "/business-health.html",
   "/contact.html", "/customers.html", "/dashboard.html",
-  "/delivery.html", "/finance.html", "/index.html", "/login.html",
+  "/delivery.html", "/gift-packages.html",
+  "/finance.html", "/index.html", "/login.html",
   "/management.html", "/notes.html", "/orders.html",
   "/planning-evaluation.html", "/production.html", "/products.html",
   "/quote-library.html", "/raw-material-expense.html",
@@ -870,6 +1052,8 @@ const PUBLIC_STATIC_PATHS = new Set([
   "/js/dashboard-quotes.js", "/js/dashboard.js",
   "/js/delivery.js", "/js/epoxy-calculator-ui.js",
   "/js/ethiopian-calendar.js", "/js/finance-dashboard.js",
+  "/js/gift-packages.js",
+  "/js/public-gift-packages.js",
   "/js/firebase.js", "/js/management-ai-v2.js",
   "/js/management-controller.js", "/js/notes.js",
   "/js/orders-actions.js", "/js/orders-calculator-integration.js",
@@ -925,6 +1109,7 @@ app.use((req, res, next) => {
 
 app.use("/api", ordersRoutes);
 app.use("/api", selfProductsRoutes);
+app.use("/api", pricingConfigRoutes);
 app.use("/api", deliveredRoutes);
 app.use("/api", notesRoutes);
 app.use("/api", quoteAssistantRoutes);
@@ -1407,6 +1592,13 @@ app.use((error, req, res, next) => {
     });
 });
 
+// Ethiopian report closing schedule: Addis Ababa midnight.
+cron.schedule("0 0 * * *", () => {
+  runFinancialReportClose("daily-cron").catch(() => {});
+}, {
+  timezone: "Africa/Addis_Ababa"
+});
+
 // Start Server
 // =====================================
 
@@ -1428,4 +1620,6 @@ server.listen(PORT, () => {
             : "Missing ❌"
     );
 
+    // Close any periods missed while the server was offline.
+    runFinancialReportClose("server-startup").catch(() => {});
 });

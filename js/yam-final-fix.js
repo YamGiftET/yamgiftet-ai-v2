@@ -255,24 +255,9 @@
                         order.deliveredDate ||
                         "-";
 
-                    let readableDate = "-";
-
-                    if (deliveredAt !== "-") {
-
-                        const date =
-                            new Date(deliveredAt);
-
-                        if (
-                            !Number.isNaN(
-                                date.getTime()
-                            )
-                        ) {
-                            readableDate =
-                                date.toLocaleDateString(
-                                    "en-CA"
-                                );
-                        }
-                    }
+                    let readableDate = deliveredAt !== "-"
+                        ? YamDashboardDateTime.formatDate(deliveredAt)
+                        : "-";
 
                     row.innerHTML = `
                         <td>
@@ -292,10 +277,9 @@
                         </td>
 
                         <td>
-                            ${clean(
-                                order.orderDate ||
-                                "-"
-                            )}
+                            ${clean(order.orderDate
+                                ? YamDashboardDateTime.formatDate(order.orderDate)
+                                : "-")}
                         </td>
 
                         <td>

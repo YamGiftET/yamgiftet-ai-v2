@@ -164,6 +164,7 @@
 
   </main>
 
+  <script src="js/auth-guard.js"></script>
   <script>
     "use strict";
 
@@ -257,8 +258,16 @@
                   ♻️ Restore
                 </button>
 
-                ${item.trashType === "reservation"
-              ? '<small>🔒 Reservation በቋሚነት አይሰረዝም።</small>'
+                ${["reservation", "giftPackage", "resale-history", "reservation-handover-history"].includes(item.trashType)
+              ? '<small>🔒 ' +
+                (item.trashType === "giftPackage"
+                  ? 'Gift Package በቋሚነት አይሰረዝም።'
+                  : item.trashType === "resale-history"
+                    ? 'Resale History በቋሚነት አይሰረዝም፤ Restore ብቻ ይቻላል።'
+                    : item.trashType === "reservation-handover-history"
+                      ? 'Handover History በቋሚነት አይሰረዝም፤ Restore ብቻ ይቻላል።'
+                      : 'Reservation በቋሚነት አይሰረዝም።') +
+                '</small>'
               : '<button class="permanent" data-id="' + id + '">🗑️ Permanently Delete</button>'}
               </div>
             </article>
@@ -488,6 +497,7 @@
 
     loadTrash();
   </script>
-<script src="js/auth-guard.js"></script>
+
+
 </body>
 </html>

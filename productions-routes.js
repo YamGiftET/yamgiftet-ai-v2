@@ -6,6 +6,11 @@ const { db } = require("./firebase");
 const { ensureContact } = require("./contacts-routes");
 const { allocateAvailableFIFO } = require("./fifo-engine");
 const {
+    normalizePricingConfig,
+    calculatePricing,
+    calculateProductionBaseCost
+} = require("./pricing-engine");
+const {
     normalizeUnit,
     getUnitFamily,
     isCompatible,
@@ -22,6 +27,30 @@ function positiveNumber(value) {
         throw new Error("Value must be greater than zero");
     }
     return n;
+}
+
+function optionalNonNegativeCost(body, key) {
+    if (!Object.prototype.hasOwnProperty.call(body || {}, key)) {
+        return 0;
+    }
+
+    const value = body[key];
+
+    if (
+        value === null ||
+        value === "" ||
+        typeof value === "boolean"
+    ) {
+        throw new Error("INVALID_PRODUCTION_COST:" + key);
+    }
+
+    const amount = Number(value);
+
+    if (!Number.isFinite(amount) || amount < 0) {
+        throw new Error("INVALID_PRODUCTION_COST:" + key);
+    }
+
+    return amount;
 }
 
 function sortBatchesFIFO(batches) {
@@ -129,6 +158,21 @@ router.post("/productions", async (req, res) => {
 
         const quantity = positiveNumber(req.body?.quantity);
 
+        let laborCost;
+        let designCost;
+        let specialCosts;
+
+        try {
+            laborCost = optionalNonNegativeCost(req.body, "laborCost");
+            designCost = optionalNonNegativeCost(req.body, "designCost");
+            specialCosts = optionalNonNegativeCost(req.body, "specialCosts");
+        } catch (costError) {
+            return res.status(400).json({
+                success: false,
+                error: costError.message
+            });
+        }
+
         if (!["customer_order", "self_production"].includes(sourceType)) {
             return res.status(400).json({
                 success: false,
@@ -163,7 +207,10 @@ router.post("/productions", async (req, res) => {
             productId,
             recipeId,
             quantity,
-            productionDate
+            productionDate,
+            laborCost,
+            designCost,
+            specialCosts
         };
 
         const payloadHash = makePayloadHash(payload);
@@ -193,14 +240,27 @@ router.post("/productions", async (req, res) => {
                 };
             }
 
+            const pricingConfigRef = db
+                .collection("pricingSettings")
+                .doc("current");
+            const pricingConfigSnap =
+                await transaction.get(pricingConfigRef);
+            const pricingConfig = normalizePricingConfig(
+                pricingConfigSnap.exists
+                    ? pricingConfigSnap.data()
+                    : undefined
+            );
+
             const productRef =
                 db.collection("selfProducts").doc(productId);
 
+            let orderRef = null;
+            let orderNeedsProductId = false;
             let orderData = {};
             let productData = {};
 
             if (sourceType === "customer_order") {
-                const orderRef =
+                orderRef =
                     db.collection("orders").doc(orderId);
 
                 const [orderSnap, productSnap] =
@@ -238,11 +298,7 @@ router.post("/productions", async (req, res) => {
                 }
 
                 if (!orderProductId) {
-                    transaction.update(orderRef, {
-                        productId,
-                        updatedAt: new Date().toISOString()
-                    });
-
+                    orderNeedsProductId = true;
                     orderData = {
                         ...orderData,
                         productId
@@ -364,43 +420,95 @@ router.post("/productions", async (req, res) => {
                 throw error;
             }
 
-            const materialRefs = materials.map((material) =>
-                db
-                    .collection("rawMaterials")
-                    .doc(clean(material.materialId))
-            );
+            const uniqueMaterialIds = [
+                ...new Set(materials.map(material =>
+                    clean(material.materialId)
+                ))
+            ];
 
-            const materialSnaps = [];
+            if (uniqueMaterialIds.some(id => !id)) {
+                const error = new Error(
+                    "Recipe contains an invalid material ID"
+                );
+                error.statusCode = 409;
+                throw error;
+            }
 
-            for (const ref of materialRefs) {
-                materialSnaps.push(
-                    await transaction.get(ref)
+            const materialRefsById = new Map();
+            const materialSnapsById = new Map();
+            const materialBatchDocsById = new Map();
+
+            for (const materialId of uniqueMaterialIds) {
+                const ref = db.collection("rawMaterials").doc(materialId);
+                materialRefsById.set(materialId, ref);
+
+                const snap = await transaction.get(ref);
+                materialSnapsById.set(materialId, snap);
+            }
+
+            for (const materialId of uniqueMaterialIds) {
+                const batchQuery = db
+                    .collection("materialBatches")
+                    .where("materialId", "==", materialId);
+
+                const batchSnapshot = await transaction.get(batchQuery);
+
+                const batches = batchSnapshot.docs.map(doc => {
+                    const data = doc.data();
+                    return {
+                        ...data,
+                        id: doc.id,
+                        batchId: clean(data.batchId) || doc.id
+                    };
+                });
+
+                materialBatchDocsById.set(
+                    materialId,
+                    sortBatchesFIFO(batches)
                 );
             }
 
-            const materialBatchDocs = [];
+            const materialStockRunning = new Map();
+            const materialUpdates = new Map();
+            const trackedBatchesByMaterial = new Map();
+            const batchUpdates = new Map();
 
-            for (const material of materials) {
-                const batchQuery = db
-                    .collection("materialBatches")
-                    .where(
-                        "materialId",
-                        "==",
-                        clean(material.materialId)
+            for (const materialId of uniqueMaterialIds) {
+                const snap = materialSnapsById.get(materialId);
+
+                if (!snap || !snap.exists) {
+                    const error = new Error(
+                        `Raw Material not found: ${materialId}`
                     );
+                    error.statusCode = 404;
+                    throw error;
+                }
 
-                const batchSnapshot =
-                    await transaction.get(batchQuery);
+                const materialData = snap.data();
+                const initialStock = Number(materialData.stock ?? 0);
 
-                const batches = batchSnapshot.docs
-                    .map((doc) => ({
-                        id: doc.id,
-                        ...doc.data()
-                    }));
+                if (!Number.isFinite(initialStock) || initialStock < 0) {
+                    const error = new Error(
+                        `Invalid Raw Material stock: ${materialId}`
+                    );
+                    error.statusCode = 409;
+                    throw error;
+                }
 
-                materialBatchDocs.push(
-                    sortBatchesFIFO(batches)
+                materialStockRunning.set(materialId, initialStock);
+                trackedBatchesByMaterial.set(
+                    materialId,
+                    (materialBatchDocsById.get(materialId) || [])
+                        .map(batch => ({ ...batch }))
                 );
+            }
+
+            // All transaction reads are complete before this first write.
+            if (orderNeedsProductId && orderRef) {
+                transaction.update(orderRef, {
+                    productId,
+                    updatedAt: new Date().toISOString()
+                });
             }
 
             const materialsUsed = [];
@@ -412,16 +520,8 @@ router.post("/productions", async (req, res) => {
 
             for (let i = 0; i < materials.length; i++) {
                 const material = materials[i];
-                const materialSnap = materialSnaps[i];
-
-                if (!materialSnap.exists) {
-                    const error = new Error(
-                        `Raw Material not found: ${material.materialId}`
-                    );
-                    error.statusCode = 404;
-                    throw error;
-                }
-
+                const materialId = clean(material.materialId);
+                const materialSnap = materialSnapsById.get(materialId);
                 const materialData = materialSnap.data();
 
                 const quantityPerUnit =
@@ -429,19 +529,15 @@ router.post("/productions", async (req, res) => {
 
                 const recipeUnit =
                     normalizeUnit(material.unit || materialData.unit || "");
-
                 const stockUnit =
                     normalizeUnit(materialData.unit || material.unit || "");
 
-                const recipeFamily =
-                    getUnitFamily(recipeUnit);
-
-                const stockFamily =
-                    getUnitFamily(stockUnit);
+                const recipeFamily = getUnitFamily(recipeUnit);
+                const stockFamily = getUnitFamily(stockUnit);
 
                 if (!recipeFamily || !stockFamily) {
                     const error = new Error(
-                        `Unsupported unit for Raw Material: ${materialData.materialName || material.materialId}`
+                        `Unsupported unit for Raw Material: ${materialData.materialName || materialId}`
                     );
                     error.statusCode = 400;
                     throw error;
@@ -449,7 +545,7 @@ router.post("/productions", async (req, res) => {
 
                 if (!isCompatible(recipeUnit, stockUnit)) {
                     const error = new Error(
-                        `Incompatible units for material ${material.materialId}: ${recipeUnit} → ${stockUnit}`
+                        `Incompatible units for material ${materialId}: ${recipeUnit} → ${stockUnit}`
                     );
                     error.statusCode = 400;
                     throw error;
@@ -457,124 +553,122 @@ router.post("/productions", async (req, res) => {
 
                 const requiredRecipeQuantity =
                     quantityPerUnit * quantity;
-
-                const requiredStockQuantity =
-                    convert(
-                        requiredRecipeQuantity,
-                        recipeUnit,
-                        stockUnit,
-                        recipeFamily
-                    );
+                const requiredStockQuantity = convert(
+                    requiredRecipeQuantity,
+                    recipeUnit,
+                    stockUnit,
+                    recipeFamily
+                );
 
                 const previousStock =
-                    Number(materialData.stock || 0);
+                    materialStockRunning.get(materialId);
 
-                if (previousStock < requiredStockQuantity) {
+                if (
+                    !Number.isFinite(requiredStockQuantity) ||
+                    requiredStockQuantity <= 0 ||
+                    previousStock < requiredStockQuantity
+                ) {
                     const error = new Error(
-                        `Insufficient stock for Raw Material: ${materialData.materialName || material.materialId}`
+                        `Insufficient or invalid stock for Raw Material: ${materialData.materialName || materialId}`
                     );
                     error.statusCode = 409;
                     throw error;
                 }
 
                 const trackedBatches =
-                    materialBatchDocs[i] || [];
+                    trackedBatchesByMaterial.get(materialId) || [];
 
                 let batchAllocations = [];
-                let unitCost =
-                    Number(materialData.unitCost || 0);
-                let totalValue =
-                    requiredStockQuantity * unitCost;
+                let unitCost = 0;
+                let totalValue = 0;
 
-                if (trackedBatches.length > 0) {
+                if (trackedBatches.length === 0) {
+                    const error = new Error(
+                        `No FIFO batches found for Raw Material: ${materialData.materialName || materialId}`
+                    );
+                    error.statusCode = 409;
+                    throw error;
+                }
+
+                {
                     const fifoResult = allocateAvailableFIFO(
                         trackedBatches,
                         requiredStockQuantity
                     );
 
-                    batchAllocations =
-                        fifoResult.allocations.map(allocation => ({
-                            batchId: allocation.batchId,
-                            allocatedQuantity:
-                                allocation.allocatedQuantity,
-                            unit: normalizeUnit(
-                                allocation.unit || stockUnit
-                            ),
-                            unitCost: allocation.unitCost,
-                            allocationCost:
-                                allocation.allocationCost
-                        }));
+                    batchAllocations = fifoResult.allocations.map(allocation => ({
+                        batchId: allocation.batchId,
+                        allocatedQuantity: allocation.allocatedQuantity,
+                        unit: normalizeUnit(allocation.unit || stockUnit),
+                        unitCost: allocation.unitCost,
+                        allocationCost: allocation.allocationCost
+                    }));
 
                     totalValue = fifoResult.totalCost;
 
                     for (const allocation of fifoResult.allocations) {
-                        const batchRef = db
-                            .collection("materialBatches")
-                            .doc(allocation.batchId);
-
-                        const batchDoc =
-                            trackedBatches.find(
-                                batch =>
-                                    batch.batchId ===
-                                    allocation.batchId
-                            );
+                        const batchId = allocation.batchId;
+                        const batchDoc = trackedBatches.find(
+                            batch => batch.batchId === batchId
+                        );
 
                         if (!batchDoc) {
                             const error = new Error(
-                                `FIFO Batch not found: ${allocation.batchId}`
+                                `FIFO Batch not found: ${batchId}`
                             );
                             error.statusCode = 409;
                             throw error;
                         }
 
-                        const batchAvailable =
-                            Number(batchDoc.availableQuantity);
-
-                        const newBatchQuantity =
-                            batchAvailable -
-                            allocation.allocatedQuantity;
+                        const available = Number(batchDoc.availableQuantity);
+                        const reserved = Number(batchDoc.reservedQuantity ?? 0);
+                        const allocated = Number(allocation.allocatedQuantity);
+                        const remainingAvailable = available - allocated;
 
                         if (
-                            !Number.isFinite(batchAvailable) ||
-                            newBatchQuantity < 0
+                            !Number.isFinite(available) ||
+                            !Number.isFinite(reserved) ||
+                            !Number.isFinite(allocated) ||
+                            allocated <= 0 ||
+                            remainingAvailable < reserved
                         ) {
                             const error = new Error(
-                                `Invalid Batch available quantity: ${allocation.batchId}`
+                                `Invalid FIFO Batch quantity: ${batchId}`
                             );
                             error.statusCode = 409;
                             throw error;
                         }
 
-                        transaction.update(batchRef, {
-                            availableQuantity:
-                                newBatchQuantity,
+                        batchDoc.availableQuantity = remainingAvailable;
+
+                        batchUpdates.set(batchId, {
+                            ref: db.collection("materialBatches").doc(batchId),
+                            availableQuantity: remainingAvailable,
                             status:
-                                newBatchQuantity === 0 &&
-                                Number(batchDoc.reservedQuantity ?? 0) === 0
+                                remainingAvailable === 0 && reserved === 0
                                     ? "depleted"
-                                    : "available",
-                            updatedAt:
-                                new Date().toISOString()
+                                    : "available"
                         });
                     }
+
+                    unitCost = totalValue / requiredStockQuantity;
                 }
 
                 const remainingStock =
                     previousStock - requiredStockQuantity;
 
+                materialStockRunning.set(materialId, remainingStock);
+                materialUpdates.set(materialId, {
+                    ref: materialRefsById.get(materialId),
+                    stock: remainingStock
+                });
+
                 const movementRef =
                     db.collection("stockMovements").doc();
 
-                const materialRef = materialRefs[i];
-
-                transaction.update(materialRef, {
-                    stock: remainingStock,
-                    updatedAt: new Date().toISOString()
-                });
-
                 transaction.set(movementRef, {
                     itemType: "rawMaterial",
-                    itemId: material.materialId,
+                    itemId: materialId,
                     itemName:
                         materialData.materialName ||
                         material.materialName ||
@@ -586,7 +680,7 @@ router.post("/productions", async (req, res) => {
                     remainingStock,
                     unit: stockUnit,
                     recipeQuantity: requiredRecipeQuantity,
-                    recipeUnit: recipeUnit,
+                    recipeUnit,
                     unitCost,
                     totalValue,
                     referenceId: productionRef.id,
@@ -595,7 +689,7 @@ router.post("/productions", async (req, res) => {
                 });
 
                 materialsUsed.push({
-                    materialId: material.materialId,
+                    materialId,
                     materialName:
                         materialData.materialName ||
                         material.materialName ||
@@ -611,13 +705,28 @@ router.post("/productions", async (req, res) => {
                 });
 
                 stockChanges.push({
-                    materialId: material.materialId,
+                    materialId,
                     previousStock,
                     consumed: requiredStockQuantity,
                     remainingStock
                 });
 
                 movementIds.push(movementRef.id);
+            }
+
+            for (const update of materialUpdates.values()) {
+                transaction.update(update.ref, {
+                    stock: update.stock,
+                    updatedAt: new Date().toISOString()
+                });
+            }
+
+            for (const update of batchUpdates.values()) {
+                transaction.update(update.ref, {
+                    availableQuantity: update.availableQuantity,
+                    status: update.status,
+                    updatedAt: new Date().toISOString()
+                });
             }
 
             const currentFinishedStock =
@@ -637,14 +746,24 @@ router.post("/productions", async (req, res) => {
             const remainingFinishedStock =
                 currentFinishedStock + quantity;
 
-            const totalCost = materialsUsed.reduce(
+            const materialCost = materialsUsed.reduce(
                 (total, material) =>
                     total + Number(material.totalValue || 0),
                 0
             );
 
-            const unitCost =
-                quantity > 0 ? totalCost / quantity : 0;
+            const totalCost = calculateProductionBaseCost({
+                materialCost,
+                laborCost,
+                designCost,
+                specialCosts
+            });
+
+            const unitCost = totalCost / quantity;
+            const pricing = calculatePricing(unitCost, pricingConfig, { productId });
+
+            const expectedSellingPrice = pricing.finalPrice;
+            const expectedProfit = pricing.netProfit * quantity;
 
             const finishedUnitCost = unitCost;
             const finishedTotalValue = totalCost;
@@ -680,10 +799,6 @@ router.post("/productions", async (req, res) => {
 
             const now = new Date().toISOString();
 
-            const expectedSellingPrice =
-                Number(productData.sellPrice || 0);
-              const expectedProfit = (expectedSellingPrice * quantity) - totalCost;
-
             const productionData = {
                 productionId: productionRef.id,
                 sourceType,
@@ -693,12 +808,12 @@ router.post("/productions", async (req, res) => {
                     productData.productName ||
                     orderData.productName ||
                     "",
-                  ...(sourceType === "customer_order" ? {
-                      customer: {
-                          name: clean(orderData.customerName),
-                          phone: clean(orderData.phone)
-                      }
-                  } : {}),
+                ...(sourceType === "customer_order" ? {
+                    customer: {
+                        name: clean(orderData.customerName),
+                        phone: clean(orderData.phone)
+                    }
+                } : {}),
                 quantity,
                 recipeId: recipeDoc.id,
                 recipeVersion:
@@ -707,11 +822,15 @@ router.post("/productions", async (req, res) => {
                 stockChanges,
                 movementIds,
                 productionDate,
-                  totalCost,
-                  unitCost,
-                  expectedSellingPrice,
-                  expectedProfit,
-
+                materialCost,
+                laborCost,
+                designCost,
+                specialCosts,
+                totalCost,
+                unitCost,
+                expectedSellingPrice,
+                expectedProfit,
+                pricingSnapshot: pricing,
                 status: "completed",
                 createdAt: now,
                 updatedAt: now
@@ -845,21 +964,44 @@ router.patch("/productions/:id/void", async (req, res) => {
                     ? production.movementIds
                     : [];
 
-            if (movementIds.length < 2) {
+            if (
+                movementIds.length !== materialsUsed.length + 1 ||
+                movementIds.some(id => !clean(id)) ||
+                new Set(movementIds.map(id => clean(id))).size !== movementIds.length
+            ) {
                 const error = new Error(
-                    "Production stock movement data is incomplete"
+                    "Production stock movement data is incomplete or duplicated"
                 );
                 error.statusCode = 409;
                 throw error;
             }
 
-            const materialRefs = materialsUsed.map((material) =>
-                db.collection("rawMaterials").doc(
-                    clean(material.materialId)
-                )
+            const materialIds = materialsUsed.map(material =>
+                clean(material.materialId)
             );
 
-            const movementRefs = movementIds.map((movementId) =>
+            if (materialIds.some(id => !id)) {
+                const error = new Error(
+                    "Production contains invalid material IDs"
+                );
+                error.statusCode = 409;
+                throw error;
+            }
+
+            const uniqueMaterialIds = [...new Set(materialIds)];
+
+            const materialRefsById = new Map(
+                uniqueMaterialIds.map(materialId => [
+                    materialId,
+                    db.collection("rawMaterials").doc(materialId)
+                ])
+            );
+
+            const materialRefs = uniqueMaterialIds.map(materialId =>
+                materialRefsById.get(materialId)
+            );
+
+            const movementRefs = movementIds.map(movementId =>
                 db.collection("stockMovements").doc(clean(movementId))
             );
 
@@ -897,6 +1039,13 @@ router.patch("/productions/:id/void", async (req, res) => {
 
             const materialSnapshots =
                 snapshots.slice(1, 1 + materialRefs.length);
+
+            const materialSnapshotsById = new Map(
+                uniqueMaterialIds.map((materialId, index) => [
+                    materialId,
+                    materialSnapshots[index]
+                ])
+            );
 
             const movementStartIndex =
                 1 + materialRefs.length;
@@ -997,51 +1146,50 @@ router.patch("/productions/:id/void", async (req, res) => {
             }
 
             const reversalMovementIds = [];
+            const materialStockRunning = new Map();
+            const materialUpdates = new Map();
+            const batchAvailableRunning = new Map();
+            const batchUpdates = new Map();
 
-            for (let i = 0; i < materialsUsed.length; i++) {
-                const material = materialsUsed[i];
-                const materialSnap = materialSnapshots[i];
+            for (const materialId of uniqueMaterialIds) {
+                const materialSnap = materialSnapshotsById.get(materialId);
 
-                if (!clean(material.materialId)) {
+                if (!materialSnap || !materialSnap.exists) {
                     const error = new Error(
-                        "Production contains invalid material ID"
-                    );
-                    error.statusCode = 409;
-                    throw error;
-                }
-
-                if (!materialSnap.exists) {
-                    const error = new Error(
-                        `Raw Material not found: ${material.materialId}`
+                        `Raw Material not found: ${materialId}`
                     );
                     error.statusCode = 404;
                     throw error;
                 }
 
-                const materialData = materialSnap.data();
-                const currentStock =
-                    Number(materialData.stock || 0);
+                const stock = Number(materialSnap.data().stock ?? 0);
 
-                const reversalQuantity =
-                    Number(material.quantity || 0);
-
-                if (
-                    !Number.isFinite(currentStock) ||
-                    currentStock < 0
-                ) {
+                if (!Number.isFinite(stock) || stock < 0) {
                     const error = new Error(
-                        `Raw Material stock is invalid: ${material.materialId}`
+                        `Raw Material stock is invalid: ${materialId}`
                     );
                     error.statusCode = 409;
                     throw error;
                 }
+
+                materialStockRunning.set(materialId, stock);
+            }
+
+            for (let i = 0; i < materialsUsed.length; i++) {
+                const material = materialsUsed[i];
+                const materialId = clean(material.materialId);
+                const materialSnap = materialSnapshotsById.get(materialId);
+                const materialData = materialSnap.data();
+
+                const currentStock = materialStockRunning.get(materialId);
+                const reversalQuantity = Number(material.quantity);
 
                 if (
                     !Number.isFinite(reversalQuantity) ||
                     reversalQuantity <= 0
                 ) {
                     const error = new Error(
-                        `Invalid reversal quantity for material: ${material.materialId}`
+                        `Invalid reversal quantity for material: ${materialId}`
                     );
                     error.statusCode = 409;
                     throw error;
@@ -1059,7 +1207,7 @@ router.patch("/productions/:id/void", async (req, res) => {
 
                     if (!batchId) {
                         const error = new Error(
-                            `Invalid FIFO batch ID for material: ${material.materialId}`
+                            `Invalid FIFO batch ID for material: ${materialId}`
                         );
                         error.statusCode = 409;
                         throw error;
@@ -1076,8 +1224,7 @@ router.patch("/productions/:id/void", async (req, res) => {
                         throw error;
                     }
 
-                    const batchIndex =
-                        batchIds.indexOf(batchId);
+                    const batchIndex = batchIds.indexOf(batchId);
 
                     if (batchIndex === -1) {
                         const error = new Error(
@@ -1087,10 +1234,9 @@ router.patch("/productions/:id/void", async (req, res) => {
                         throw error;
                     }
 
-                    const batchSnap =
-                        batchSnapshots[batchIndex];
+                    const batchSnap = batchSnapshots[batchIndex];
 
-                    if (!batchSnap.exists) {
+                    if (!batchSnap || !batchSnap.exists) {
                         const error = new Error(
                             `FIFO batch not found: ${batchId}`
                         );
@@ -1102,7 +1248,7 @@ router.patch("/productions/:id/void", async (req, res) => {
 
                     if (
                         clean(batchData.batchId) !== batchId ||
-                        clean(batchData.materialId) !== clean(material.materialId)
+                        clean(batchData.materialId) !== materialId
                     ) {
                         const error = new Error(
                             `FIFO batch/material mismatch: ${batchId}`
@@ -1111,64 +1257,62 @@ router.patch("/productions/:id/void", async (req, res) => {
                         throw error;
                     }
 
-                    const availableQuantity =
-                        Number(batchData.availableQuantity);
+                    const available =
+                        batchAvailableRunning.has(batchId)
+                            ? batchAvailableRunning.get(batchId)
+                            : Number(batchData.availableQuantity);
+
+                    const reserved =
+                        Number(batchData.reservedQuantity ?? 0);
 
                     if (
-                        !Number.isFinite(availableQuantity) ||
-                        availableQuantity < 0
+                        !Number.isFinite(available) ||
+                        available < 0 ||
+                        !Number.isFinite(reserved) ||
+                        reserved < 0
                     ) {
                         const error = new Error(
-                            `FIFO batch available quantity is invalid: ${batchId}`
+                            `FIFO batch quantity is invalid: ${batchId}`
                         );
                         error.statusCode = 409;
                         throw error;
                     }
+
+                    const restoredAvailable =
+                        available + allocatedQuantity;
+
+                    batchAvailableRunning.set(
+                        batchId,
+                        restoredAvailable
+                    );
+
+                    batchUpdates.set(batchId, {
+                        ref: batchRefs[batchIndex],
+                        availableQuantity: restoredAvailable,
+                        reservedQuantity: reserved,
+                        status:
+                            restoredAvailable === 0 && reserved === 0
+                                ? "depleted"
+                                : "available"
+                    });
                 }
 
-                const newStock =
-                    currentStock + reversalQuantity;
+                const newStock = currentStock + reversalQuantity;
+
+                materialStockRunning.set(materialId, newStock);
+
+                materialUpdates.set(materialId, {
+                    ref: materialRefsById.get(materialId),
+                    stock: newStock
+                });
 
                 const movementRef =
                     db.collection("stockMovements").doc();
 
-                for (const allocation of batchAllocations) {
-                    const batchId = clean(allocation.batchId);
-                    const allocatedQuantity =
-                        Number(allocation.allocatedQuantity);
-
-                    const batchIndex =
-                        batchIds.indexOf(batchId);
-
-                    const batchData =
-                        batchSnapshots[batchIndex].data();
-
-                    const currentAvailable =
-                        Number(batchData.availableQuantity);
-
-                    const restoredAvailable =
-                        currentAvailable + allocatedQuantity;
-
-                    const batchRef =
-                        batchRefs[batchIndex];
-
-                    transaction.update(batchRef, {
-                        availableQuantity: restoredAvailable,
-                        status: "available",
-                        updatedAt: new Date().toISOString()
-                    });
-                }
-
-                transaction.update(materialRefs[i], {
-                    stock: newStock,
-                    updatedAt: new Date().toISOString()
-                });
-
                 transaction.set(movementRef, {
                     itemType: "rawMaterial",
-                    itemId: material.materialId,
-                    itemName:
-                        material.materialName || "",
+                    itemId: materialId,
+                    itemName: material.materialName || "",
                     movementType: "VOID_REVERSAL_IN",
                     sourceType: production.sourceType || "",
                     ...(production.sourceType === "customer_order" && clean(production.orderId)
@@ -1177,16 +1321,15 @@ router.patch("/productions/:id/void", async (req, res) => {
                     quantity: reversalQuantity,
                     previousStock: currentStock,
                     remainingStock: newStock,
-                    unit:
-                        normalizeUnit(materialData.unit || material.unit || ""),
-                    unitCost:
-                        Number(material.unitCost || 0),
-                    totalValue:
-                        Number(material.totalValue || 0),
+                    unit: normalizeUnit(
+                        materialData.unit || material.unit || ""
+                    ),
+                    unitCost: Number(material.unitCost || 0),
+                    totalValue: Number(material.totalValue || 0),
                     ...(batchAllocations.length > 0
                         ? {
                             batchAllocations: batchAllocations.map(
-                                (allocation) => ({
+                                allocation => ({
                                     batchId: clean(allocation.batchId),
                                     allocatedQuantity:
                                         Number(allocation.allocatedQuantity),
@@ -1210,6 +1353,21 @@ router.patch("/productions/:id/void", async (req, res) => {
                 });
 
                 reversalMovementIds.push(movementRef.id);
+            }
+
+            for (const update of materialUpdates.values()) {
+                transaction.update(update.ref, {
+                    stock: update.stock,
+                    updatedAt: new Date().toISOString()
+                });
+            }
+
+            for (const update of batchUpdates.values()) {
+                transaction.update(update.ref, {
+                    availableQuantity: update.availableQuantity,
+                    status: update.status,
+                    updatedAt: new Date().toISOString()
+                });
             }
 
             const finishedNewStock =

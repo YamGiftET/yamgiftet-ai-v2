@@ -1,7 +1,7 @@
 "use strict";
 
 const COLLECTION = "activityAuditLogs";
-const ROLES = new Set(["owner", "manager", "employee", "customer"]);
+const ROLES = new Set(["owner", "manager", "employee", "customer", "system"]);
 const RESULTS = new Set(["success", "denied", "failed"]);
 const SENSITIVE_KEY =
   /(password|token|secret|authorization|cookie|email|phone|address|private.?key)/i;

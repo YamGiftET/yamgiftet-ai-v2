@@ -127,6 +127,29 @@ async function main() {
   assert.equal(txWrites[0].entry.eventType, "order.deleted");
   console.log("PASS: audit entry staged inside transaction");
 
+  const systemResult = await audit.write({
+    actor: { uid: "system:ethiopian-report-scheduler", role: "system" },
+    eventType: "report.period.closed",
+    module: "financial-reports",
+    recordId: "daily-test",
+    metadata: { trigger: "scheduled-close" }
+  });
+
+  assert.equal(systemResult.entry.actorRole, "system");
+  assert.equal(systemResult.entry.actorUid, "system:ethiopian-report-scheduler");
+  console.log("PASS: system audit actor accepted");
+
+  const systemTxResult = audit.writeInTransaction(fakeTransaction, {
+    actor: { uid: "system:ethiopian-report-scheduler", role: "system" },
+    eventType: "report.period.archived",
+    module: "financial-reports",
+    recordId: "monthly-test"
+  });
+
+  assert.equal(systemTxResult.entry.actorRole, "system");
+  assert.equal(txWrites.length, 2);
+  console.log("PASS: system audit actor accepted in transaction");
+
   assert.throws(
     () => audit.writeInTransaction(null, {
       actor: { uid: "x", role: "owner" },
@@ -137,7 +160,7 @@ async function main() {
   );
   console.log("PASS: missing transaction rejected");
 
-  assert.equal(saved.length, 1);
+  assert.equal(saved.length, 2);
   console.log("PASS: rejected entries were not written");
   console.log("ALL ACTIVITY AUDIT TESTS PASSED");
 }

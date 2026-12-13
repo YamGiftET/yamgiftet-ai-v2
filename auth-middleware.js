@@ -164,7 +164,15 @@ function createCentralSecurityMiddleware({ activityAudit, permissionService } = 
         )
       );
 
-      if (routeAllowsEmployee && permissionService &&
+      if (
+        routeAllowsEmployee &&
+        method === "GET" &&
+        pathname === "/api/security/dashboard-access"
+      ) {
+        // Authenticated role bootstrap endpoint; module grants are checked
+        // by the individual business API routes, not by this access lookup.
+        allowed = true;
+      } else if (routeAllowsEmployee && permissionService &&
           typeof permissionService.hasEmployeePermission === "function") {
         try {
           allowed = await permissionService.hasEmployeePermission({

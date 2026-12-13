@@ -522,7 +522,7 @@ function updateClock() {
     $("handoverHistoryPageInfo").textContent = `ገጽ ${history.page} • ${history.handovers.length} መዝገቦች`;
 
     if (history.handovers.length === 0) {
-      body.innerHTML = '<tr><td colspan="5">ለዚህ Reservation Handover History አልተገኘም።</td></tr>';
+      body.innerHTML = '<tr><td colspan="6">ለዚህ Reservation Handover History አልተገኘም።</td></tr>';
     } else {
       body.innerHTML = history.handovers.map((entry) => `
         <tr>
@@ -531,6 +531,14 @@ function updateClock() {
           <td>${escapeHtml(entry.receivedBy || "—")}</td>
           <td>${escapeHtml(entry.handedOverBy || "—")}</td>
           <td>${escapeHtml(entry.notes || "—")}</td>
+          <td>
+            <button
+              class="reservation-btn danger"
+              type="button"
+              data-trash-handover="${escapeHtml(entry.id)}"
+              ${state.writesEnabled ? "" : "disabled"}
+            >ወደ Trash</button>
+          </td>
         </tr>
       `).join("");
     }
@@ -550,7 +558,7 @@ function updateClock() {
 
   history.loading = true;
   const body = $("handoverHistoryTableBody");
-  if (body) body.innerHTML = '<tr><td colspan="5">የርክክብ ታሪክ በመጫን ላይ…</td></tr>';
+  if (body) body.innerHTML = '<tr><td colspan="6">የርክክብ ታሪክ በመጫን ላይ…</td></tr>';
   renderHandoverHistory();
 
   try {
@@ -577,7 +585,7 @@ function updateClock() {
     history.handovers = [];
     history.nextCursor = null;
     if (body) {
-      body.innerHTML = `<tr><td colspan="5">${escapeHtml(error.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="6">${escapeHtml(error.message)}</td></tr>`;
     }
     showNotice(`የርክክብ ታሪክ መጫን አልተቻለም: ${error.message}`, "error");
     return false;
@@ -1362,7 +1370,7 @@ async function loadReservations(options = {}) {
       history.handedOverQuantity = 0;
       $("handoverHistoryReservationId").value = history.reservationId;
       $("handoverHistoryTableBody").innerHTML =
-        '<tr><td colspan="5">History ለማየት History አሳይን ይጫኑ።</td></tr>';
+        '<tr><td colspan="6">History ለማየት History አሳይን ይጫኑ።</td></tr>';
       renderHandoverHistory();
 
       const audit = state.auditHistory;
@@ -1400,6 +1408,40 @@ async function loadReservations(options = {}) {
 
     $("nextHandoverHistoryPageBtn")?.addEventListener("click", nextHandoverHistoryPage);
     $("previousHandoverHistoryPageBtn")?.addEventListener("click", previousHandoverHistoryPage);
+
+    $("handoverHistoryTableBody")?.addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-trash-handover]");
+      if (!button) return;
+
+      if (!state.writesEnabled) {
+        showNotice("Backend Firestore Writes ዝግ ናቸው።", "error");
+        return;
+      }
+
+      const history = state.handoverHistory;
+      const reservationId = history.reservationId;
+      const handoverId = button.dataset.trashHandover;
+
+      if (!reservationId || !handoverId) {
+        showNotice("Reservation ወይም Handover ID አልተገኘም።", "error");
+        return;
+      }
+
+      if (!window.confirm("ይህን የHandover History መዝገብ ብቻ ወደ Universal Trash ማስገባት ያረጋግጡ።")) return;
+
+      button.disabled = true;
+      try {
+        await api(
+          `/stock-reservations/${encodeURIComponent(reservationId)}/handovers/${encodeURIComponent(handoverId)}/trash`,
+          { method: "POST", body: {} }
+        );
+        showNotice("የHandover History መዝገብ ወደ Universal Trash ተዛውሯል።", "success");
+        await loadHandoverHistory({ quiet: true });
+      } catch (error) {
+        button.disabled = false;
+        showNotice(error.message || "Handover History Trash አልተሳካም።", "error");
+      }
+    });
 
     $("loadAuditHistoryBtn")?.addEventListener("click", async () => {
       const history = state.auditHistory;

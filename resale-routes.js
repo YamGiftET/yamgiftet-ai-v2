@@ -8,6 +8,8 @@ const path = require("path");
 const fs = require("fs");
 const { handleSupplierReceiptUpload } = require("./suppliers-routes");
 const { allocateFIFO, allocateAvailableFIFO } = require("./fifo-engine");
+const { calculatePricing, normalizePricingConfig, roundMoney } = require("./pricing-engine");
+const { moveResaleHistoryToUniversalTrash } = require("./trash-helper");
 
 /* =========================================================
    YamGiftET AI v2 — BUY & RESELL API
@@ -149,14 +151,34 @@ router.post("/resale-products", async (req, res) => {
 /* LIST RESALE PRODUCTS */
 router.get("/resale-products", async (req, res) => {
     try {
-        const snapshot = await db.collection("resaleProducts")
-            .orderBy("createdAt", "desc")
-            .get();
+        const [snapshot, pricingConfigSnap] = await Promise.all([
+            db.collection("resaleProducts").orderBy("createdAt", "desc").get(),
+            db.collection("pricingSettings").doc("current").get()
+        ]);
 
-        const products = snapshot.docs.map(doc => ({
-            ...doc.data(),
-            id: doc.id
-        }));
+        const pricingConfig = normalizePricingConfig(
+            pricingConfigSnap.exists ? pricingConfigSnap.data() : undefined
+        );
+
+        const products = snapshot.docs.map(doc => {
+            const product = doc.data() || {};
+            const unitCost = Number(product.unitCost);
+            let calculatedSellPrice = null;
+
+            if (Number.isFinite(unitCost) && unitCost > 0) {
+                calculatedSellPrice = calculatePricing(
+                    unitCost,
+                    pricingConfig,
+                    { productId: doc.id }
+                ).finalPrice;
+            }
+
+            return {
+                ...product,
+                id: doc.id,
+                calculatedSellPrice
+            };
+        });
 
         return res.json({
             success: true,
@@ -730,7 +752,7 @@ router.post(
                 if (idempotencySnap.exists) {
                     const previous = idempotencySnap.data() || {};
 
-                    if (previous.payloadHash !== payloadHash) {
+                    if (previous.payloadHash !== payloadHash && previous.payloadHash !== legacyPayloadHash) {
                         const error = new Error(
                             "ይህ requestId ቀድሞ በተለየ የResale ግዢ መረጃ ተጠቅሟል።"
                         );
@@ -998,6 +1020,31 @@ router.post(
 
 
 
+
+/* MOVE RESALE PURCHASE HISTORY TO UNIVERSAL TRASH — OWNER ONLY */
+router.post("/resale-purchases/:id/trash", async (req, res) => {
+    try {
+        const result = await moveResaleHistoryToUniversalTrash({
+            id: req.params.id,
+            recordKind: "purchase",
+            actor: { uid: req.user?.uid, role: req.user?.role }
+        });
+        return res.json(result);
+    } catch (error) {
+        console.error("Resale Purchase History Trash Error:", error);
+        const status = error.message === "RESALE_HISTORY_TRASH_OWNER_ONLY" ? 403
+            : error.message?.includes("አልተገኘም") ? 404
+            : error.message?.includes("አስቀድሞ") ? 409
+            : error.message?.includes("ትክክል") ? 400
+            : 500;
+        return res.status(status).json({
+            success: false,
+            error: status === 500 ? "የግዢ ታሪኩን ወደ Trash ማስገባት አልተቻለም።" : error.message
+        });
+    }
+});
+
+
 /* LIST RESALE PURCHASE HISTORY — READ ONLY */
 router.get("/resale-purchases", async (req, res) => {
     try {
@@ -1005,10 +1052,12 @@ router.get("/resale-purchases", async (req, res) => {
             .orderBy("createdAt", "desc")
             .get();
 
-        const purchases = snapshot.docs.map(doc => ({
-            ...doc.data(),
-            id: doc.id
-        }));
+        const purchases = snapshot.docs
+            .filter(doc => (doc.data() || {}).historyHidden !== true)
+            .map(doc => ({
+                ...doc.data(),
+                id: doc.id
+            }));
 
         return res.json({
             success: true,
@@ -1131,39 +1180,39 @@ router.post("/resale-products/:id/sales", async (req, res) => {
 
         const quantity = positiveInteger(body.quantity, "የሽያጭ ብዛት");
 
-        if (
-            typeof body.salePrice === "boolean" ||
-            body.salePrice === null ||
-            body.salePrice === undefined ||
-            (typeof body.salePrice === "string" && !body.salePrice.trim())
-        ) {
-            return res.status(400).json({
-                success: false,
-                error: "የአንድ pcs የሽያጭ ዋጋ ያስፈልጋል።"
-            });
-        }
+        let legacySalePrice = null;
+        let legacyTotalSales = null;
 
-        const salePriceInput = Number(body.salePrice);
-        if (!Number.isFinite(salePriceInput) || salePriceInput <= 0) {
-            return res.status(400).json({
-                success: false,
-                error: "የሽያጭ ዋጋ ከ0 በላይ መሆን አለበት።"
-            });
-        }
+        if (Object.prototype.hasOwnProperty.call(body, "salePrice")) {
+            if (
+                typeof body.salePrice === "boolean" ||
+                body.salePrice === null ||
+                body.salePrice === undefined ||
+                (typeof body.salePrice === "string" && !body.salePrice.trim())
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    error: "የቀድሞ የሽያጭ ጥያቄ ዋጋ መረጃ ልክ አይደለም።"
+                });
+            }
 
-        const salePrice = Math.round(
-            (salePriceInput + Number.EPSILON) * 100
-        ) / 100;
+            const legacyPriceInput = Number(body.salePrice);
+            if (!Number.isFinite(legacyPriceInput) || legacyPriceInput <= 0) {
+                return res.status(400).json({
+                    success: false,
+                    error: "የቀድሞ የሽያጭ ዋጋ መረጃ ልክ አይደለም።"
+                });
+            }
 
-        const totalSales = Math.round(
-            (quantity * salePrice + Number.EPSILON) * 100
-        ) / 100;
+            legacySalePrice = roundMoney(legacyPriceInput);
+            legacyTotalSales = roundMoney(quantity * legacySalePrice);
 
-        if (!Number.isFinite(totalSales) || totalSales <= 0) {
-            return res.status(400).json({
-                success: false,
-                error: "የሽያጭ ጠቅላላ ዋጋ ልክ አይደለም።"
-            });
+            if (!Number.isFinite(legacyTotalSales) || legacyTotalSales <= 0) {
+                return res.status(400).json({
+                    success: false,
+                    error: "የቀድሞ የሽያጭ ጠቅላላ ዋጋ ልክ አይደለም።"
+                });
+            }
         }
 
         const saleDate = body.saleDate === undefined
@@ -1215,45 +1264,21 @@ router.post("/resale-products/:id/sales", async (req, res) => {
             });
         }
 
-        const receivedInput = receivedWasProvided
-            ? Number(body.received)
-            : totalSales;
+        const receivedInput = receivedWasProvided ? Number(body.received) : null;
 
-        if (!Number.isFinite(receivedInput) || receivedInput < 0) {
+        if (
+            receivedWasProvided &&
+            (!Number.isFinite(receivedInput) || receivedInput < 0)
+        ) {
             return res.status(400).json({
                 success: false,
                 error: "የተቀበለው ክፍያ ከ0 በታች መሆን አይችልም።"
             });
         }
 
-        const received = Math.round(
-            (receivedInput + Number.EPSILON) * 100
-        ) / 100;
-
-        if (!Number.isFinite(received) || received < 0) {
-            return res.status(400).json({
-                success: false,
-                error: "የተቀበለው ክፍያ ከrounding በኋላ ልክ አይደለም።"
-            });
-        }
-
-        if (received > totalSales) {
-            return res.status(400).json({
-                success: false,
-                error: "የተቀበለው ክፍያ ከሽያጩ ጠቅላላ ዋጋ መብለጥ አይችልም።"
-            });
-        }
-
-        const receivable = Math.round(
-            (totalSales - received + Number.EPSILON) * 100
-        ) / 100;
-
-        if (!Number.isFinite(receivable) || receivable < 0) {
-            return res.status(400).json({
-                success: false,
-                error: "የሚቀረው ክፍያ ስሌት ልክ አይደለም።"
-            });
-        }
+        const receivedInputRounded = receivedWasProvided
+            ? roundMoney(receivedInput)
+            : null;
 
         const now = new Date().toISOString();
         const productRef = db.collection("resaleProducts").doc(productId);
@@ -1271,9 +1296,8 @@ router.post("/resale-products/:id/sales", async (req, res) => {
             operation: "RESALE_SALE",
             productId,
             quantity,
-            salePrice,
             saleDate,
-            received,
+            received: receivedWasProvided ? receivedInputRounded : null,
             notes
         };
 
@@ -1281,6 +1305,28 @@ router.post("/resale-products/:id/sales", async (req, res) => {
             .createHash("sha256")
             .update(JSON.stringify(payload), "utf8")
             .digest("hex");
+
+        let legacyPayloadHash = null;
+        if (legacySalePrice !== null) {
+            const legacyReceived = receivedWasProvided
+                ? receivedInputRounded
+                : legacyTotalSales;
+
+            const legacyPayload = {
+                operation: "RESALE_SALE",
+                productId,
+                quantity,
+                salePrice: legacySalePrice,
+                saleDate,
+                received: legacyReceived,
+                notes
+            };
+
+            legacyPayloadHash = crypto
+                .createHash("sha256")
+                .update(JSON.stringify(legacyPayload), "utf8")
+                .digest("hex");
+        }
 
         const saleRef = db.collection("resaleSales").doc();
         const movementRef = db.collection("stockMovements").doc();
@@ -1292,7 +1338,10 @@ router.post("/resale-products/:id/sales", async (req, res) => {
             if (idempotencySnap.exists) {
                 const previous = idempotencySnap.data() || {};
 
-                if (previous.payloadHash !== payloadHash) {
+                if (
+                    previous.payloadHash !== payloadHash &&
+                    previous.payloadHash !== legacyPayloadHash
+                ) {
                     const error = new Error(
                         "ይህ requestId ቀድሞ በተለየ የResale ሽያጭ መረጃ ተጠቅሟል።"
                     );
@@ -1324,6 +1373,51 @@ router.post("/resale-products/:id/sales", async (req, res) => {
 
             if (product.status !== "active") {
                 const error = new Error("ይህ Resale ምርት ንቁ አይደለም።");
+                error.statusCode = 409;
+                throw error;
+            }
+
+            const pricingBaseCost = Number(product.unitCost);
+            if (!Number.isFinite(pricingBaseCost) || pricingBaseCost <= 0) {
+                const error = new Error("የResale ምርቱ የመጨረሻ የግዢ ወጪ ልክ አይደለም።");
+                error.statusCode = 409;
+                throw error;
+            }
+
+            const pricingConfigSnap = await transaction.get(
+                db.collection("pricingSettings").doc("current")
+            );
+            const pricingConfig = normalizePricingConfig(
+                pricingConfigSnap.exists ? pricingConfigSnap.data() : undefined
+            );
+            const pricingResult = calculatePricing(
+                pricingBaseCost,
+                pricingConfig,
+                { productId }
+            );
+
+            const salePrice = roundMoney(pricingResult.finalPrice);
+            const totalSales = roundMoney(quantity * salePrice);
+
+            if (!Number.isFinite(totalSales) || totalSales <= 0) {
+                const error = new Error("የተሰላው የሽያጭ ጠቅላላ ዋጋ ልክ አይደለም።");
+                error.statusCode = 409;
+                throw error;
+            }
+
+            const received = receivedWasProvided
+                ? receivedInputRounded
+                : totalSales;
+
+            if (!Number.isFinite(received) || received < 0 || received > totalSales) {
+                const error = new Error("የተቀበለው ክፍያ ከሽያጩ ጠቅላላ ዋጋ መብለጥ አይችልም።");
+                error.statusCode = 400;
+                throw error;
+            }
+
+            const receivable = roundMoney(totalSales - received);
+            if (!Number.isFinite(receivable) || receivable < 0) {
+                const error = new Error("የሚቀረው ክፍያ ስሌት ልክ አይደለም።");
                 error.statusCode = 409;
                 throw error;
             }
@@ -1635,6 +1729,31 @@ router.post("/resale-products/:id/sales", async (req, res) => {
 });
 
 
+
+/* MOVE RESALE SALE HISTORY TO UNIVERSAL TRASH — OWNER ONLY */
+router.post("/resale-sales/:id/trash", async (req, res) => {
+    try {
+        const result = await moveResaleHistoryToUniversalTrash({
+            id: req.params.id,
+            recordKind: "sale",
+            actor: { uid: req.user?.uid, role: req.user?.role }
+        });
+        return res.json(result);
+    } catch (error) {
+        console.error("Resale Sales History Trash Error:", error);
+        const status = error.message === "RESALE_HISTORY_TRASH_OWNER_ONLY" ? 403
+            : error.message?.includes("አልተገኘም") ? 404
+            : error.message?.includes("አስቀድሞ") ? 409
+            : error.message?.includes("ትክክል") ? 400
+            : 500;
+        return res.status(status).json({
+            success: false,
+            error: status === 500 ? "የሽያጭ ታሪኩን ወደ Trash ማስገባት አልተቻለም።" : error.message
+        });
+    }
+});
+
+
 /* LIST RESALE SALES FOR ONE PRODUCT — READ ONLY */
 router.get("/resale-products/:id/sales", async (req, res) => {
     try {
@@ -1651,10 +1770,12 @@ router.get("/resale-products/:id/sales", async (req, res) => {
             .where("productId", "==", productId)
             .get();
 
-        const sales = snapshot.docs.map(doc => ({
-            ...doc.data(),
-            id: doc.id
-        }));
+        const sales = snapshot.docs
+            .filter(doc => (doc.data() || {}).historyHidden !== true)
+            .map(doc => ({
+                ...doc.data(),
+                id: doc.id
+            }));
 
         sales.sort((a, b) =>
             String(b.createdAt || "").localeCompare(String(a.createdAt || ""))

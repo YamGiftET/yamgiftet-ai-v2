@@ -536,6 +536,224 @@ body.yam-dashboard-overview-visible #yamManagementAI {
   .yam-user-management-card strong { font-size: 16px; }
 }
 
+
+/* Ethiopian financial reports inside existing dashboard stats */
+.yam-financial-reports {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin-top: 12px;
+    padding: 18px;
+    border: 1px solid #dbe3ee;
+    border-radius: 18px;
+    background: #fff;
+    color: #172033;
+}
+.yam-financial-reports-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+.yam-financial-reports-header h3 {
+    margin: 0;
+    font-size: 18px;
+}
+.yam-financial-reports button {
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    padding: 8px 12px;
+    background: #f8fafc;
+    color: #172033;
+    cursor: pointer;
+}
+.yam-report-group { margin-top: 18px; }
+.yam-report-group h4 { margin: 0 0 10px; font-size: 15px; }
+.yam-report-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+    gap: 10px;
+}
+.yam-report-card {
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid #e2e8f0;
+    border-radius: 13px;
+    background: #f8fafc;
+}
+.yam-report-card h5 { margin: 0 0 5px; font-size: 14px; }
+.yam-report-status {
+    display: block;
+    margin-bottom: 10px;
+    color: #64748b;
+    font-size: 12px;
+}
+.yam-report-metrics {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+}
+.yam-report-metric small {
+    display: block;
+    color: #64748b;
+    font-size: 11px;
+}
+.yam-report-metric strong {
+    display: block;
+    margin-top: 3px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.yam-report-empty, .yam-report-message {
+    color: #64748b;
+    font-size: 13px;
+}
+.yam-report-expense-details {
+    margin-top: 12px;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 9px;
+}
+.yam-report-expense-details summary {
+    cursor: pointer;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 5px 0;
+}
+.yam-report-expense-content {
+    margin-top: 9px;
+    font-size: 12px;
+}
+.yam-report-expense-content h6 {
+    margin: 12px 0 6px;
+    font-size: 12px;
+}
+.yam-report-expense-row,
+.yam-report-expense-category,
+.yam-report-expense-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid #e2e8f0;
+}
+.yam-report-expense-category {
+    background: #f1f5f9;
+    padding: 7px;
+    border-radius: 7px;
+}
+.yam-report-expense-item small {
+    display: block;
+    margin-top: 2px;
+    color: #64748b;
+}
+.yam-report-expense-note {
+    margin: 10px 0 0;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+
+/* Owner Pricing Configuration */
+.yam-pricing-config-card {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 108px;
+  box-sizing: border-box;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  text-align: left;
+  color: #fff;
+  border: 1px solid rgba(245,158,11,.55);
+  border-radius: 22px;
+  background: linear-gradient(125deg,#78350f,#b45309 58%,#047857);
+  box-shadow: 0 12px 30px rgba(120,53,15,.18);
+  cursor: pointer;
+}
+.yam-pricing-config-card .yam-app-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 60px;
+  width: 60px;
+  height: 60px;
+  border-radius: 17px;
+  background: rgba(255,255,255,.15);
+  font-size: 32px;
+}
+.yam-pricing-config-card strong { font-size: 19px; line-height: 1.5; }
+.yam-pricing-config-card small { color: #fff7ed; font-size: 13px; line-height: 1.7; }
+.yam-pricing-config-panel {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 22px;
+  border: 1px solid #f3d3a0;
+  border-radius: 20px;
+  background: #fffaf1;
+  color: #422006;
+  line-height: 1.7;
+}
+.yam-pricing-config-panel[hidden] { display: none !important; }
+.yam-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 12px;
+}
+.yam-pricing-config-panel label { display: block; min-width: 0; font-weight: 600; }
+.yam-pricing-config-panel input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  margin: 5px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #d6b98d;
+  border-radius: 10px;
+  background: #fff;
+  color: #292524;
+  font: inherit;
+}
+.yam-pricing-config-panel button {
+  min-height: 42px;
+  margin: 6px 4px 6px 0;
+  padding: 9px 15px;
+  border: 1px solid #a16207;
+  border-radius: 10px;
+  background: #92400e;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+.yam-pricing-config-panel button:disabled { opacity: .55; cursor: wait; }
+.yam-pricing-category {
+  display: grid;
+  grid-template-columns: minmax(110px,1fr) minmax(130px,2fr) minmax(90px,.7fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding: 12px;
+  margin: 10px 0;
+  border: 1px solid #ead7b9;
+  border-radius: 12px;
+  background: white;
+}
+.yam-pricing-category button { background: #991b1b; border-color: #991b1b; }
+.yam-pricing-message-error { color: #b91c1c; font-weight: 700; }
+.yam-pricing-message-success { color: #166534; font-weight: 700; }
+@media(max-width:650px) {
+  .yam-pricing-grid { grid-template-columns: 1fr; gap: 4px; }
+  .yam-pricing-category { grid-template-columns: 1fr 1fr; }
+  .yam-pricing-config-panel { padding: 15px 12px; }
+  .yam-pricing-config-card { padding: 16px 13px; gap: 12px; }
+}
+
 </style>
 </head>
 
@@ -658,6 +876,12 @@ body.yam-dashboard-overview-visible #yamManagementAI {
       <strong>ምርቶች</strong>
       <small>የYamGift ምርቶች</small>
     </button>
+<button class="yam-app-card" type="button"
+  onclick="window.location.href='gift-packages.html'">
+  <span class="yam-app-icon">🎁</span>
+  <strong>የስጦታ ፓኬጆች</strong>
+  <small>የGift Package ዝርዝር</small>
+</button>
 
     <button class="yam-app-card" type="button"
       onclick="window.location.href='resale-products.html'">
@@ -752,6 +976,17 @@ body.yam-dashboard-overview-visible #yamManagementAI {
     </button>
 
 
+
+    <button id="yamPricingConfigCard"
+      class="yam-app-card yam-pricing-config-card yam-security-hidden"
+      type="button" aria-controls="yamPricingConfigPanel" aria-expanded="false">
+      <span class="yam-app-icon">💰</span>
+      <span>
+        <strong>የዋጋ አወጣጥ ማዕከል</strong><br>
+        <small>ወጪዎች • ትርፍ • VAT • አስራት • የስጦታ ሳጥን ዋጋ</small>
+      </span>
+    </button>
+
     <button id="yamUserManagementCard"
       class="yam-app-card yam-user-management-card yam-security-hidden"
       type="button" aria-controls="yamUserManagementPanel" aria-expanded="false">
@@ -789,6 +1024,45 @@ body.yam-dashboard-overview-visible #yamManagementAI {
       <small>ማሳያው ከCentral Security Audit የተመዘገቡ የፈቃድ እምቢታዎችን ብቻ ያሳያል።</small>
     </section>
 
+
+
+    <section id="yamPricingConfigPanel" class="yam-pricing-config-panel" hidden>
+      <h3>💰 የዋጋ አወጣጥ ማዕከል</h3>
+      <p>ይህ ማዕከል የጋራ Pricing Engine የሚጠቀምባቸውን የዋጋ መቼቶች ያስተዳድራል።</p>
+      <p id="yamPricingConfigStatus" role="status" aria-live="polite">መቼቶችን በማምጣት ላይ...</p>
+      <form id="yamPricingConfigForm">
+        <h4>የወጪ ምድቦች</h4>
+        <div id="yamPricingExpenseCategories"></div>
+        <button id="yamPricingAddCategory" type="button">＋ አዲስ የወጪ ምድብ</button>
+
+        <h4>የትርፍና ታክስ መቼቶች</h4>
+        <div class="yam-pricing-grid">
+          <label>የትርፍ መቶኛ (%)
+            <input id="yamPricingProfit" type="number" min="0" max="100" step="0.01" required>
+          </label>
+          <label>VAT (%)
+            <input id="yamPricingVat" type="number" min="0" max="100" step="0.01" required>
+          </label>
+          <label>አስራት ከትርፍ (%)
+            <input id="yamPricingTithe" type="number" min="0" max="100" step="0.01" required>
+          </label>
+        </div>
+
+        <h4>የስጦታ ሳጥን ዋጋዎች (ብር)</h4>
+        <div class="yam-pricing-grid">
+          <label>Small
+            <input id="yamPricingBoxSmall" type="number" min="0" step="0.01" required>
+          </label>
+          <label>Medium
+            <input id="yamPricingBoxMedium" type="number" min="0" step="0.01" required>
+          </label>
+          <label>Large
+            <input id="yamPricingBoxLarge" type="number" min="0" step="0.01" required>
+          </label>
+        </div>
+        <button id="yamPricingSave" type="submit">💾 መቼቶቹን አስቀምጥ</button>
+      </form>
+    </section>
 
     <section id="yamUserManagementPanel" class="yam-user-management-panel" hidden>
       <h3>👤 የመለያ አስተዳደር</h3>
@@ -903,6 +1177,7 @@ body.yam-dashboard-overview-visible #yamManagementAI {
       <strong id="dashboardDelivered">0</strong>
       <small>የተረከቡ ስራዎች</small>
     </div>
+      <div id="yamFinancialReports" class="yam-financial-reports" aria-live="polite"></div>
   </div>
 
 
@@ -979,9 +1254,12 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 </script>
 <script src="js/auth.js"></script>
 <script src="js/ethiopian-calendar.js"></script>
+<script src="js/dashboard-date-time.js"></script>
 <script src="js/products.js"></script>
 <script src="js/dashboard.js?v=20261122-delivery-visible-1"></script>
+<script src="js/dashboard-reports.js"></script>
 <script src="js/security-user-management.js"></script>
+<script src="js/pricing-config-dashboard.js"></script>
 <script src="js/raw-material-expense-dashboard.js"></script>
 <script src="js/management-controller.js"></script>
 <script src="js/management-ai-v2.js"></script>

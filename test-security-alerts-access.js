@@ -47,12 +47,18 @@ security.registerModule("security-alerts-access-test", [{
   permissions: [{ role: "owner", action: "view" }]
 }]);
 
+security.registerModule("security-alerts-delete-access-test", [{
+  method: "DELETE",
+  path: "/api/security/alerts/:id",
+  permissions: [{ role: "owner", action: "delete" }]
+}]);
+
 const { requireCentralSecurity } = require("./auth-middleware");
 
-async function request(token) {
+async function request(token, method = "GET", originalUrl = "/api/security/alerts") {
   const req = {
-    method: "GET",
-    originalUrl: "/api/security/alerts",
+    method,
+    originalUrl,
     headers: token ? { authorization: `Bearer ${token}` } : {}
   };
   const result = { statusCode: 200, body: null, nextCalled: false };
@@ -83,6 +89,43 @@ for (const role of ["manager", "employee", "customer"]) {
 
 test("Unauthenticated request is rejected", async () => {
   const result = await request(null);
+  assert.equal(result.statusCode, 401);
+  assert.equal(result.body.error, "AUTHENTICATION_REQUIRED");
+  assert.equal(result.nextCalled, false);
+});
+
+
+test("Production server registers Security Alert DELETE as Owner-only", () => {
+  assert.ok(
+    source.includes('path: "/api/security/alerts/:id"') &&
+    source.includes('method: "DELETE"') &&
+    source.includes('role: "owner", action: "delete"')
+  );
+});
+
+test("Owner can move a Security Alert to Trash", async () => {
+  const result = await request(
+    "owner", "DELETE", "/api/security/alerts/test-alert-id"
+  );
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.nextCalled, true);
+});
+
+for (const role of ["manager", "employee", "customer"]) {
+  test(`${role} cannot move a Security Alert to Trash`, async () => {
+    const result = await request(
+      role, "DELETE", "/api/security/alerts/test-alert-id"
+    );
+    assert.equal(result.statusCode, 403);
+    assert.equal(result.body.error, "SECURITY_POLICY_NOT_REGISTERED");
+    assert.equal(result.nextCalled, false);
+  });
+}
+
+test("Unauthenticated DELETE request is rejected", async () => {
+  const result = await request(
+    null, "DELETE", "/api/security/alerts/test-alert-id"
+  );
   assert.equal(result.statusCode, 401);
   assert.equal(result.body.error, "AUTHENTICATION_REQUIRED");
   assert.equal(result.nextCalled, false);

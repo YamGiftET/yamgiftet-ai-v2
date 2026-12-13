@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="am">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>የስጦታ ፓኬጆች | YamGiftET</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .gp-page{max-width:1100px;margin:30px auto;padding:20px}
+    .gp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:15px}
+    .gp-card{border:1px solid #ddd;border-radius:14px;padding:18px;background:#fff}
+    .gp-card h2{font-size:19px;color:#075443}
+    .gp-price{font-weight:800;color:#075443}
+    .gp-status{font-size:13px;color:#806020}
+  </style>
+</head>
+<body>
+  <main class="gp-page">
+    <p><a href="dashboard.html">← ወደ Dashboard</a></p>
+    <h1>🎁 የስጦታ ፓኬጆች</h1>
+    <p>የተመዘገቡ ፓኬጆች ዝርዝር — የንባብ ፈቃድ</p>
+    <p id="giftPackageCatalogStatus" role="status">በማምጣት ላይ…</p>
+    <section id="giftPackageCatalog" class="gp-grid"></section>
+
+    <section id="giftPackageHistorySection" hidden style="margin-top:35px">
+      <hr>
+      <h2>📜 የGift Package History (Owner ብቻ)</h2>
+      <p id="giftPackageHistoryStatus" role="status">History በማምጣት ላይ…</p>
+      <p><a href="trash.html">🗑️ Universal Trash ክፈት</a></p>
+      <section id="giftPackageHistory" class="gp-grid"></section>
+    </section>
+  </main>
+  <script src="js/auth-guard.js"></script>
+  <script src="js/gift-packages.js"></script>
+</body>
+</html>

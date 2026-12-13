@@ -4,7 +4,10 @@ const express = require("express");
 const crypto = require("crypto");
 const router = express.Router();
 const { db } = require("./firebase");
-const { moveReservationToUniversalTrash } = require("./trash-helper");
+const {
+  moveReservationToUniversalTrash,
+  moveHandoverHistoryToUniversalTrash
+} = require("./trash-helper");
 
 const {
     getAvailability,
@@ -1697,12 +1700,38 @@ router.get("/stock-reservations/:id/handovers", async (req, res) => {
       query = query.startAfter(new Date(cursor.atMs), cursor.id);
     }
 
-    const snapshot = await query.limit(limitRaw + 1).get();
+    const visibleDocs = [];
+    let scanAfter = null;
+    let exhausted = false;
+    const scanBatchSize = 200;
 
-    const hasMore = snapshot.docs.length > limitRaw;
+    while (visibleDocs.length < limitRaw + 1 && !exhausted) {
+      let batchQuery = query.limit(scanBatchSize);
+      if (scanAfter) batchQuery = batchQuery.startAfter(scanAfter);
+
+      const batch = await batchQuery.get();
+
+      if (!batch.docs.length) {
+        exhausted = true;
+        break;
+      }
+
+      for (const doc of batch.docs) {
+        const data = doc.data() || {};
+        if (data.historyHidden !== true) {
+          visibleDocs.push(doc);
+          if (visibleDocs.length >= limitRaw + 1) break;
+        }
+      }
+
+      scanAfter = batch.docs[batch.docs.length - 1];
+      if (batch.docs.length < scanBatchSize) exhausted = true;
+    }
+
+    const hasMore = visibleDocs.length > limitRaw;
     const pageDocs = hasMore
-      ? snapshot.docs.slice(0, limitRaw)
-      : snapshot.docs;
+      ? visibleDocs.slice(0, limitRaw)
+      : visibleDocs;
 
     const handovers = pageDocs.map((doc) => ({
       ...(doc.data() || {}),
@@ -1753,6 +1782,42 @@ router.get("/stock-reservations/:id/handovers", async (req, res) => {
     return res.status(error.statusCode || 500).json({
       success: false,
       error: error.message || "Handover History ማንበብ አልተቻለም።"
+    });
+  }
+});
+
+
+router.post("/stock-reservations/:id/handovers/:handoverId/trash", async (req, res) => {
+  try {
+    const reservationId = clean(req.params.id);
+    const handoverId = clean(req.params.handoverId);
+
+    if (
+      !reservationId ||
+      reservationId.length > 200 ||
+      !handoverId ||
+      handoverId.length > 200
+    ) {
+      throw httpError("የReservation ወይም Handover መለያ ትክክለኛ አይደለም።", 400);
+    }
+
+    const result = await moveHandoverHistoryToUniversalTrash({
+      reservationId,
+      handoverId,
+      actor: {
+        uid: req.user?.uid,
+        role: req.user?.role
+      }
+    });
+
+    return res.status(200).json({
+      success: true,
+      trash: result
+    });
+  } catch (error) {
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      error: error.message || "Handover History ወደ Trash ማስገባት አልተቻለም።"
     });
   }
 });

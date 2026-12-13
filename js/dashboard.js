@@ -19,6 +19,7 @@ async function applyDashboardSecurityAccess() {
         "raw-material-expense.html": "rawMaterialExpense",
         "stock.html": "stock",
         "products.html": "products",
+  "gift-packages.html": "giftPackages",
         "resale-products.html": "resale",
         "production.html": "production",
         "recipes.html": "recipes",
@@ -35,7 +36,7 @@ async function applyDashboardSecurityAccess() {
     };
 
     const cards = Array.from(document.querySelectorAll(
-        ".yam-launcher-grid .yam-app-card:not(.yam-card-main):not(.yam-permission-card):not(.yam-security-alerts-card)"
+        ".yam-launcher-grid .yam-app-card:not(.yam-card-main):not(.yam-permission-card):not(.yam-security-alerts-card):not(.yam-pricing-config-card)"
     ));
 
     const failClosed = () => {
@@ -48,7 +49,9 @@ async function applyDashboardSecurityAccess() {
         document.body.classList.add("yam-dashboard-access-ready");
         const alertsCard = document.getElementById("yamSecurityAlertsCard");
         if (alertsCard) alertsCard.classList.add("yam-security-hidden");
-        return { overview: false, securityAlerts: false, userManagement: false };
+        const pricingCard = document.getElementById("yamPricingConfigCard");
+        if (pricingCard) pricingCard.classList.add("yam-security-hidden");
+        return { overview: false, securityAlerts: false, userManagement: false, pricingConfig: false };
     };
 
     try {
@@ -98,6 +101,11 @@ async function applyDashboardSecurityAccess() {
             );
         }
 
+        const pricingCard = document.getElementById("yamPricingConfigCard");
+        if (pricingCard) {
+            pricingCard.classList.toggle("yam-security-hidden", data.pricingConfig !== true);
+        }
+
         const overview = data.overview === true;
         document.body.classList.toggle("yam-dashboard-overview-visible", overview);
         document.body.classList.add("yam-dashboard-access-ready");
@@ -107,7 +115,7 @@ async function applyDashboardSecurityAccess() {
             alertsCard.classList.toggle("yam-security-hidden", data.securityAlerts !== true);
         }
 
-        return { overview, securityAlerts: data.securityAlerts === true, userManagement: data.userManagement === true };
+        return { overview, securityAlerts: data.securityAlerts === true, userManagement: data.userManagement === true, pricingConfig: data.pricingConfig === true };
     } catch (error) {
         console.error("Dashboard Security access error:", error);
         return failClosed();
@@ -774,9 +782,7 @@ function renderOrderHistoryTable(
 
                 <td>
                     ${escapeHTML(
-                        formatDashboardEthiopianDate(
-                            completedAt
-                        )
+                        YamDashboardDateTime.formatDateTime(completedAt)
                     )}
                 </td>
 
@@ -842,6 +848,15 @@ document.addEventListener(
         const dashboardAccess = await applyDashboardSecurityAccess();
         dashboard.overviewAllowed = dashboardAccess.overview === true;
 
+        window.dispatchEvent(new CustomEvent(
+            "yam:dashboard-access-ready",
+            {
+                detail: {
+                    overview: dashboardAccess.overview === true
+                }
+            }
+        ));
+
         const alertsCard = document.getElementById("yamSecurityAlertsCard");
         const alertsPanel = document.getElementById("yamSecurityAlertsPanel");
         const alertsList = document.getElementById("yamSecurityAlertsList");
@@ -902,12 +917,45 @@ document.addEventListener(
                     reason.textContent = "ምክንያት: " + String(alertItem.reason || "ያልተገለጸ");
 
                     const time = document.createElement("small");
-                    const parsedDate = new Date(alertItem.createdAt);
-                    time.textContent = Number.isNaN(parsedDate.getTime())
+                    const formattedAlertTime = YamDashboardDateTime.formatDateTime(alertItem.createdAt);
+                    time.textContent = formattedAlertTime === "-"
                         ? "ጊዜ: አልታወቀም"
-                        : "ጊዜ: " + parsedDate.toLocaleString();
+                        : "ጊዜ: " + formattedAlertTime;
 
-                    item.append(heading, details, reason, time);
+                    const trashButton = document.createElement("button");
+                    trashButton.type = "button";
+                    trashButton.className = "yam-security-alert-trash";
+                    trashButton.textContent = "ወደ Trash";
+                    trashButton.addEventListener("click", async event => {
+                        event.stopPropagation();
+
+                        if (!confirm("ይህን ማስጠንቀቂያ ወደ Trash ማንቀሳቀስ ይፈልጋሉ?")) return;
+
+                        trashButton.disabled = true;
+                        try {
+                            const deleteResponse = await fetch(
+                                "/api/security/alerts/" + encodeURIComponent(String(alertItem.id)),
+                                {
+                                    method: "DELETE",
+                                    headers: { "Accept": "application/json" },
+                                    cache: "no-store"
+                                }
+                            );
+                            const deleteData = await deleteResponse.json();
+
+                            if (!deleteResponse.ok || deleteData.success !== true) {
+                                throw new Error(deleteData.error || "SECURITY_ALERT_TRASH_FAILED");
+                            }
+
+                            await loadSecurityAlerts();
+                        } catch (error) {
+                            console.error("Security alert trash failed:", error);
+                            alertsStatus.textContent = "ማስጠንቀቂያውን ወደ Trash ማንቀሳቀስ አልተቻለም።";
+                            trashButton.disabled = false;
+                        }
+                    });
+
+                    item.append(heading, details, reason, time, trashButton);
                     alertsList.appendChild(item);
                 }
             } catch (error) {
@@ -1284,14 +1332,13 @@ function renderCustomers(customers) {
                 ? customer.orders[0]
                 : null;
 
-        const lastDate =
-            lastOrder
-                ? (
-                    lastOrder.orderDate ||
-                    lastOrder.createdAt ||
-                    "-"
-                )
-                : "-";
+        const lastDate = lastOrder
+            ? (lastOrder.orderDate
+                ? formatDashboardEthiopianDate(lastOrder.orderDate)
+                : lastOrder.createdAt
+                    ? YamDashboardDateTime.formatDateTime(lastOrder.createdAt)
+                    : "-")
+            : "-";
 
 
         row.innerHTML = `
@@ -1525,7 +1572,11 @@ function renderCustomerHistory(orders) {
 
     row.innerHTML = `
       <td><strong>${escapeHTML(order.productName || "-")}</strong></td>
-      <td>${escapeHTML(order.orderDate || order.createdAt || "-")}</td>
+      <td>${escapeHTML(order.orderDate
+        ? formatDashboardEthiopianDate(order.orderDate)
+        : order.createdAt
+            ? YamDashboardDateTime.formatDateTime(order.createdAt)
+            : "-")}</td>
       <td>${formatBirr(order.totalAmount)}</td>
       <td>${formatBirr(order.deposit)}</td>
       <td>${formatBirr(order.remaining)}</td>
@@ -3906,14 +3957,9 @@ console.log(
                                             : "—";
 
 
-                                    const deliveredDate =
-                                        order.deliveredAt
-                                            ? new Date(
-                                                order.deliveredAt
-                                            ).toLocaleDateString(
-                                                "en-GB"
-                                            )
-                                            : "-";
+                                    const deliveredDate = order.deliveredAt
+                                        ? YamDashboardDateTime.formatDate(order.deliveredAt)
+                                        : "-";
 
 
                                     return `
@@ -3962,9 +4008,9 @@ console.log(
 
 
                                             <td>
-                                                ${escapeHTML(
-                                                    order.orderDate || "-"
-                                                )}
+                                                ${escapeHTML(order.orderDate
+                                                    ? formatDashboardEthiopianDate(order.orderDate)
+                                                    : "-")}
                                             </td>
 
 
@@ -4919,18 +4965,9 @@ window.loadYamSelfProductsDashboard =
 
     function yamUniversalTrashFormatDate(value) {
         if (!value) return "-";
-
-        try {
-            const date = new Date(value);
-
-            if (Number.isNaN(date.getTime())) {
-                return yamUniversalEscape(value);
-            }
-
-            return date.toLocaleString();
-        } catch (error) {
-            return yamUniversalEscape(value);
-        }
+        return yamUniversalEscape(
+            YamDashboardDateTime.formatDateTime(value)
+        );
     }
 
     function yamUniversalTrashDisplayName(item) {

@@ -26,6 +26,50 @@ function number(value) {
     return Number.isFinite(n) ? n : 0;
 }
 
+
+function normalizeListingFields(data = {}) {
+    const brand = clean(data.brand);
+    const discountEnabled = data.discountEnabled === true;
+    const discountPrice = Math.max(0, number(data.discountPrice));
+    const sellPrice = Math.max(0, number(data.sellPrice));
+    const publicStatus = clean(data.publicStatus || "draft");
+
+    if (!["draft", "published"].includes(publicStatus)) {
+        throw new Error("የPublic Status ምርጫ ልክ አይደለም።");
+    }
+
+    if (discountEnabled &&
+        !(discountPrice > 0 && discountPrice < sellPrice)) {
+        throw new Error("Discount Price ከ0 በላይ እና ከSelling Price ያነሰ መሆን አለበት።");
+    }
+
+    return { brand, discountEnabled, discountPrice, publicStatus };
+}
+
+function safePublicProduct(id, data = {}) {
+    const sellPrice = Math.max(0, number(data.sellPrice));
+    const candidateDiscount = Math.max(0, number(data.discountPrice));
+    const discountEnabled = data.discountEnabled === true &&
+        candidateDiscount > 0 && candidateDiscount < sellPrice;
+
+    let photoUrl = "";
+    try {
+        const parsed = new URL(clean(data.photoUrl));
+        if (parsed.protocol === "https:") photoUrl = parsed.href;
+    } catch (_) {}
+
+    return {
+        id,
+        productName: clean(data.productName),
+        productType: clean(data.productType),
+        brand: clean(data.brand),
+        photoUrl,
+        sellPrice,
+        discountEnabled,
+        discountPrice: discountEnabled ? candidateDiscount : 0
+    };
+}
+
 function normalizeFinishedProductUnit(value) {
     const unit = normalizeUnit(value || "pcs");
     if (!unit || !getUnitFamily(unit)) {
@@ -127,6 +171,32 @@ function calculateProduct(data = {}) {
 /* =========================================================
    GET ALL SELF-MADE PRODUCTS
    ========================================================= */
+
+router.get("/public/self-products", async (req, res) => {
+    try {
+        const snapshot = await db
+            .collection("selfProducts")
+            .orderBy("createdAt", "desc")
+            .get();
+
+        const products = snapshot.docs
+            .filter(doc => {
+                const data = doc.data() || {};
+                return data.recordSection !== "trash" &&
+                    !data.universalTrashId &&
+                    data.publicStatus === "published";
+            })
+            .map(doc => safePublicProduct(doc.id, doc.data() || {}));
+
+        res.json({ success: true, count: products.length, products });
+    } catch (error) {
+        console.error("Public Self Products GET Error:", error);
+        res.status(500).json({
+            success: false,
+            error: "የህዝብ ምርቶችን ማምጣት አልተቻለም።"
+        });
+    }
+});
 
 router.get("/self-products", async (req, res) => {
     try {
@@ -237,6 +307,10 @@ router.post("/self-products", async (req, res) => {
             unitCost,
             productionDate,
             photoUrl,
+            brand,
+            discountEnabled,
+            discountPrice,
+            publicStatus,
             unit,
             length,
             width,
@@ -274,6 +348,16 @@ router.post("/self-products", async (req, res) => {
             thickness,
             thicknessUnit
         });
+        let listing;
+        try {
+            listing = normalizeListingFields({
+                brand, discountEnabled, discountPrice, publicStatus, sellPrice
+            });
+        } catch (error) {
+            return res.status(400).json({ success: false, error: error.message });
+        }
+
+
 
         const now = new Date().toISOString();
 
@@ -288,6 +372,7 @@ router.post("/self-products", async (req, res) => {
 
             productionDate: clean(productionDate),
             photoUrl: clean(photoUrl),
+            ...listing,
 
             createdAt: now,
             updatedAt: now
@@ -398,6 +483,20 @@ router.patch("/self-products/:id", async (req, res) => {
             ...body,
             unit: normalizedUnit
         };
+        let listing;
+        try {
+            listing = normalizeListingFields({
+                brand: merged.brand,
+                discountEnabled: merged.discountEnabled,
+                discountPrice: merged.discountPrice,
+                publicStatus: merged.publicStatus,
+                sellPrice: merged.sellPrice
+            });
+        } catch (error) {
+            return res.status(400).json({ success: false, error: error.message });
+        }
+
+
 
         const money = calculateProduct(merged);
 
@@ -411,6 +510,7 @@ router.patch("/self-products/:id", async (req, res) => {
 
             productionDate: clean(merged.productionDate),
             photoUrl: clean(merged.photoUrl),
+            ...listing,
 
             updatedAt: new Date().toISOString()
         };

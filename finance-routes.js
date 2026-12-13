@@ -4,6 +4,19 @@ const { db } = require("./firebase");
 const calculator = require("./universal-calculator");
 const { validateSummary } = require("./finance-calculation-controller");
 
+const { buildDailyReport } = require("./monthly-report-engine");
+const {
+    getAddisBusinessDate,
+    getEthiopianDateFromGregorian
+} = require("./ethiopian-report-period");
+const {
+    createFinancialReportSourceLoader
+} = require("./financial-report-source-loader");
+
+const { loadSources: loadFinancialReportSources } =
+    createFinancialReportSourceLoader({ db });
+
+
 function number(value) {
     const n = Number(value);
     return Number.isFinite(n) ? n : 0;
@@ -253,6 +266,78 @@ router.get("/finance/summary", async (req, res) => {
         res.status(500).json({
             success: false,
             error: "የፋይናንስ ስሌት ማስኬድ አልተቻለም።"
+        });
+    }
+});
+
+
+router.get("/finance/reports", async (req, res) => {
+    try {
+
+        const businessDate = getAddisBusinessDate();
+        const ethiopianDate = getEthiopianDateFromGregorian(businessDate);
+        const sources = await loadFinancialReportSources();
+
+        const today = buildDailyReport({
+            year: ethiopianDate.year,
+            month: ethiopianDate.month,
+            day: ethiopianDate.day,
+            sources
+        });
+
+        const snapshot = await db
+            .collection("financialReportArchives")
+            .get();
+
+        const reports = snapshot.docs
+            .map(doc => ({
+                id: doc.id,
+                ...(doc.data() || {})
+            }))
+            .filter(report => report.status === "closed");
+
+        const byDateDescending = (a, b) =>
+            String(b.periodStartDate || "").localeCompare(
+                String(a.periodStartDate || "")
+            );
+
+        const byEthiopianMonthDescending = (a, b) =>
+            (Number(b.ethiopianYear) || 0) -
+                (Number(a.ethiopianYear) || 0) ||
+            (Number(b.ethiopianMonth) || 0) -
+                (Number(a.ethiopianMonth) || 0);
+
+        const byEthiopianYearDescending = (a, b) =>
+            (Number(b.ethiopianYear) || 0) -
+            (Number(a.ethiopianYear) || 0);
+
+        const daily = reports
+            .filter(report => report.periodType === "daily")
+            .sort(byDateDescending);
+
+        const monthly = reports
+            .filter(report => report.periodType === "monthly")
+            .sort(byEthiopianMonthDescending);
+
+        const yearly = reports
+            .filter(report => report.periodType === "yearly")
+            .sort(byEthiopianYearDescending);
+
+        return res.json({
+            success: true,
+            businessDate,
+            ethiopianDate,
+            today,
+            count: reports.length,
+            daily,
+            monthly,
+            yearly
+        });
+    } catch (error) {
+        console.error("Financial Reports API Error:", error);
+        return res.status(500).json({
+            success: false,
+            error: "የተዘጉ የፋይናንስ ሪፖርቶችን ማምጣት አልተቻለም።"
         });
     }
 });

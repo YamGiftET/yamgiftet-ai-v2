@@ -663,6 +663,52 @@
             </div>
 
             <div>
+                <label for="productBrand">
+                    🏷️ የBrand ስም
+                </label>
+                <input
+                    id="productBrand"
+                    type="text"
+                    maxlength="100"
+                    placeholder="ለምሳሌ YAM GIFT"
+                >
+            </div>
+
+            <div>
+                <label for="productPublicStatus">
+                    🌐 በCustomer Public ላይ ማሳየት
+                </label>
+                <select id="productPublicStatus">
+                    <option value="draft">Draft — አይታይም</option>
+                    <option value="published">Published — ይታያል</option>
+                </select>
+            </div>
+
+            <div class="full">
+                <label>
+                    <input
+                        id="productDiscountEnabled"
+                        type="checkbox"
+                    >
+                    🏷️ ለዚህ ምርት Discount አንቃ
+                </label>
+                <label for="productDiscountPrice">
+                    💰 የቅናሽ መሸጫ ዋጋ
+                </label>
+                <input
+                    id="productDiscountPrice"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value="0"
+                    disabled
+                >
+                <small>
+                    Discount ሲነቃ ዋጋው ከመደበኛው የመሸጫ ዋጋ ያነሰ መሆን አለበት።
+                </small>
+            </div>
+
+            <div>
                 <label for="productUnitCost">
                     🛠️ የአንዱ ምርት ወጪ
                 </label>

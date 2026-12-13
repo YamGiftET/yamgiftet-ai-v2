@@ -155,6 +155,8 @@ async function loadProducts() {
  products.filter(p=>p.status==="active" && Number(p.stock)>0)
   .forEach(p=>saleSelect.add(new Option(`${p.productName} (${Number(p.stock)} pcs)`,p.id)));
 
+ updateSaleTotal();
+
  const list=$("resaleProductsList");
  if(!products.length) {
   list.innerHTML="<p>ገና ምርት አልተመዘገበም።</p>";
@@ -193,7 +195,7 @@ async function loadHistory() {
  purchases=data.purchases||[];
  const body=$("resalePurchaseHistory");
  if(!purchases.length) {
-  body.innerHTML='<tr><td colspan="11">ገና የግዢ ታሪክ የለም።</td></tr>';
+  body.innerHTML='<tr><td colspan="12">ገና የግዢ ታሪክ የለም።</td></tr>';
   return;
  }
  body.innerHTML=purchases.map((p,i)=>{
@@ -219,6 +221,8 @@ async function loadHistory() {
    <td>${paymentStatus}</td>
    <td>${esc(p.supplierName||p.supplier||"—")}</td>
    <td>${paymentAction}</td>
+   <td><button type="button" class="resale-button resale-secondary"
+    data-resale-trash-kind="purchase" data-record-id="${esc(p.id)}">ወደ Trash</button></td>
   </tr>`;
  }).join("");
 }
@@ -262,7 +266,7 @@ async function loadSalesHistory() {
  const body=$("resaleSalesHistory");
  const list=products.filter(p=>p&&p.id);
  if(!list.length) {
-  body.innerHTML='<tr><td colspan="8">ገና የሽያጭ ታሪክ የለም።</td></tr>';
+  body.innerHTML='<tr><td colspan="9">ገና የሽያጭ ታሪክ የለም።</td></tr>';
   return;
  }
  const groups=await Promise.all(list.map(async p=>{
@@ -273,7 +277,7 @@ async function loadSalesHistory() {
   String(b.createdAt||b.saleDate||"").localeCompare(String(a.createdAt||a.saleDate||""))
  );
  if(!sales.length) {
-  body.innerHTML='<tr><td colspan="8">ገና የሽያጭ ታሪክ የለም።</td></tr>';
+  body.innerHTML='<tr><td colspan="9">ገና የሽያጭ ታሪክ የለም።</td></tr>';
   return;
  }
  body.innerHTML=sales.map((sale,i)=>`<tr>
@@ -285,16 +289,22 @@ async function loadSalesHistory() {
   <td>${money(sale.totalSales)}</td>
   <td>${money(sale.received)}</td>
   <td>${money(sale.receivable)}</td>
+  <td><button type="button" class="resale-button resale-secondary"
+   data-resale-trash-kind="sale" data-record-id="${esc(sale.id)}">ወደ Trash</button></td>
  </tr>`).join("");
 }
 
 function updateSaleTotal() {
+ const productId=$("resaleSaleProductId").value;
+ const product=products.find(p=>p.id===productId);
  const q=Number($("resaleSaleQuantity").value);
- const price=Number($("resaleSalePrice").value);
- const total=q>0&&price>0?Math.round((q*price+Number.EPSILON)*100)/100:0;
+ const price=Number(product?.calculatedSellPrice);
+ $("resaleSalePrice").value=Number.isFinite(price)&&price>0?price.toFixed(2):"";
+ const total=q>0&&Number.isFinite(price)&&price>0
+  ?Math.round((q*price+Number.EPSILON)*100)/100:0;
  $("resaleSaleTotalPreview").textContent=`ጠቅላላ የሽያጭ ዋጋ፦ ${total>0?money(total):"—"}`;
  const received=$("resaleSaleReceived");
- if(received.dataset.userEdited!=="1" && total>0) received.value=total.toFixed(2);
+ if(received.dataset.userEdited!=="1") received.value=total>0?total.toFixed(2):"0";
 }
 
 function requestId() {
@@ -362,7 +372,11 @@ document.addEventListener("DOMContentLoaded",async()=>{
  });
 
  ["purchaseQuantity","purchaseUnitCost"].forEach(id=>$(id).addEventListener("input",updateTotal));
- ["resaleSaleQuantity","resaleSalePrice"].forEach(id=>$(id).addEventListener("input",updateSaleTotal));
+ $("resaleSaleQuantity").addEventListener("input",updateSaleTotal);
+ $("resaleSaleProductId").addEventListener("change",()=>{
+  $("resaleSaleReceived").dataset.userEdited="";
+  updateSaleTotal();
+ });
  $("resaleSaleReceived").addEventListener("input",()=>{
   $("resaleSaleReceived").dataset.userEdited="1";
  });
@@ -374,24 +388,23 @@ document.addEventListener("DOMContentLoaded",async()=>{
   try {
    const productId=$("resaleSaleProductId").value;
    const quantity=Number($("resaleSaleQuantity").value);
-   const salePrice=Number($("resaleSalePrice").value);
    const received=Number($("resaleSaleReceived").value);
    const saleDate=$("resaleSaleDate").value;
    if(!productId) throw new Error("ምርት ይምረጡ።");
    if(!Number.isSafeInteger(quantity)||quantity<=0) throw new Error("የሽያጭ ብዛት ትክክለኛ ሙሉ ቁጥር ይሁን።");
-   if(!Number.isFinite(salePrice)||salePrice<=0) throw new Error("የሽያጭ ዋጋ ከዜሮ በላይ ይሁን።");
    if(!saleDate) throw new Error("የሽያጭ ቀን ይምረጡ።");
    if(!Number.isFinite(received)||received<0) throw new Error("የተቀበለ ክፍያ ትክክለኛ ይሁን።");
    const result=await api(`${API}/resale-products/${encodeURIComponent(productId)}/sales`,{
     method:"POST",
     headers:{"Content-Type":"application/json"},
     body:JSON.stringify({
-     requestId:requestId(),quantity,salePrice,saleDate,received,
+     requestId:requestId(),quantity,saleDate,received,
      notes:$("resaleSaleNotes").value.trim()
     })
    });
    event.target.reset();
    $("resaleSaleReceived").dataset.userEdited="";
+   $("resaleSalePrice").value="";
    $("resaleSaleTotalPreview").textContent="ጠቅላላ የሽያጭ ዋጋ፦ —";
    await loadProducts();
    await loadSalesHistory();
@@ -491,7 +504,24 @@ document.addEventListener("DOMContentLoaded",async()=>{
  });
 
 
- $("resalePurchaseHistory").addEventListener("click",async event=>{
+
+$("resalePurchaseHistory").addEventListener("click", async event => {
+ const button = event.target.closest("button[data-resale-trash-kind='purchase']");
+ if (!button) return;
+ const id = button.dataset.recordId;
+ if (!id || !window.confirm("የግዢ ታሪኩን ከዝርዝሩ ደብቀው ወደ Trash ማስገባት ይፈልጋሉ? ሂሳብና ክምችት አይቀየሩም።")) return;
+ button.disabled = true;
+ try {
+  await api(`${API}/resale-purchases/${encodeURIComponent(id)}/trash`, { method: "POST" });
+  show("የግዢ ታሪኩ ወደ Trash ገብቷል።");
+  await loadHistory();
+ } catch (error) {
+  show(error.message, true);
+  button.disabled = false;
+ }
+});
+
+$("resalePurchaseHistory").addEventListener("click",async event=>{
   const button=event.target.closest("button[data-payment-action='open']");
   if(!button) return;
 
@@ -515,7 +545,24 @@ document.addEventListener("DOMContentLoaded",async()=>{
   }
  });
 
- $("resalePaymentClose").addEventListener("click",()=>{
+
+$("resaleSalesHistory").addEventListener("click", async event => {
+ const button = event.target.closest("button[data-resale-trash-kind='sale']");
+ if (!button) return;
+ const id = button.dataset.recordId;
+ if (!id || !window.confirm("የሽያጭ ታሪኩን ከዝርዝሩ ደብቀው ወደ Trash ማስገባት ይፈልጋሉ? ሂሳብና ክምችት አይቀየሩም።")) return;
+ button.disabled = true;
+ try {
+  await api(`${API}/resale-sales/${encodeURIComponent(id)}/trash`, { method: "POST" });
+  show("የሽያጭ ታሪኩ ወደ Trash ገብቷል።");
+  await loadSalesHistory();
+ } catch (error) {
+  show(error.message, true);
+  button.disabled = false;
+ }
+});
+
+$("resalePaymentClose").addEventListener("click",()=>{
   $("resalePaymentPanel").hidden=true;
   activePaymentPurchase=null;
  });

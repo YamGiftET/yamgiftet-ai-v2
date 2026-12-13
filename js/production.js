@@ -888,6 +888,15 @@
     );
     const productionDate =
       document.getElementById("productionDate")?.value || "";
+    const laborCost = Number(
+      document.getElementById("productionLaborCost")?.value || 0
+    );
+    const designCost = Number(
+      document.getElementById("productionDesignCost")?.value || 0
+    );
+    const specialCosts = Number(
+      document.getElementById("productionSpecialCosts")?.value || 0
+    );
 
     if (
       sourceType === "customer_order" &&
@@ -904,6 +913,15 @@
 
     if (!recipeId) {
       alert("❌ Recipe / BOM ይምረጡ።");
+      return;
+    }
+
+    if (
+      ![laborCost, designCost, specialCosts].every(
+        value => Number.isFinite(value) && value >= 0
+      )
+    ) {
+      alert("❌ የምርት ወጪዎች ዜሮ ወይም ከዚያ በላይ የሆኑ ትክክለኛ ቁጥሮች መሆን አለባቸው።");
       return;
     }
 
@@ -951,6 +969,9 @@
           recipeId,
           quantity,
           productionDate,
+          laborCost,
+          designCost,
+          specialCosts,
           requestId
         })
       });

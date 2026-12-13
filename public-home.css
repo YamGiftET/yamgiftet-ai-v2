@@ -756,6 +756,22 @@ body {
 }
 
 
+
+/* Gift Package public catalog */
+.gift-package-public-section { width:min(1080px,calc(100% - 32px)); margin:44px auto; padding:28px 22px; border:1px solid #d9b45f; border-radius:24px; background:linear-gradient(145deg,#fffdf6,#f7f0df); box-shadow:0 12px 32px #173c3212; color:#173c32; }
+.gift-package-public-heading { text-align:center; margin-bottom:22px; }
+.gift-package-public-heading > span { color:#a77b2d; font-size:11px; font-weight:900; letter-spacing:2px; }
+.gift-package-public-heading h2 { margin:9px 0; color:#075443; font-size:clamp(22px,4vw,32px); }
+.gift-package-public-heading p { margin:0; color:#65756e; line-height:1.7; }
+.gift-package-public-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr)); gap:15px; }
+.gift-package-public-card { padding:19px; border:1px solid #e4d5ad; border-radius:16px; background:#fff; box-shadow:0 5px 16px #173c320c; }
+.gift-package-public-card h3 { margin:0 0 9px; color:#075443; font-size:18px; }
+.gift-package-public-card p { margin:8px 0; color:#53645c; line-height:1.65; overflow-wrap:anywhere; }
+.gift-package-public-category { display:inline-block; padding:4px 9px; border-radius:999px; background:#f6efd9; color:#806020; font-size:12px; font-weight:700; }
+.gift-package-public-price { margin-top:13px; color:#075443; font-size:17px; font-weight:900; }
+.gift-package-public-state { grid-column:1/-1; margin:0; padding:24px 12px; text-align:center; color:#53645c; }
+@media(max-width:520px) { .gift-package-public-section { width:calc(100% - 22px); margin:30px auto; padding:22px 13px; } }
+
 /* YamGift gift category cards */
 .gift-categories-section { width:min(1080px,calc(100% - 32px)); margin:42px auto; color:#173c32; }
 .gift-categories-heading { text-align:center; margin-bottom:22px; }
@@ -2621,4 +2637,85 @@ main {
   75% {
     transform: translate(-2px, -3px) rotateX(-28deg) rotateY(28deg) rotateZ(-1deg) scale(1.008);
   }
+}
+
+/* YAM GIFT — Public self-made product cards */
+.real-products-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: stretch;
+  justify-items: stretch;
+  gap: 16px;
+}
+
+.yam-self-product-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid #d9b45f;
+  border-radius: 16px;
+  background: #fffdf6;
+  color: #173c32;
+  text-align: left;
+  box-shadow: 0 5px 18px #0002;
+}
+
+.yam-self-product-image {
+  height: 210px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #f3ecd9;
+  color: #075443;
+  font-size: 48px;
+}
+
+.yam-self-product-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.yam-self-product-details {
+  padding: 14px;
+}
+
+.yam-self-product-details h3 {
+  margin: 0 0 8px;
+  color: #075443;
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.yam-self-product-brand {
+  margin: 0 0 10px;
+  color: #68766d;
+  font-size: 13px;
+}
+
+.yam-self-product-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  margin-top: 12px;
+  font-size: 16px;
+}
+
+.yam-self-product-price strong {
+  color: #075443;
+  font-size: 19px;
+}
+
+.yam-self-product-old-price {
+  color: #888;
+  text-decoration: line-through;
+  font-size: 14px;
+}
+
+.yam-self-product-price .yam-self-product-discount-price {
+  color: #b3261e;
+}
+
+@media (max-width: 520px) {
+  .yam-self-product-image { height: 175px; }
+  .yam-self-product-details { padding: 11px; }
 }

@@ -15,7 +15,8 @@ require.cache[firebasePath] = {
         const users = {
           "test-manager-token": { uid: "test-manager-uid", role: "manager" },
           "test-owner-token": { uid: "test-owner-uid", role: "owner" },
-      "test-employee-token": { uid: "test-employee-uid", role: "employee" }
+      "test-employee-token": { uid: "test-employee-uid", role: "employee" },
+      "test-customer-token": { uid: "test-customer-uid", role: "customer" }
         };
         if (users[token]) return users[token];
         throw Object.assign(new Error("INVALID_TOKEN"), {
@@ -142,6 +143,37 @@ registerModule("central-security-employee-denied-test", [{
   path: "/api/central-security-employee-denied-test",
   permissions: [{ role: "owner", action: "view" }]
 }]);
+
+registerModule("central-security-bootstrap-test", [{
+  method: "GET",
+  path: "/api/security/dashboard-access",
+  permissions: [{ role: "owner", action: "view" },
+    { role: "manager", action: "view" },
+    { role: "employee", action: "view" },
+    { role: "customer", action: "view" }]
+}]);
+
+test("Employee can access dashboard role bootstrap without a module grant", async () => {
+  let permissionCheckCalled = false;
+  const middleware = createCentralSecurityMiddleware({
+    permissionService: {
+      async hasEmployeePermission() {
+        permissionCheckCalled = true;
+        return false;
+      }
+    }
+  });
+
+  const result = await runMiddleware(
+    middleware,
+    "GET",
+    "/api/security/dashboard-access",
+    "Bearer test-employee-token"
+  );
+
+  assert.equal(result.nextCalled, true);
+  assert.equal(permissionCheckCalled, false);
+});
 
 test("Employee with active dynamic permission is allowed", async () => {
   const calls = [];
@@ -298,4 +330,200 @@ test("allowed and public requests do not write denial audits", async () => {
   assert.equal(allowed.nextCalled, true);
   assert.equal(publicResult.nextCalled, true);
   assert.equal(events.length, 0);
+});
+
+
+/* Gift Package Catalog RBAC tests */
+registerModule("gift-package-catalog-role-test", [{
+  method: "GET",
+  path: "/api/gift-package-catalog",
+  permissions: [
+    { role: "owner", action: "view" },
+    { role: "manager", action: "view" },
+    { role: "employee", action: "view" }
+  ]
+}]);
+
+test("Gift Package catalog allows Owner", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "GET",
+    "/api/gift-package-catalog",
+    "Bearer test-owner-token"
+  );
+  assert.equal(result.nextCalled, true);
+});
+
+test("Gift Package catalog allows Manager", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "GET",
+    "/api/gift-package-catalog",
+    "Bearer test-manager-token"
+  );
+  assert.equal(result.nextCalled, true);
+});
+
+test("Gift Package catalog allows Employee with active permission", async () => {
+  const middleware = createCentralSecurityMiddleware({
+    permissionService: {
+      async hasEmployeePermission(input) {
+        return input.employeeUid === "test-employee-uid" &&
+          input.module === "gift-package-catalog-role-test" &&
+          input.action === "view";
+      }
+    }
+  });
+
+  const result = await runMiddleware(
+    middleware,
+    "GET",
+    "/api/gift-package-catalog",
+    "Bearer test-employee-token"
+  );
+  assert.equal(result.nextCalled, true);
+});
+
+test("Gift Package catalog denies Customer", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "GET",
+    "/api/gift-package-catalog",
+    "Bearer test-customer-token"
+  );
+  assert.equal(result.statusCode, 403);
+  assert.equal(result.body.error, "SECURITY_POLICY_NOT_REGISTERED");
+});
+
+
+/* Gift Package History and Trash Owner-only RBAC tests */
+registerModule("gift-package-owner-only-role-test", [
+  {
+    method: "GET",
+    path: "/api/gift-package-history",
+    permissions: [{ role: "owner", action: "view" }]
+  },
+  {
+    method: "POST",
+    path: "/api/gift-packages/:id/trash",
+    permissions: [{ role: "owner", action: "create" }]
+  }
+]);
+
+test("Gift Package History allows Owner only", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "GET",
+    "/api/gift-package-history",
+    "Bearer test-owner-token"
+  );
+  assert.equal(result.nextCalled, true);
+});
+
+test("Gift Package History denies Manager", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "GET",
+    "/api/gift-package-history",
+    "Bearer test-manager-token"
+  );
+  assert.equal(result.statusCode, 403);
+});
+
+test("Gift Package History denies Employee", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "GET",
+    "/api/gift-package-history",
+    "Bearer test-employee-token"
+  );
+  assert.equal(result.statusCode, 403);
+});
+
+test("Gift Package History denies Customer", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "GET",
+    "/api/gift-package-history",
+    "Bearer test-customer-token"
+  );
+  assert.equal(result.statusCode, 403);
+});
+
+test("Gift Package Trash allows Owner only", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "POST",
+    "/api/gift-packages/package-test-id/trash",
+    "Bearer test-owner-token"
+  );
+  assert.equal(result.nextCalled, true);
+});
+
+test("Gift Package Trash denies Manager", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "POST",
+    "/api/gift-packages/package-test-id/trash",
+    "Bearer test-manager-token"
+  );
+  assert.equal(result.statusCode, 403);
+});
+
+test("Gift Package Trash denies Employee", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "POST",
+    "/api/gift-packages/package-test-id/trash",
+    "Bearer test-employee-token"
+  );
+  assert.equal(result.statusCode, 403);
+});
+
+test("Gift Package Trash denies Customer", async () => {
+  const result = await runMiddleware(
+    requireCentralSecurity,
+    "POST",
+    "/api/gift-packages/package-test-id/trash",
+    "Bearer test-customer-token"
+  );
+  assert.equal(result.statusCode, 403);
+});
+
+test("Employee dynamic permission cannot bypass Gift Package Owner-only History", async () => {
+  const middleware = createCentralSecurityMiddleware({
+    permissionService: {
+      async hasEmployeePermission() {
+        return true;
+      }
+    }
+  });
+
+  const result = await runMiddleware(
+    middleware,
+    "GET",
+    "/api/gift-package-history",
+    "Bearer test-employee-token"
+  );
+
+  assert.equal(result.statusCode, 403);
+});
+
+test("Employee dynamic permission cannot bypass Gift Package Owner-only Trash", async () => {
+  const middleware = createCentralSecurityMiddleware({
+    permissionService: {
+      async hasEmployeePermission() {
+        return true;
+      }
+    }
+  });
+
+  const result = await runMiddleware(
+    middleware,
+    "POST",
+    "/api/gift-packages/package-test-id/trash",
+    "Bearer test-employee-token"
+  );
+
+  assert.equal(result.statusCode, 403);
 });

@@ -5,6 +5,7 @@ const crypto = require("crypto");
 const router = express.Router();
 
 const { db } = require("./firebase");
+const { getAddisBusinessDate } = require("./ethiopian-report-period");
 const { allocateFIFO, allocateAvailableFIFO } = require("./fifo-engine");
 const {
   normalizeUnit,
@@ -105,7 +106,7 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
     const mode = clean(body.mode);
     const quantity = Number(body.quantity);
     const saleDate =
-      clean(body.saleDate) || new Date().toISOString().slice(0, 10);
+      clean(body.saleDate) || getAddisBusinessDate();
     const notes = clean(body.notes);
 
     if (!packageId) fail("Package ID ያስፈልጋል.");

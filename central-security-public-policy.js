@@ -3,7 +3,9 @@
 const { registerPublicRoute } = require("./security-engine");
 
 const APPROVED_PUBLIC_ROUTES = Object.freeze([
-  { method: "GET", path: "/api/health" }
+  { method: "GET", path: "/api/health" },
+  { method: "GET", path: "/api/public/gift-packages" },
+  { method: "GET", path: "/api/public/self-products" }
 ]);
 
 let initialized = false;

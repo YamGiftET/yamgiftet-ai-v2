@@ -24,6 +24,23 @@
     const date = document.getElementById("productDate");
     const photo = document.getElementById("productPhoto");
     const preview = document.getElementById("productPhotoPreview");
+    const brand = document.getElementById("productBrand");
+    const publicStatus = document.getElementById("productPublicStatus");
+    const discountEnabled = document.getElementById("productDiscountEnabled");
+    const discountPrice = document.getElementById("productDiscountPrice");
+
+    function updateDiscountUI() {
+        if (discountPrice) {
+            discountPrice.disabled = !discountEnabled?.checked;
+            if (!discountEnabled?.checked) {
+                discountPrice.value = "0";
+            }
+        }
+    }
+
+    if (discountEnabled) {
+        discountEnabled.addEventListener("change", updateDiscountUI);
+    }
 
     const unitProfit = document.getElementById("unitProfit");
     const totalSales = document.getElementById("totalSales");
@@ -1283,6 +1300,13 @@ async function getProduct(id) {
             if (quantity) quantity.value = product.quantity ?? 0;
             if (stock) stock.value = product.stock ?? 0;
             if (sellPrice) sellPrice.value = product.sellPrice ?? 0;
+            if (brand) brand.value = product.brand || "";
+            if (publicStatus) publicStatus.value =
+                product.publicStatus === "published" ? "published" : "draft";
+            if (discountEnabled) discountEnabled.checked =
+                product.discountEnabled === true;
+            if (discountPrice) discountPrice.value = product.discountPrice ?? 0;
+            updateDiscountUI();
             if (unitCost) unitCost.value = product.unitCost ?? 0;
             if (date) date.value = product.productionDate || "";
 
@@ -1366,11 +1390,29 @@ async function getProduct(id) {
                 thickness: productThickness?.value === "" ? undefined : number(productThickness?.value),
                 thicknessUnit: productThickness?.value === "" ? "" : (productThicknessUnit?.value || ""),
                 productionDate: date?.value || "",
-                photoUrl: ""
+                brand: brand?.value.trim() || "",
+                publicStatus: publicStatus?.value || "draft",
+                discountEnabled: discountEnabled?.checked === true,
+                discountPrice: discountEnabled?.checked
+                    ? number(discountPrice?.value)
+                    : 0
             };
 
             if (!product.productName.trim()) {
                 alert("❌ የምርት ስም ያስፈልጋል።");
+                return;
+            }
+
+            if (!["draft", "published"].includes(product.publicStatus)) {
+                alert("❌ ትክክለኛ የPublic Status ይምረጡ።");
+                return;
+            }
+
+            if (product.discountEnabled &&
+                !(product.discountPrice > 0 &&
+                  product.discountPrice < product.sellPrice)) {
+                alert("❌ የቅናሽ ዋጋ ከዜሮ በላይና ከመደበኛው ዋጋ ያነሰ መሆን አለበት።");
+                discountPrice?.focus();
                 return;
             }
 
@@ -1417,6 +1459,7 @@ async function getProduct(id) {
                 editingId = null;
 
                 form.reset();
+                updateDiscountUI();
 
                 if (submitButton) {
                     submitButton.textContent =

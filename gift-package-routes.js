@@ -4,6 +4,8 @@ const express = require("express");
 const crypto = require("crypto");
 const router = express.Router();
 const { db } = require("./firebase");
+const { createActivityAudit } = require("./activity-audit");
+const activityAudit = createActivityAudit({ db });
 const {
   normalizeUnit,
   getUnitFamily,
@@ -52,6 +54,216 @@ function packageNameKey(name) {
     .update(name.normalize("NFKC").replace(/\s+/g, " ").toLowerCase())
     .digest("hex");
 }
+
+/* SAFE PUBLIC AND STAFF PACKAGE CATALOGS */
+function safeCatalogItem(doc, includeStatus = false) {
+  const data = doc.data() || {};
+  const price = Number(data.defaultSalePrice);
+
+  const item = {
+    id: doc.id,
+    packageName: clean(data.packageName),
+    description: clean(data.description),
+    category: clean(data.category),
+    defaultSalePrice: Number.isFinite(price) && price >= 0 ? price : null
+  };
+
+  if (includeStatus) {
+    item.status = clean(data.status);
+  }
+
+  return item;
+}
+
+/* PUBLIC CATALOG — ACTIVE PACKAGES ONLY */
+router.get("/public/gift-packages", async (req, res) => {
+  try {
+    const snapshot = await db
+      .collection("giftPackages")
+      .orderBy("createdAt", "desc")
+      .limit(200)
+      .get();
+
+    const packages = snapshot.docs
+      .filter(doc => clean(doc.data()?.status) === "active")
+      .map(doc => safeCatalogItem(doc));
+
+    return res.json({
+      success: true,
+      count: packages.length,
+      packages
+    });
+  } catch (error) {
+    console.error("Public Gift Package Catalog Error:", error);
+    return res.status(500).json({
+      success: false,
+      error: "የGift Package ዝርዝር ማምጣት አልተቻለም።"
+    });
+  }
+});
+
+/* STAFF CATALOG — SAFE FIELDS ONLY */
+router.get("/gift-package-catalog", async (req, res) => {
+  try {
+    const snapshot = await db
+      .collection("giftPackages")
+      .orderBy("createdAt", "desc")
+      .limit(200)
+      .get();
+
+    const packages = snapshot.docs.map(doc =>
+      safeCatalogItem(doc, true)
+    );
+
+    return res.json({
+      success: true,
+      count: packages.length,
+      packages
+    });
+  } catch (error) {
+    console.error("Staff Gift Package Catalog Error:", error);
+    return res.status(500).json({
+      success: false,
+      error: "የGift Package ዝርዝር ማምጣት አልተቻለም።"
+    });
+  }
+});
+
+/* OWNER-ONLY GIFT PACKAGE HISTORY */
+router.get("/gift-package-history", async (req, res) => {
+  if (req.user?.role !== "owner") {
+    return res.status(403).json({
+      success: false,
+      error: "የGift Package History የOwner ፈቃድ ብቻ ይፈልጋል።"
+    });
+  }
+
+  try {
+    const snapshot = await db
+      .collection("giftPackageHistory")
+      .orderBy("eventAt", "desc")
+      .limit(200)
+      .get();
+
+    const events = snapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+
+    return res.json({
+      success: true,
+      count: events.length,
+      events
+    });
+  } catch (error) {
+    console.error("Gift Package History Error:", error);
+    return res.status(500).json({
+      success: false,
+      error: "የPackage History ማምጣት አልተቻለም።"
+    });
+  }
+});
+
+/* MOVE GIFT PACKAGE TO UNIVERSAL TRASH — OWNER ONLY */
+router.post("/gift-packages/:id/trash", async (req, res) => {
+  const actorUid = clean(req.user?.uid);
+  const actorRole = clean(req.user?.role);
+
+  if (!actorUid || actorRole !== "owner") {
+    return res.status(403).json({
+      success: false,
+      error: "Package ወደ Trash ማስገባት Owner ብቻ ይችላል።"
+    });
+  }
+
+  const id = clean(req.params.id);
+  if (!id) {
+    return res.status(400).json({
+      success: false,
+      error: "Package ID ያስፈልጋል።"
+    });
+  }
+
+  try {
+    const packageRef = db.collection("giftPackages").doc(id);
+    const trashRef = db.collection("universalTrash").doc();
+    const historyRef = db.collection("giftPackageHistory").doc();
+
+    await db.runTransaction(async transaction => {
+      const packageSnap = await transaction.get(packageRef);
+      if (!packageSnap.exists) {
+        fail("Package አልተገኘም።", 404);
+      }
+
+      const packageData = packageSnap.data() || {};
+      const packageName = clean(packageData.packageName);
+      if (!packageName) {
+        fail("Package Name አልተረጋገጠም።", 409);
+      }
+
+      const keyId = packageNameKey(packageName);
+      const nameKeyRef = db.collection("giftPackageNameKeys").doc(keyId);
+      const nameKeySnap = await transaction.get(nameKeyRef);
+
+      if (
+        !nameKeySnap.exists ||
+        clean(nameKeySnap.data()?.packageId) !== id
+      ) {
+        fail("Package Name Key አልተረጋገጠም፤ Trash ተከልክሏል።", 409);
+      }
+
+      const now = new Date().toISOString();
+
+      transaction.create(trashRef, {
+        ...packageData,
+        originalId: id,
+        sourceCollection: "giftPackages",
+        trashType: "giftPackage",
+        displayName: packageName,
+        deletedAt: now,
+        trashStatus: "deleted",
+        nameKeyId: keyId
+      });
+
+      transaction.delete(packageRef);
+      transaction.delete(nameKeyRef);
+
+      transaction.create(historyRef, {
+        packageId: id,
+        packageName,
+        eventType: "trashed",
+        eventAt: now,
+        actorUid,
+        actorRole
+      });
+
+      activityAudit.writeInTransaction(transaction, {
+        actor: { uid: actorUid, role: actorRole },
+        eventType: "gift-package.trashed",
+        module: "gift-packages",
+        recordId: id,
+        metadata: {
+          packageName,
+          sourceCollection: "giftPackages"
+        }
+      });
+    });
+
+    return res.json({
+      success: true,
+      id,
+      message: "Package ወደ Universal Trash ተወስዷል።"
+    });
+  } catch (error) {
+    console.error("Gift Package Trash Error:", error);
+    return res.status(error.statusCode || 500).json({
+      success: false,
+      error: error.statusCode
+        ? error.message
+        : "Package ወደ Trash ማስገባት አልተቻለም።"
+    });
+  }
+});
 
 /* LIST PACKAGE DEFINITIONS */
 router.get("/gift-packages", async (req, res) => {
@@ -285,6 +497,16 @@ router.post("/gift-packages", async (req, res) => {
     const packageRef = db.collection("giftPackages").doc();
     const nameKeyRef = db.collection("giftPackageNameKeys")
       .doc(packageNameKey(packageName));
+    const historyRef = db.collection("giftPackageHistory").doc();
+    const actorUid = clean(req.user?.uid);
+    const actorRole = clean(req.user?.role);
+
+    if (!actorUid || actorRole !== "owner") {
+      return res.status(403).json({
+        success: false,
+        error: "Gift Package መፍጠር Owner ብቻ ይችላል።"
+      });
+    }
 
     await db.runTransaction(async transaction => {
       const existingKey = await transaction.get(nameKeyRef);
@@ -310,6 +532,23 @@ router.post("/gift-packages", async (req, res) => {
         packageId: packageRef.id,
         packageName,
         createdAt: now
+      });
+
+      transaction.create(historyRef, {
+        packageId: packageRef.id,
+        packageName,
+        eventType: "created",
+        eventAt: now,
+        actorUid,
+        actorRole
+      });
+
+      activityAudit.writeInTransaction(transaction, {
+        actor: { uid: actorUid, role: actorRole },
+        eventType: "gift-package.created",
+        module: "gift-packages",
+        recordId: packageRef.id,
+        metadata: { packageName }
       });
     });
 

@@ -108,7 +108,7 @@ function createCommunicationMessageService({
 
         const messageText = typeof text === "string" ? text.trim() : "";
         if (messageText.length > MAX_MESSAGE_LENGTH ||
-            /[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/.test(messageText)) {
+            /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(messageText)) {
             throw new Error("COMMUNICATION_MESSAGE_INVALID");
         }
 

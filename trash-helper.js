@@ -1,4 +1,5 @@
 const { db } = require("./firebase");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { createActivityAudit } = require("./activity-audit");
@@ -474,6 +475,220 @@ async function moveRawMaterialToUniversalTrash({
     };
 }
 
+
+async function moveSecurityAlertToUniversalTrash(alertId, actor) {
+    const id = clean(alertId);
+    const actorUid = clean(actor?.uid);
+    const actorRole = clean(actor?.role);
+
+    if (!id || !actorUid || actorRole !== "owner") {
+        throw new Error("SECURITY_ALERT_TRASH_OWNER_ONLY_OR_INVALID");
+    }
+
+    const auditRef = db.collection("activityAuditLogs").doc(id);
+    const dismissalRef = db.collection("securityAlertDismissals").doc(id);
+    const trashRef = db.collection("universalTrash").doc();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async transaction => {
+        const auditSnap = await transaction.get(auditRef);
+        const dismissalSnap = await transaction.get(dismissalRef);
+
+        if (!auditSnap.exists) {
+            throw new Error("SECURITY_ALERT_NOT_FOUND");
+        }
+        const audit = auditSnap.data() || {};
+        if (audit.eventType !== "authorization.denied" || audit.result !== "denied") {
+            throw new Error("SECURITY_ALERT_SOURCE_INVALID");
+        }
+        if (dismissalSnap.exists) {
+            throw new Error("SECURITY_ALERT_ALREADY_IN_TRASH");
+        }
+
+        const alertSnapshot = {
+            eventType: audit.eventType,
+            actorRole: clean(audit.actorRole),
+            module: clean(audit.module),
+            result: audit.result,
+            method: clean(audit.metadata?.method),
+            reason: clean(audit.metadata?.reason),
+            createdAt: audit.createdAt ?? null
+        };
+
+        transaction.create(trashRef, {
+            trashType: "security-alert",
+            sourceCollection: "activityAuditLogs",
+            originalId: id,
+            displayName: "Security Alert — " + (alertSnapshot.module || "Unknown"),
+            securityAlert: alertSnapshot,
+            deletedAt: now,
+            deletedByUid: actorUid,
+            deletedByRole: actorRole,
+            trashStatus: "deleted"
+        });
+
+        transaction.create(dismissalRef, {
+            alertId: id,
+            trashId: trashRef.id,
+            dismissedAt: now,
+            dismissedByUid: actorUid,
+            dismissedByRole: actorRole
+        });
+
+        activityAudit.writeInTransaction(transaction, {
+            actor: { uid: actorUid, role: actorRole },
+            eventType: "security.alert.trashed",
+            module: "security-alerts",
+            recordId: id,
+            result: "success",
+            metadata: { trashId: trashRef.id }
+        });
+    });
+
+    return { success: true, id, trashId: trashRef.id, type: "security-alert" };
+}
+
+
+
+async function moveHandoverHistoryToUniversalTrash({ reservationId, handoverId, actor } = {}) {
+    const actorUid = clean(actor?.uid);
+    const actorRole = clean(actor?.role);
+    const rid = clean(reservationId);
+    const hid = clean(handoverId);
+
+    if (!actorUid || actorRole !== "owner") {
+        throw new Error("RESERVATION_HANDOVER_TRASH_OWNER_ONLY");
+    }
+
+    if (!rid || rid.length > 200 || !hid || hid.length > 200) {
+        throw new Error("የReservation Handover መለያ ትክክል አይደለም።");
+    }
+
+    const sourceCollection = `stockReservations/${rid}/handovers`;
+    const sourceRef = db.collection("stockReservations")
+        .doc(rid).collection("handovers").doc(hid);
+    const trashRef = db.collection("universalTrash").doc();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async transaction => {
+        const sourceSnap = await transaction.get(sourceRef);
+        if (!sourceSnap.exists) {
+            throw new Error("የHandover ታሪክ መዝገቡ አልተገኘም።");
+        }
+
+        const source = sourceSnap.data() || {};
+        if (clean(source.reservationId) !== rid) {
+            throw new Error("የHandover እና Reservation ግንኙነት አልተረጋገጠም።");
+        }
+        if (source.historyHidden === true) {
+            throw new Error("ይህ Handover ታሪክ አስቀድሞ Trash ውስጥ ነው።");
+        }
+
+        activityAudit.writeInTransaction(transaction, {
+            actor: { uid: actorUid, role: actorRole },
+            eventType: "reservation-handover-history.trashed",
+            module: "stock-reservations",
+            recordId: hid,
+            metadata: {
+                reservationId: rid,
+                sourceCollection,
+                trashId: trashRef.id
+            }
+        });
+
+        transaction.create(trashRef, {
+            originalId: hid,
+            reservationId: rid,
+            sourceCollection,
+            trashType: "reservation-handover-history",
+            displayName: clean(
+                source.customerName ||
+                source.receivedBy ||
+                `Handover ${hid}`
+            ),
+            deletedAt: now,
+            deletedByUid: actorUid,
+            deletedByRole: actorRole,
+            trashStatus: "deleted"
+        });
+
+        transaction.update(sourceRef, {
+            historyHidden: true,
+            historyTrashId: trashRef.id,
+            historyHiddenAt: now,
+            historyHiddenByUid: actorUid
+        });
+    });
+
+    return {
+        success: true,
+        id: hid,
+        reservationId: rid,
+        trashId: trashRef.id,
+        type: "reservation-handover-history"
+    };
+}
+
+async function moveResaleHistoryToUniversalTrash({ id, recordKind, actor }) {
+    const actorUid = clean(actor?.uid);
+    const actorRole = clean(actor?.role);
+    if (!actorUid || actorRole !== "owner") {
+        throw new Error("RESALE_HISTORY_TRASH_OWNER_ONLY");
+    }
+
+    const recordId = clean(id);
+    const kind = clean(recordKind);
+    const collection = kind === "purchase" ? "resalePurchases"
+        : kind === "sale" ? "resaleSales" : "";
+
+    if (!recordId || !collection) {
+        throw new Error("የResale ታሪክ መለያ ወይም አይነት ትክክል አይደለም።");
+    }
+
+    const sourceRef = db.collection(collection).doc(recordId);
+    const trashRef = db.collection("universalTrash").doc();
+    const now = new Date().toISOString();
+
+    await db.runTransaction(async transaction => {
+        const sourceSnap = await transaction.get(sourceRef);
+        if (!sourceSnap.exists) throw new Error("የResale ታሪክ መዝገቡ አልተገኘም።");
+
+        const source = sourceSnap.data() || {};
+        if (source.historyHidden === true) {
+            throw new Error("ይህ የResale ታሪክ አስቀድሞ Trash ውስጥ ነው።");
+        }
+
+        activityAudit.writeInTransaction(transaction, {
+            actor: { uid: actorUid, role: actorRole },
+            eventType: "resale-history.trashed",
+            module: "resale",
+            recordId,
+            metadata: { sourceCollection: collection, recordKind: kind, trashId: trashRef.id }
+        });
+
+        transaction.create(trashRef, {
+            originalId: recordId,
+            sourceCollection: collection,
+            trashType: "resale-history",
+            recordKind: kind,
+            displayName: clean(source.productName || source.name || source.customerName || `${kind} ${recordId}`),
+            deletedAt: now,
+            deletedByUid: actorUid,
+            deletedByRole: actorRole,
+            trashStatus: "deleted"
+        });
+
+        transaction.update(sourceRef, {
+            historyHidden: true,
+            historyTrashId: trashRef.id,
+            historyHiddenAt: now,
+            historyHiddenByUid: actorUid
+        });
+    });
+
+    return { success: true, id: recordId, trashId: trashRef.id, type: "resale-history" };
+}
+
 async function restoreFromUniversalTrash(trashId, actor) {
     const id = clean(trashId);
 
@@ -492,6 +707,184 @@ async function restoreFromUniversalTrash(trashId, actor) {
     }
 
     const trashData = trashSnap.data() || {};
+
+    if (trashData.trashType === "security-alert") {
+        const actorUid = clean(actor?.uid);
+        const actorRole = clean(actor?.role);
+        const originalId = clean(trashData.originalId);
+
+        if (
+            !actorUid ||
+            actorRole !== "owner" ||
+            trashData.sourceCollection !== "activityAuditLogs" ||
+            !originalId
+        ) {
+            throw new Error("SECURITY_ALERT_RESTORE_OWNER_ONLY_OR_INVALID");
+        }
+
+        const originalRef = db.collection("activityAuditLogs").doc(originalId);
+        const dismissalRef = db.collection("securityAlertDismissals").doc(originalId);
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            const originalSnap = await transaction.get(originalRef);
+            const dismissalSnap = await transaction.get(dismissalRef);
+
+            if (!currentTrashSnap.exists) {
+                throw new Error("SECURITY_ALERT_TRASH_NOT_FOUND");
+            }
+
+            const currentTrash = currentTrashSnap.data() || {};
+            if (
+                currentTrash.trashType !== "security-alert" ||
+                currentTrash.sourceCollection !== "activityAuditLogs" ||
+                currentTrash.originalId !== originalId
+            ) {
+                throw new Error("SECURITY_ALERT_TRASH_LINK_INVALID");
+            }
+
+            if (!originalSnap.exists) {
+                throw new Error("SECURITY_ALERT_AUDIT_LOG_MISSING");
+            }
+
+            const original = originalSnap.data() || {};
+            if (
+                original.eventType !== "authorization.denied" ||
+                original.result !== "denied"
+            ) {
+                throw new Error("SECURITY_ALERT_AUDIT_LOG_INVALID");
+            }
+
+            const dismissal = dismissalSnap.data() || {};
+            if (
+                !dismissalSnap.exists ||
+                dismissal.trashId !== id ||
+                dismissal.alertId !== originalId
+            ) {
+                throw new Error("SECURITY_ALERT_DISMISSAL_LINK_INVALID");
+            }
+
+            transaction.delete(dismissalRef);
+            transaction.delete(trashRef);
+
+            activityAudit.writeInTransaction(transaction, {
+                actor: { uid: actorUid, role: actorRole },
+                eventType: "security.alert.restored",
+                module: "security-alerts",
+                recordId: originalId,
+                result: "success",
+                metadata: { trashId: id }
+            });
+        });
+
+        return {
+            success: true,
+            id: originalId,
+            collection: "activityAuditLogs",
+            type: "security-alert"
+        };
+    }
+
+    if (trashData.trashType === "giftPackage") {
+        const actorUid = clean(actor?.uid);
+        const actorRole = clean(actor?.role);
+        const originalId = clean(trashData.originalId);
+        const packageName = clean(trashData.packageName);
+        const keyId = crypto.createHash("sha256")
+            .update(packageName.normalize("NFKC").replace(/\s+/g, " ").toLowerCase())
+            .digest("hex");
+
+        if (
+            !actorUid ||
+            actorRole !== "owner" ||
+            !originalId ||
+            trashData.sourceCollection !== "giftPackages" ||
+            !packageName ||
+            clean(trashData.nameKeyId) !== keyId
+        ) {
+            throw new Error("GIFT_PACKAGE_RESTORE_OWNER_ONLY_OR_INVALID");
+        }
+
+        const originalRef = db.collection("giftPackages").doc(originalId);
+        const nameKeyRef = db.collection("giftPackageNameKeys").doc(keyId);
+        const historyRef = db.collection("giftPackageHistory").doc();
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            if (!currentTrashSnap.exists) {
+                throw new Error("GIFT_PACKAGE_TRASH_NOT_FOUND");
+            }
+
+            const currentTrash = currentTrashSnap.data() || {};
+            if (
+                currentTrash.trashType !== "giftPackage" ||
+                currentTrash.sourceCollection !== "giftPackages" ||
+                currentTrash.originalId !== originalId ||
+                clean(currentTrash.packageName) !== packageName ||
+                clean(currentTrash.nameKeyId) !== keyId
+            ) {
+                throw new Error("GIFT_PACKAGE_TRASH_LINK_INVALID");
+            }
+
+            const originalSnap = await transaction.get(originalRef);
+            const nameKeySnap = await transaction.get(nameKeyRef);
+
+            if (originalSnap.exists) {
+                throw new Error("GIFT_PACKAGE_ALREADY_EXISTS");
+            }
+            if (nameKeySnap.exists) {
+                throw new Error("GIFT_PACKAGE_NAME_ALREADY_REGISTERED");
+            }
+
+            const restoredData = { ...currentTrash };
+            for (const key of [
+                "originalId",
+                "sourceCollection",
+                "trashType",
+                "displayName",
+                "deletedAt",
+                "trashStatus",
+                "nameKeyId"
+            ]) {
+                delete restoredData[key];
+            }
+            restoredData.restoredAt = new Date().toISOString();
+
+            const now = restoredData.restoredAt;
+
+            transaction.create(originalRef, restoredData);
+            transaction.create(nameKeyRef, {
+                packageId: originalId,
+                packageName,
+                createdAt: now
+            });
+            transaction.delete(trashRef);
+
+            transaction.create(historyRef, {
+                packageId: originalId,
+                packageName,
+                eventType: "restored",
+                eventAt: now,
+                actorUid,
+                actorRole
+            });
+
+            activityAudit.writeInTransaction(transaction, {
+                actor: { uid: actorUid, role: actorRole },
+                eventType: "gift-package.restored",
+                module: "gift-packages",
+                recordId: originalId,
+                metadata: { packageName, sourceCollection: "giftPackages" }
+            });
+        });
+
+        return {
+            success: true,
+            id: originalId,
+            collection: "giftPackages",
+            type: "giftPackage"
+        };
+    }
 
     if (trashData.trashType === "communication-message") {
         const actorUid = clean(actor?.uid);
@@ -828,6 +1221,131 @@ async function restoreFromUniversalTrash(trashId, actor) {
     }
 
 
+
+    if (trashData.trashType === "reservation-handover-history") {
+        const actorUid = clean(actor?.uid);
+        const actorRole = clean(actor?.role);
+        const originalId = clean(trashData.originalId);
+        const reservationId = clean(trashData.reservationId);
+        const expectedCollection = `stockReservations/${reservationId}/handovers`;
+
+        if (!actorUid || actorRole !== "owner" ||
+            !originalId || !reservationId ||
+            clean(trashData.sourceCollection) !== expectedCollection) {
+            throw new Error("RESERVATION_HANDOVER_RESTORE_OWNER_ONLY_OR_INVALID");
+        }
+
+        const originalRef = db.collection("stockReservations")
+            .doc(reservationId).collection("handovers").doc(originalId);
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            const originalSnap = await transaction.get(originalRef);
+
+            if (!currentTrashSnap.exists || !originalSnap.exists) {
+                throw new Error("የHandover Trash ወይም ዋናው መዝገብ አልተገኘም።");
+            }
+
+            const currentTrash = currentTrashSnap.data() || {};
+            const original = originalSnap.data() || {};
+
+            if (currentTrash.trashType !== "reservation-handover-history" ||
+                currentTrash.originalId !== originalId ||
+                currentTrash.reservationId !== reservationId ||
+                currentTrash.sourceCollection !== expectedCollection ||
+                clean(original.reservationId) !== reservationId ||
+                original.historyHidden !== true ||
+                original.historyTrashId !== id) {
+                throw new Error("የHandover Trash እና ዋናው መዝገብ ግንኙነት አልተረጋገጠም።");
+            }
+
+            activityAudit.writeInTransaction(transaction, {
+                actor: { uid: actorUid, role: actorRole },
+                eventType: "reservation-handover-history.restored",
+                module: "stock-reservations",
+                recordId: originalId,
+                metadata: {
+                    reservationId,
+                    sourceCollection: expectedCollection,
+                    trashId: id
+                }
+            });
+
+            transaction.update(originalRef, {
+                historyHidden: false,
+                historyTrashId: null,
+                historyHiddenAt: null,
+                historyHiddenByUid: null,
+                historyRestoredAt: new Date().toISOString()
+            });
+            transaction.delete(trashRef);
+        });
+
+        return {
+            success: true,
+            id: originalId,
+            reservationId,
+            collection: expectedCollection,
+            type: "reservation-handover-history"
+        };
+    }
+
+    if (trashData.trashType === "resale-history") {
+        const actorUid = clean(actor?.uid);
+        const actorRole = clean(actor?.role);
+        const originalId = clean(trashData.originalId);
+        const collection = clean(trashData.sourceCollection);
+        const kind = clean(trashData.recordKind);
+
+        if (!actorUid || actorRole !== "owner" || !originalId ||
+            !((kind === "purchase" && collection === "resalePurchases") ||
+              (kind === "sale" && collection === "resaleSales"))) {
+            throw new Error("RESALE_HISTORY_RESTORE_OWNER_ONLY_OR_INVALID");
+        }
+
+        const originalRef = db.collection(collection).doc(originalId);
+
+        await db.runTransaction(async transaction => {
+            const currentTrashSnap = await transaction.get(trashRef);
+            const originalSnap = await transaction.get(originalRef);
+
+            if (!currentTrashSnap.exists || !originalSnap.exists) {
+                throw new Error("የResale Trash ወይም ዋናው መዝገብ አልተገኘም።");
+            }
+
+            const currentTrash = currentTrashSnap.data() || {};
+            const original = originalSnap.data() || {};
+
+            if (currentTrash.trashType !== "resale-history" ||
+                currentTrash.originalId !== originalId ||
+                currentTrash.sourceCollection !== collection ||
+                currentTrash.recordKind !== kind ||
+                original.historyHidden !== true ||
+                original.historyTrashId !== id) {
+                throw new Error("የResale Trash እና ዋናው መዝገብ ግንኙነት አልተረጋገጠም።");
+            }
+
+            activityAudit.writeInTransaction(transaction, {
+                actor: { uid: actorUid, role: actorRole },
+                eventType: "resale-history.restored",
+                module: "resale",
+                recordId: originalId,
+                metadata: { sourceCollection: collection, recordKind: kind, trashId: id }
+            });
+
+            transaction.update(originalRef, {
+                historyHidden: false,
+                historyTrashId: null,
+                historyHiddenAt: null,
+                historyHiddenByUid: null,
+                historyRestoredAt: new Date().toISOString()
+            });
+            transaction.delete(trashRef);
+        });
+
+        return { success: true, id: originalId, collection, type: "resale-history" };
+    }
+
     if (trashData.trashType === "rawMaterial") {
         const originalId = clean(trashData.originalId);
         if (!originalId || trashData.sourceCollection !== "rawMaterials") {
@@ -1041,6 +1559,10 @@ async function permanentlyDeleteFromUniversalTrash(
 
     const trashData = trashSnap.data() || {};
 
+    if (trashData.trashType === "security-alert") {
+        throw new Error("Security Alert Trash በቋሚነት መሰረዝ አይፈቀድም።");
+    }
+
     if (
         trashData.trashType === "communication-call" ||
         trashData.sourceCollection === "communicationCallHistory" ||
@@ -1048,6 +1570,10 @@ async function permanentlyDeleteFromUniversalTrash(
         /^communicationRooms\/[A-Za-z0-9_-]{1,150}\/messages$/.test(clean(trashData.sourceCollection))
     ) {
         throw new Error("Communication Call History Trash በቋሚነት መሰረዝ አይፈቀድም።");
+    }
+
+    if (trashData.trashType === "giftPackage") {
+        throw new Error("Gift Package Trash በቋሚነት መሰረዝ አይፈቀድም።");
     }
 
     if (trashData.trashType === "selfProduct") {
@@ -1058,6 +1584,14 @@ async function permanentlyDeleteFromUniversalTrash(
     }
     if (trashData.trashType === "reservation") {
         throw new Error("Reservation Trash በቋሚነት መሰረዝ አይፈቀድም።");
+    }
+
+    if (trashData.trashType === "reservation-handover-history") {
+        throw new Error("የReservation Handover History Trash በቋሚነት መሰረዝ አይፈቀድም።");
+    }
+
+    if (trashData.trashType === "resale-history") {
+        throw new Error("Resale History Trash በቋሚነት መሰረዝ አይፈቀድም።");
     }
 
     if (trashData.trashType === "rawMaterial") {
@@ -1080,6 +1614,9 @@ module.exports = {
     moveOrderToUniversalTrash,
     moveSelfProductToUniversalTrash,
     moveRawMaterialToUniversalTrash,
+    moveSecurityAlertToUniversalTrash,
+    moveResaleHistoryToUniversalTrash,
+    moveHandoverHistoryToUniversalTrash,
     restoreFromUniversalTrash,
     permanentlyDeleteFromUniversalTrash
 };

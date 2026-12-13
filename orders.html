@@ -163,72 +163,13 @@
 
         </div>
 
-<div class="form-group">
-            <label>💰 የተስማማንበት ዋጋ</label>
-                    <!-- 🧮 YamGiftET Universal Calculator -->
-
-
-<input
-                type="number"
-                id="orderTotalAmount"
-                min="0"
-                required
-                placeholder="0"
-                oninput="calculateOrderAmounts()"
-            >
+<div class="form-group order-pricing-notice">
+            <label>💰 የትዕዛዝ ዋጋ</label>
+            <div id="orderPricingNotice" role="status" aria-live="polite">
+                የትዕዛዙ ዋጋ በሲስተሙ ይሰላል።
+            </div>
+            <small>ዋጋው Pending Quote ከሆነ እስኪረጋገጥ ድረስ ቀብድና ክፍያ አይቀበልም።</small>
         </div>
-
-        <div class="form-group">
-            <label>💵 የተከፈለ ቀብድ</label>
-            <input
-                type="number"
-                id="orderDeposit"
-                min="0"
-                value="0"
-                oninput="calculateOrderAmounts()"
-            >
-        </div>
-
-        <div class="form-group">
-            <label>🧾 የቀብድ ደረሰኝ ፎቶ (ካለ)</label>
-            <input
-                type="file"
-                id="orderDepositReceipt"
-                accept="image/*"
-            >
-        </div>
-
-        <div class="form-group">
-            <label>🪙 ቀሪ ክፍያ</label>
-            <input
-                type="number"
-                id="orderRemaining"
-                readonly
-                value="0"
-            >
-        </div>
-
-        <div class="form-group">
-            <label>🛠️ የሥራ ወጪ</label>
-            <input
-                type="number"
-                id="orderWorkCost"
-                min="0"
-                value="0"
-                oninput="calculateOrderAmounts()"
-            >
-        </div>
-
-        <div class="form-group">
-            <label>📈 ትርፍ</label>
-            <input
-                type="number"
-                id="orderProfit"
-                readonly
-                value="0"
-            >
-        </div>
-
 
         <div class="form-group">
 

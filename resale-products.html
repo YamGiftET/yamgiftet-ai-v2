@@ -127,7 +127,7 @@
                 <input id="resaleSaleQuantity" type="number" min="1" step="1" required>
             </label>
             <label class="resale-field">የአንዱ መሸጫ ዋጋ (ብር)
-                <input id="resaleSalePrice" type="number" min="0.01" step="0.01" required>
+                <input id="resaleSalePrice" type="number" min="0.01" step="0.01" readonly required>
             </label>
             <label class="resale-field">የሽያጭ ቀን
                 <input id="resaleSaleDate" type="date" required>
@@ -168,10 +168,11 @@
                         <th>የክፍያ ሁኔታ</th>
                         <th>አቅራቢ</th>
                         <th>የክፍያ ዝርዝር</th>
+                        <th>እርምጃ</th>
                     </tr>
                 </thead>
                 <tbody id="resalePurchaseHistory">
-                    <tr><td colspan="11">ታሪክ በመጫን ላይ...</td></tr>
+                    <tr><td colspan="12">ታሪክ በመጫን ላይ...</td></tr>
                 </tbody>
             </table>
         </div>
@@ -215,10 +216,10 @@
         <table class="resale-table">
             <thead><tr>
                 <th>ቁጥር</th><th>ቀን</th><th>ምርት</th><th>ብዛት</th>
-                <th>የአንዱ ዋጋ</th><th>ጠቅላላ</th><th>የተቀበለ</th><th>የቀረ</th>
+                <th>የአንዱ ዋጋ</th><th>ጠቅላላ</th><th>የተቀበለ</th><th>የቀረ</th><th>እርምጃ</th>
             </tr></thead>
             <tbody id="resaleSalesHistory">
-                <tr><td colspan="8">የሽያጭ ታሪክ በመጫን ላይ...</td></tr>
+                <tr><td colspan="9">የሽያጭ ታሪክ በመጫን ላይ...</td></tr>
             </tbody>
         </table>
     </div>

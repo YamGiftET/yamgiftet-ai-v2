@@ -9,6 +9,7 @@ const { moveOrderToUniversalTrash } = require("./trash-helper");
 const { ensureContact } = require("./contacts-routes");
 const { archiveOrderAtomically } = require("./delivery-engine");
 const calculator = require("./universal-calculator");
+const { calculateOrderPricing } = require("./order-pricing-engine");
 const {
     normalizeUnit,
     getUnitFamily
@@ -233,11 +234,9 @@ router.post(
                 productId,
                 productName,
                 quantity,
-                totalAmount,
                 deposit,
                 orderDate,
                 pickupDate,
-                workCost,
                 status,
                 notes,
                 photoUrl
@@ -264,11 +263,74 @@ router.post(
                 });
             }
 
-            const money = calculateOrder(
-                totalAmount,
-                deposit,
-                workCost
-            );
+            const requestedDeposit =
+                deposit === undefined || deposit === null ||
+                String(deposit).trim() === ""
+                    ? 0
+                    : Number(deposit);
+
+            const orderPhotoUpload = req.files?.photo?.[0] || null;
+            const depositReceiptUpload = req.files?.depositReceipt?.[0] || null;
+
+            if (!Number.isFinite(requestedDeposit) || requestedDeposit < 0) {
+                for (const file of [orderPhotoUpload, depositReceiptUpload]) {
+                    if (file?.path) {
+                        try { fs.unlinkSync(file.path); } catch (_) {}
+                    }
+                }
+                return res.status(400).json({
+                    success: false,
+                    error: "የቀብድ መጠን ትክክለኛ መሆን አለበት።"
+                });
+            }
+
+            const pricing = await calculateOrderPricing({
+                db,
+                productId: clean(productId),
+                quantity: orderQuantity
+            });
+
+            if (
+                pricing.pricingStatus !== "priced" &&
+                (requestedDeposit > 0 || depositReceiptUpload)
+            ) {
+                for (const file of [orderPhotoUpload, depositReceiptUpload]) {
+                    if (file?.path) {
+                        try { fs.unlinkSync(file.path); } catch (_) {}
+                    }
+                }
+                return res.status(409).json({
+                    success: false,
+                    code: "ORDER_PENDING_QUOTE",
+                    error: "የትዕዛዙ ዋጋ እስኪረጋገጥ ቀብድ መመዝገብ አይቻልም።"
+                });
+            }
+
+            if (
+                pricing.pricingStatus === "priced" &&
+                requestedDeposit > Number(pricing.totalAmount)
+            ) {
+                for (const file of [orderPhotoUpload, depositReceiptUpload]) {
+                    if (file?.path) {
+                        try { fs.unlinkSync(file.path); } catch (_) {}
+                    }
+                }
+                return res.status(400).json({
+                    success: false,
+                    error: "ቀብድ ከተሰላው የትዕዛዝ ዋጋ መብለጥ አይችልም።"
+                });
+            }
+
+            const money = {
+                ...pricing,
+                deposit: pricing.pricingStatus === "priced" ? requestedDeposit : 0,
+                remaining: pricing.pricingStatus === "priced"
+                    ? Math.max(
+                        calculator.subtract(pricing.totalAmount, requestedDeposit),
+                        0
+                    )
+                    : null
+            };
 
             const orderProductUnit =
                 await getOrderProductUnit(productId);
@@ -727,11 +789,8 @@ router.patch(
             const allowedPatchFields = [
                 "customerName",
                 "phone",
-                "productName",
                 "orderInfo",
-                "totalAmount",
                 "deposit",
-                "workCost",
                 "orderDate",
                 "pickupDate",
                 "status",
@@ -808,12 +867,6 @@ router.patch(
                 delete merged.unit;
             }
 
-            const money = calculateOrder(
-                merged.totalAmount,
-                merged.deposit,
-                merged.workCost
-            );
-
             const finalStatus =
                 clean(merged.status) ||
                 clean(oldOrder.status) ||
@@ -848,8 +901,6 @@ router.patch(
 
                 productName:
                     clean(merged.productName),
-
-                ...money,
 
                 orderDate:
                     clean(merged.orderDate),
@@ -1412,6 +1463,14 @@ router.post(
 
                 const order = freshSnap.data() || {};
 
+                if (
+                    order.pricingStatus === "pending_quote" ||
+                    !Number.isFinite(Number(order.totalAmount)) ||
+                    Number(order.totalAmount) <= 0
+                ) {
+                    throw new Error("ORDER_PENDING_QUOTE");
+                }
+
                 const total = Math.max(
                     number(order.totalAmount),
                     0
@@ -1526,6 +1585,28 @@ router.post(
                     error: "ትዕዛዙ አልተገኘም።"
                 });
             }
+
+            if (error.message === "ORDER_PENDING_QUOTE") {
+
+
+                return res.status(409).json({
+
+
+                    success: false,
+
+
+                    code: "ORDER_PENDING_QUOTE",
+
+
+                    error: "የትዕዛዙ ዋጋ እስኪረጋገጥ ክፍያ መመዝገብ አይቻልም።"
+
+
+                });
+
+
+            }
+
+
 
             if (error.message === "PAYMENT_EXCEEDS_REMAINING") {
                 return res.status(400).json({
