@@ -400,9 +400,18 @@
         return card;
     }
 
-    function renderGroup(panel, title, reports, label, emptyText) {
-        const group = element("section", "yam-report-group");
-        group.appendChild(element("h4", "", title));
+    function renderGroup(panel, title, reports, label, emptyText, collapsible = false) {
+        const group = element(
+            collapsible ? "details" : "section",
+            "yam-report-group" + (collapsible ? " yam-report-group-collapsible" : "")
+        );
+
+        if (collapsible) {
+            group.open = false;
+            group.appendChild(element("summary", "yam-report-group-summary", title));
+        } else {
+            group.appendChild(element("h4", "", title));
+        }
 
         const list = element("div", "yam-report-list");
 
@@ -473,7 +482,8 @@
                 "የቀደሙ ዕለታዊ ሪፖርቶች",
                 Array.isArray(data.daily) ? data.daily : [],
                 "ዕለታዊ",
-                "የተዘጋ የቀደመ ዕለታዊ ሪፖርት የለም።"
+                "የተዘጋ የቀደመ ዕለታዊ ሪፖርት የለም።",
+                true
             );
 
             renderGroup(

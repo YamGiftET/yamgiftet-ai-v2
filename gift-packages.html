@@ -12,6 +12,10 @@
     .gp-card h2{font-size:19px;color:#075443}
     .gp-price{font-weight:800;color:#075443}
     .gp-status{font-size:13px;color:#806020}
+    #giftPackageCreateSection label{display:block;margin:12px 0;font-weight:600}
+    #giftPackageCreateSection input,#giftPackageCreateSection textarea,#giftPackageCreateSection select{display:block;box-sizing:border-box;width:100%;max-width:520px;padding:10px;margin-top:5px;border:1px solid #bbb;border-radius:8px}
+    .gp-component{display:grid;grid-template-columns:1fr 1fr 100px auto;gap:8px;align-items:end;margin:12px 0}
+    @media(max-width:650px){.gp-component{grid-template-columns:1fr 1fr}.gp-component button{align-self:center}}
   </style>
 </head>
 <body>
@@ -19,6 +23,29 @@
     <p><a href="dashboard.html">← ወደ Dashboard</a></p>
     <h1>🎁 የስጦታ ፓኬጆች</h1>
     <p>የተመዘገቡ ፓኬጆች ዝርዝር — የንባብ ፈቃድ</p>
+
+    <section id="giftPackageCreateSection" hidden style="margin:24px 0;padding:18px;border:1px solid #ddd;border-radius:14px">
+      <h2>➕ አዲስ የስጦታ ፓኬጅ መመዝገቢያ</h2>
+      <form id="giftPackageCreateForm">
+        <label>የፓኬጅ ስም
+          <input name="packageName" required maxlength="120">
+        </label>
+        <label>መግለጫ
+          <textarea name="description"></textarea>
+        </label>
+        <label>ምድብ
+          <input name="category">
+        </label>
+        <label>የሽያጭ ዋጋ (ብር)
+          <input name="defaultSalePrice" type="number" min="0.01" step="0.01" required>
+        </label>
+        <h3>የፓኬጁ ውስጥ የሚካተቱ ምርቶች</h3>
+        <div id="giftPackageComponents"></div>
+        <button id="giftPackageAddComponent" type="button">+ ምርት ጨምር</button>
+        <p id="giftPackageCreateStatus" role="status"></p>
+        <button type="submit">ፓኬጁን መዝግብ</button>
+      </form>
+    </section>
     <p id="giftPackageCatalogStatus" role="status">በማምጣት ላይ…</p>
     <section id="giftPackageCatalog" class="gp-grid"></section>
 
