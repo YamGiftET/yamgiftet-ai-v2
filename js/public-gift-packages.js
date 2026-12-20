@@ -12,6 +12,17 @@
     return el;
   }
 
+  function safePhotoUrl(value) {
+    try {
+      const url = new URL(String(value || ""));
+      return url.protocol === "https:" && !url.username && !url.password
+        ? url.href
+        : "";
+    } catch {
+      return "";
+    }
+  }
+
   async function loadPackages() {
     try {
       const response = await fetch(API_ORIGIN + "/api/public/gift-packages", {
@@ -32,14 +43,29 @@
 
       const cards = data.packages.map(pkg => {
         const card = textElement("article", "gift-package-public-card", "");
+        const photoUrl = safePhotoUrl(pkg.photoUrl);
+        if (photoUrl) {
+          const photo = document.createElement("img");
+          photo.className = "gift-package-public-photo";
+          photo.src = photoUrl;
+          photo.alt = pkg.packageName || "የስጦታ ፓኬጅ";
+          photo.loading = "lazy";
+          photo.referrerPolicy = "no-referrer";
+          card.append(photo);
+        }
+
         card.append(
           textElement("h3", "", pkg.packageName || "የስጦታ ፓኬጅ"),
           textElement("span", "gift-package-public-category", pkg.category || "ሌላ"),
           textElement("p", "", pkg.description || ""),
           textElement("p", "gift-package-public-price",
-            Number.isFinite(Number(pkg.defaultSalePrice))
-              ? Number(pkg.defaultSalePrice).toLocaleString("en-US") + " ብር"
-              : "ዋጋ አልተገለጸም")
+            pkg.priceStage === "assembled" && pkg.finalPrice != null &&
+            Number.isFinite(Number(pkg.finalPrice))
+              ? "የመጨረሻ ዋጋ: " + Number(pkg.finalPrice).toLocaleString("en-US") + " ብር"
+              : pkg.priceStage === "pre-assembly" && pkg.temporaryPrice != null &&
+                Number.isFinite(Number(pkg.temporaryPrice))
+                ? "የጊዜያዊ ዋጋ: " + Number(pkg.temporaryPrice).toLocaleString("en-US") + " ብር"
+                : "ዋጋ አልተረጋገጠም")
         );
         return card;
       });

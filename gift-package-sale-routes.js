@@ -13,6 +13,10 @@ const {
   isCompatible,
   convert
 } = require("./units-converter-engine");
+const {
+  normalizePricingConfig,
+  calculatePricing
+} = require("./pricing-engine");
 
 function clean(value) {
   return String(value ?? "").trim();
@@ -87,7 +91,6 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
       "requestId",
       "mode",
       "quantity",
-      "salePrice",
       "received",
       "saleDate",
       "notes"
@@ -131,11 +134,6 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
       fail("Notes ከ1000 ቁምፊ መብለጥ የለበትም።");
     }
 
-    const requestedPrice =
-      body.salePrice === undefined
-        ? null
-        : positiveNumber(body.salePrice, "Sale Price");
-
     const requestedReceived =
       body.received === undefined
         ? null
@@ -146,7 +144,6 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
       packageId,
       mode,
       quantity,
-      salePrice: requestedPrice,
       received: requestedReceived,
       saleDate,
       notes
@@ -196,27 +193,6 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
       }
 
       const packageName = clean(packageData.packageName);
-      const salePrice =
-        requestedPrice === null
-          ? positiveNumber(packageData.defaultSalePrice, "Default Sale Price")
-          : requestedPrice;
-
-      const totalSales = roundMoney(salePrice * quantity);
-
-      if (!Number.isFinite(totalSales) || totalSales <= 0) {
-        fail("Total Sales ስሌት ልክ አይደለም።", 409);
-      }
-
-      const received =
-        requestedReceived === null ? totalSales : requestedReceived;
-
-      if (received > totalSales) {
-        fail("Received ከTotal Sales መብለጥ አይችልም።", 409);
-      }
-
-      const receivable = roundMoney(totalSales - received);
-      const paymentStatus =
-        receivable === 0 ? "paid" : received > 0 ? "partial" : "unpaid";
 
       let totalCost = 0;
       let unitCost = 0;
@@ -659,6 +635,39 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
         fail("Gift Package Sale Cost ስሌት ልክ አይደለም።", 409);
       }
 
+      const pricingConfigRef = db
+        .collection("pricingSettings")
+        .doc("current");
+      const pricingConfigSnap = await transaction.get(pricingConfigRef);
+      const pricingConfig = normalizePricingConfig(
+        pricingConfigSnap.exists
+          ? pricingConfigSnap.data()
+          : undefined
+      );
+
+      const pricingBreakdown = calculatePricing(
+        unitCost,
+        pricingConfig,
+        { productId: packageId }
+      );
+      const salePrice = roundMoney(pricingBreakdown.finalPrice);
+      const totalSales = roundMoney(salePrice * quantity);
+
+      if (!Number.isFinite(totalSales) || totalSales <= 0) {
+        fail("Total Sales ስሌት ልክ አይደለም።", 409);
+      }
+
+      const received =
+        requestedReceived === null ? totalSales : requestedReceived;
+
+      if (received > totalSales) {
+        fail("Received ከTotal Sales መብለጥ አይችልም።", 409);
+      }
+
+      const receivable = roundMoney(totalSales - received);
+      const paymentStatus =
+        receivable === 0 ? "paid" : received > 0 ? "partial" : "unpaid";
+
       const totalProfit = roundMoney(totalSales - totalCost);
       const now = new Date().toISOString();
       const movementRefs = directPlans.map(() =>
@@ -687,6 +696,9 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
           updatedAt: now
         });
       } else {
+        // Serialize direct sales against package-definition edits.
+        transaction.update(packageRef, { updatedAt: now });
+
         for (let index = 0; index < directPlans.length; index++) {
           const plan = directPlans[index];
 
@@ -757,6 +769,7 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
         quantity,
         unit: "pcs",
         salePrice,
+        pricingBreakdown,
         unitCost,
         totalSales,
         totalCost,
@@ -781,6 +794,7 @@ router.post("/gift-packages/:id/sales", async (req, res) => {
         quantity,
         unit: "pcs",
         salePrice,
+        pricingBreakdown,
         totalSales,
         totalCost,
         totalProfit,

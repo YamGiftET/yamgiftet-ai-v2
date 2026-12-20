@@ -12,8 +12,10 @@
     .gp-card h2{font-size:19px;color:#075443}
     .gp-price{font-weight:800;color:#075443}
     .gp-status{font-size:13px;color:#806020}
-    #giftPackageCreateSection label{display:block;margin:12px 0;font-weight:600}
-    #giftPackageCreateSection input,#giftPackageCreateSection textarea,#giftPackageCreateSection select{display:block;box-sizing:border-box;width:100%;max-width:520px;padding:10px;margin-top:5px;border:1px solid #bbb;border-radius:8px}
+    #giftPackageCreateSection label,#giftPackageEditSection label{display:block;margin:12px 0;font-weight:600}
+    #giftPackageCreateSection input,#giftPackageCreateSection textarea,#giftPackageCreateSection select,#giftPackageEditSection input,#giftPackageEditSection textarea,#giftPackageEditSection select{display:block;box-sizing:border-box;width:100%;max-width:520px;padding:10px;margin-top:5px;border:1px solid #bbb;border-radius:8px}
+    .gp-photo{width:100%;max-width:260px;max-height:190px;object-fit:cover;border-radius:10px;margin:8px 0}
+    .gp-edit-warning{padding:10px;border:1px solid #c99;border-radius:8px;color:#754000}
     .gp-component{display:grid;grid-template-columns:1fr 1fr 100px auto;gap:8px;align-items:end;margin:12px 0}
     @media(max-width:650px){.gp-component{grid-template-columns:1fr 1fr}.gp-component button{align-self:center}}
   </style>
@@ -36,8 +38,8 @@
         <label>ምድብ
           <input name="category">
         </label>
-        <label>የሽያጭ ዋጋ (ብር)
-          <input name="defaultSalePrice" type="number" min="0.01" step="0.01" required>
+        <label>የፓኬጅ ፎቶ HTTPS URL
+          <input name="photoUrl" type="url" maxlength="2048" placeholder="https://...">
         </label>
         <h3>የፓኬጁ ውስጥ የሚካተቱ ምርቶች</h3>
         <div id="giftPackageComponents"></div>
@@ -46,8 +48,49 @@
         <button type="submit">ፓኬጁን መዝግብ</button>
       </form>
     </section>
+
+    <section id="giftPackageEditSection" hidden style="margin:24px 0;padding:18px;border:2px solid #075443;border-radius:14px">
+      <h2>✏️ የGift Package ማሻሻያ (Owner ብቻ)</h2>
+      <form id="giftPackageEditForm">
+        <input type="hidden" name="packageId">
+        <label>የፓኬጅ ስም
+          <input name="packageName" required maxlength="120">
+        </label>
+        <label>መግለጫ
+          <textarea name="description" maxlength="2000"></textarea>
+        </label>
+        <label>ምድብ
+          <input name="category" maxlength="80">
+        </label>
+        <label>የፓኬጅ ፎቶ HTTPS URL
+          <input name="photoUrl" type="url" maxlength="2048">
+        </label>
+
+        <label>
+          <input id="giftPackageEditComponentsEnabled" type="checkbox" style="display:inline;width:auto">
+          የPackage Components ማሻሻል እፈልጋለሁ
+        </label>
+        <p class="gp-edit-warning">ማስጠንቀቂያ፦ Stock፣ Reservation፣ Assembly፣ Batch ወይም Sales History ካለ Component ማሻሻያ በBackend ይከለከላል።</p>
+        <div id="giftPackageEditComponentsWrap" hidden>
+          <h3>የPackage Components</h3>
+          <div id="giftPackageEditComponents"></div>
+          <button id="giftPackageEditAddComponent" type="button">+ ምርት ጨምር</button>
+        </div>
+        <p id="giftPackageEditStatus" role="status"></p>
+        <button type="submit">ለውጦችን አስቀምጥ</button>
+        <button id="giftPackageEditCancel" type="button">ዝጋ / Cancel</button>
+      </form>
+    </section>
+
     <p id="giftPackageCatalogStatus" role="status">በማምጣት ላይ…</p>
     <section id="giftPackageCatalog" class="gp-grid"></section>
+
+    <section id="giftPackageAssemblyHistorySection" hidden style="margin-top:35px">
+      <hr>
+      <h2>🧰 የPackage Assembly History</h2>
+      <p id="giftPackageAssemblyHistoryStatus" role="status">Assembly History በማምጣት ላይ…</p>
+      <section id="giftPackageAssemblyHistory" class="gp-grid"></section>
+    </section>
 
     <section id="giftPackageHistorySection" hidden style="margin-top:35px">
       <hr>

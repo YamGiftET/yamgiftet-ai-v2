@@ -633,6 +633,40 @@ const giftPackagePolicyOverrides = [
     permissions: [
       { role: "owner", action: "create" }
     ]
+  },
+  {
+    method: "GET",
+    path: "/api/gift-packages/:id/edit-data",
+    permissions: [{ role: "owner", action: "view" }]
+  },
+  {
+    method: "PATCH",
+    path: "/api/gift-packages/:id",
+    permissions: [{ role: "owner", action: "edit" }]
+  },
+  {
+    method: "PATCH",
+    path: "/api/gift-packages/:id/status",
+    permissions: [{ role: "owner", action: "edit" }]
+  }
+];
+
+const giftPackageAssemblyPolicyOverrides = [
+  {
+    method: "GET",
+    path: "/api/gift-package-assembly-history",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/gift-packages/:id/assemblies",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
   }
 ];
 
@@ -717,6 +751,13 @@ for (const [moduleName, router] of centralSecurityRouters) {
       router,
       "/api",
       giftPackagePolicyOverrides
+    );
+  } else if (moduleName === "gift-package-assembly") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      giftPackageAssemblyPolicyOverrides
     );
   } else if (moduleName === "appointments") {
     centralSecurityRouteCount += registerExpressRouter(

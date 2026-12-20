@@ -31,6 +31,54 @@ function hash(value) {
     return crypto.createHash("sha256").update(value).digest("hex");
 }
 
+/* OWNER AND MANAGER ASSEMBLY HISTORY */
+router.get("/gift-package-assembly-history", async (req, res) => {
+    const role = clean(req.user?.role);
+
+    if (!["owner", "manager"].includes(role)) {
+        return res.status(403).json({
+            success: false,
+            error: "የAssembly History የOwner ወይም Manager ፈቃድ ይፈልጋል።"
+        });
+    }
+
+    try {
+        const snapshot = await db.collection("giftPackageAssemblies")
+            .orderBy("createdAt", "desc")
+            .limit(200)
+            .get();
+
+        const assemblies = snapshot.docs.map(doc => {
+            const data = doc.data() || {};
+            const createdAt = data.createdAt;
+
+            return {
+                id: doc.id,
+                packageId: clean(data.packageId),
+                packageName: clean(data.packageName),
+                assembledQuantity: Number(data.assembledQuantity),
+                unit: clean(data.unit) || "pcs",
+                assemblyDate: clean(data.assemblyDate),
+                createdAt: createdAt && typeof createdAt.toDate === "function"
+                    ? createdAt.toDate().toISOString()
+                    : null
+            };
+        });
+
+        return res.json({
+            success: true,
+            count: assemblies.length,
+            assemblies
+        });
+    } catch (error) {
+        console.error("Gift Package Assembly History Error:", error);
+        return res.status(500).json({
+            success: false,
+            error: "የAssembly History ማምጣት አልተቻለም።"
+        });
+    }
+});
+
 router.post("/gift-packages/:id/assemblies", async (req, res) => {
     try {
         const packageId = clean(req.params.id);
@@ -464,9 +512,20 @@ router.post("/gift-packages/:id/assemblies", async (req, res) => {
                         fail("የSelf Product Stock ወይም Unit Cost መረጃ ልክ አይደለም።", 409);
                     }
 
-                    if (required > oldStock) {
+                    const oldReserved = Number(product.reservedQuantity);
+
+                    if (
+                        !Object.prototype.hasOwnProperty.call(product, "reservedQuantity") ||
+                        !Number.isFinite(oldReserved) ||
+                        oldReserved < 0 ||
+                        oldReserved > oldStock
+                    ) {
+                        fail("Self Product Reservation መረጃ ልክ አይደለም።", 409);
+                    }
+
+                    if (required > oldStock - oldReserved) {
                         fail(
-                            `በ${clean(product.productName)} ላይ በቂ Self Product Stock የለም።`,
+                            `በ${clean(product.productName)} ላይ ከReservation በኋላ በቂ Self Product Stock የለም።`,
                             409
                         );
                     }
