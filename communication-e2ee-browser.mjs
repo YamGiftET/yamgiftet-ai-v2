@@ -1,5 +1,6 @@
 import {
-  createHostedSignalProtocolClient
+  createHostedSignalProtocolClient,
+  hostedSignalProtocolRelayMemberIdentity
 } from "@open-e2ee/signal-protocol-sdk";
 
 import {
@@ -10,10 +11,68 @@ import {
   createCommunicationE2EE
 } from "./communication-e2ee-core.mjs";
 
+import {
+  createPrivateHistory
+} from "./communication-private-history.mjs";
+
 const RELAY_URL =
   "https://sandbox.relay.open-e2ee.dev/signal/v1/connection/pk_sandbox_50ytnGRie5sOliIoDf0H89LxFO2sXkJp2EVEst3LNM0";
 
 const RELAY_PUBLISHABLE_KEY = RELAY_URL.split("/").at(-1);
+
+function isCanonicalRelayAci(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(value)) {
+    return false;
+  }
+
+  try {
+    const base64 = value.replace(/-/g, "+").replace(/_/g, "/") + "==";
+    const binary = globalThis.atob(base64);
+    if (binary.length !== 16) return false;
+
+    const canonical = globalThis.btoa(binary)
+      .replace(/\\+/g, "-")
+      .replace(/\\//g, "_")
+      .replace(/=+$/g, "");
+
+    return canonical === value;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function resolvePeerAccountAddress({ client, peerUid, userId }) {
+  const currentUser =
+    globalThis.yamAuth?.auth?.currentUser ??
+    globalThis.yamFirebaseAuth?.currentUser;
+
+  if (!currentUser || currentUser.uid !== userId) {
+    throw new Error("Firebase account changed before peer identity resolution");
+  }
+
+  const member = await hostedSignalProtocolRelayMemberIdentity(client)
+    .findMember(peerUid);
+
+  const afterResolution =
+    globalThis.yamAuth?.auth?.currentUser ??
+    globalThis.yamFirebaseAuth?.currentUser;
+
+  if (!afterResolution || afterResolution.uid !== userId) {
+    throw new Error("Firebase account changed during peer identity resolution");
+  }
+
+  if (
+    !member ||
+    member.kind !== "member" ||
+    member.subject !== peerUid ||
+    member.state !== "bound" ||
+    !isCanonicalRelayAci(member.accountAddress)
+  ) {
+    throw new Error("Peer Firebase UID has no valid bound Relay ACI");
+  }
+
+  return member.accountAddress;
+}
 
 async function createHostedClient(options) {
   const expectedUid = options?.identity?.userId;
@@ -60,7 +119,12 @@ async function createHostedClient(options) {
 
 const e2ee = createCommunicationE2EE({
   createClient: createHostedClient,
+  resolvePeerAccountAddress,
   createStore: indexedDbStore,
+  createHistory: () => createPrivateHistory({
+    cryptoProvider: globalThis.crypto,
+    indexedDBProvider: globalThis.indexedDB
+  }),
   environment: globalThis
 });
 

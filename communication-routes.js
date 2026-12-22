@@ -10,7 +10,39 @@ const {
     MAX_PAGE_SIZE
 } = require("./communication-message-service");
 
+function createCommunicationRoutes({ adminAuth, ownerUid } = {}) {
 const router = express.Router();
+
+async function resolveTrustedManager() {
+    if (!adminAuth || typeof adminAuth.listUsers !== "function") {
+        return null;
+    }
+
+    let pageToken;
+    let activeManager = null;
+
+    do {
+        const page = await adminAuth.listUsers(1000, pageToken || undefined);
+
+        for (const user of page.users || []) {
+            if (user.customClaims?.role !== "manager" || user.disabled === true) {
+                continue;
+            }
+
+            if (activeManager) return null;
+
+            activeManager = {
+                uid: user.uid,
+                role: "manager",
+                disabled: user.disabled
+            };
+        }
+
+        pageToken = page.pageToken;
+    } while (pageToken);
+
+    return activeManager;
+}
 
 const COMMUNICATION_FILE_LIMIT = 20 * 1024 * 1024;
 
@@ -80,6 +112,22 @@ function safeOriginalName(value) {
 }
 
 
+function requirePrivateRoomE2EE(req, res, next) {
+    if (!req.user || !["owner", "manager"].includes(req.user.role)) {
+        return res.status(403).json({
+            success: false,
+            error: "COMMUNICATION_ACCESS_DENIED"
+        });
+    }
+
+    if (req.params.roomId !== "private") return next();
+
+    return res.status(423).json({
+        success: false,
+        error: "COMMUNICATION_E2EE_NOT_READY"
+    });
+}
+
 function isCommunicationActor(req, res) {
     if (!req.user || !["owner", "manager"].includes(req.user.role)) {
         res.status(403).json({
@@ -120,14 +168,53 @@ function handleMessageError(res, error, fallbackCode) {
     });
 }
 
-router.get("/communication/session", (req, res) => {
+router.get("/communication/session", async (req, res) => {
     if (!isCommunicationActor(req, res)) return;
 
-    return res.json({
-        success: true,
-        uid: req.user.uid,
-        role: req.user.role
-    });
+    try {
+        const trustedOwnerUid = String(ownerUid || "").trim();
+
+        if (!trustedOwnerUid) {
+            return res.status(503).json({
+                success: false,
+                error: "COMMUNICATION_PRIVATE_IDENTITY_UNAVAILABLE"
+            });
+        }
+
+        const manager = await resolveTrustedManager();
+
+        if (!manager || !manager.uid) {
+            return res.status(503).json({
+                success: false,
+                error: "COMMUNICATION_PRIVATE_PEER_UNAVAILABLE"
+            });
+        }
+
+        let peerUid;
+
+        if (req.user.role === "owner" && req.user.uid === trustedOwnerUid) {
+            peerUid = manager.uid;
+        } else if (req.user.role === "manager" && req.user.uid === manager.uid) {
+            peerUid = trustedOwnerUid;
+        } else {
+            return res.status(403).json({
+                success: false,
+                error: "COMMUNICATION_PRIVATE_IDENTITY_NOT_ALLOWED"
+            });
+        }
+
+        return res.json({
+            success: true,
+            uid: req.user.uid,
+            role: req.user.role,
+            peerUid
+        });
+    } catch (_) {
+        return res.status(503).json({
+            success: false,
+            error: "COMMUNICATION_PRIVATE_PEER_UNAVAILABLE"
+        });
+    }
 });
 
 router.get("/communication/rooms", async (req, res) => {
@@ -198,6 +285,12 @@ router.post("/communication/rooms", async (req, res) => {
 
 router.get("/communication/rooms/:roomId/messages", async (req, res) => {
     if (!isCommunicationActor(req, res)) return;
+    if (req.params.roomId === "private") {
+        return res.status(423).json({
+            success: false,
+            error: "COMMUNICATION_E2EE_NOT_READY"
+        });
+    }
 
     try {
         const rawLimit = req.query.limit;
@@ -246,7 +339,7 @@ router.get("/communication/rooms/:roomId/messages", async (req, res) => {
     }
 });
 
-router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, async (req, res) => {
+router.post("/communication/rooms/:roomId/messages", requirePrivateRoomE2EE, uploadCommunicationFile, async (req, res) => {
     if (!isCommunicationActor(req, res)) return;
 
     let uploadedStoragePath = null;
@@ -360,6 +453,12 @@ router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, as
 
 router.get("/communication/media/:roomId/:messageId", async (req, res) => {
     if (!isCommunicationActor(req, res)) return;
+    if (req.params.roomId === "private") {
+        return res.status(423).json({
+            success: false,
+            error: "COMMUNICATION_E2EE_NOT_READY"
+        });
+    }
 
     const { roomId, messageId } = req.params;
     if (!/^(private|sales|stock|finance|orders|delivery|management|custom_[a-f0-9]{64})$/.test(roomId) ||
@@ -411,4 +510,7 @@ router.get("/communication/media/:roomId/:messageId", async (req, res) => {
     }
 });
 
-module.exports = router;
+return router;
+}
+
+module.exports = { createCommunicationRoutes };

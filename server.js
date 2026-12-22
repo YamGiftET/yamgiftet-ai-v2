@@ -117,7 +117,11 @@ const giftPackageRoutes = require("./gift-package-routes");
 const giftPackageAssemblyRoutes = require("./gift-package-assembly-routes");
 const giftPackageSaleRoutes = require("./gift-package-sale-routes");
 const stockReservationRoutes = require("./stock-reservation-routes");
-const communicationRoutes = require("./communication-routes");
+const { createCommunicationRoutes } = require("./communication-routes");
+const communicationRoutes = createCommunicationRoutes({
+  adminAuth,
+  ownerUid: process.env.YAM_OWNER_UID
+});
 const { createManagerLocationRouter } = require("./manager-location-routes");
 const { createCommunicationHistoryRouter } = require("./communication-history-routes");
 const communicationHistoryRoutes = createCommunicationHistoryRouter({ db });

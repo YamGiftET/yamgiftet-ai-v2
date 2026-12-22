@@ -43,9 +43,22 @@ Module._load = function(request, parent, isMain) {
 };
 
 let router;
+let createCommunicationRoutes;
 try {
     delete require.cache[routesPath];
-    router = require("./communication-routes");
+    ({ createCommunicationRoutes } = require("./communication-routes"));
+    router = createCommunicationRoutes({
+        adminAuth: {
+            listUsers: async () => ({
+                users: [{
+                    uid: "trusted-manager",
+                    customClaims: { role: "manager" },
+                    disabled: false
+                }]
+            })
+        },
+        ownerUid: "trusted-owner"
+    });
 } finally {
     Module._load = originalLoad;
     delete require.cache[routesPath];
@@ -55,7 +68,7 @@ try {
 async function requestCommunication(
     role,
     path,
-    { method = "GET", body, uid = "test-user" } = {}
+    { method = "GET", body, uid = "test-user", router: activeRouter = router } = {}
 ) {
     const app = express();
     app.use(express.json());
@@ -65,7 +78,7 @@ async function requestCommunication(
         next();
     });
 
-    app.use("/api", router);
+    app.use("/api", activeRouter);
 
     const server = http.createServer(app);
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -95,26 +108,44 @@ async function requestCommunication(
     }
 }
 
-async function requestSession(role, uid = "test-user") {
+async function requestSession(
+    role,
+    uid = role === "owner"
+        ? "trusted-owner"
+        : role === "manager"
+            ? "trusted-manager"
+            : "test-user"
+) {
     return requestCommunication(role, "/api/communication/session", { uid });
 }
 
 test("Owner can access Communication session", async () => {
     const result = await requestSession("owner");
     assert.equal(result.status, 200);
-    assert.deepEqual(result.body, { success: true, uid: "test-user", role: "owner" });
+    assert.deepEqual(result.body, {
+        success: true,
+        uid: "trusted-owner",
+        role: "owner",
+        peerUid: "trusted-manager"
+    });
 });
 
 test("Manager can access Communication session", async () => {
     const result = await requestSession("manager");
     assert.equal(result.status, 200);
-    assert.deepEqual(result.body, { success: true, uid: "test-user", role: "manager" });
+    assert.deepEqual(result.body, {
+        success: true,
+        uid: "trusted-manager",
+        role: "manager",
+        peerUid: "trusted-owner"
+    });
 });
 
 test("Communication session returns the authenticated UID", async () => {
-    const result = await requestSession("owner", "verified-owner-uid");
+    const result = await requestSession("owner", "trusted-owner");
     assert.equal(result.status, 200);
-    assert.equal(result.body.uid, "verified-owner-uid");
+    assert.equal(result.body.uid, "trusted-owner");
+    assert.equal(result.body.peerUid, "trusted-manager");
 });
 
 for (const role of ["employee", "customer"]) {
@@ -138,32 +169,27 @@ test("Missing role is denied Communication session", async () => {
 });
 
 
-test("Owner can load a Communication room message page", async () => {
+test("Private Chat message history is blocked until E2EE is ready", async () => {
     const result = await requestCommunication(
         "owner",
         "/api/communication/rooms/private/messages?limit=10"
     );
 
-    assert.equal(result.status, 200);
-    assert.deepEqual(result.body, {
-        success: true,
-        messages: [],
-        hasMore: false,
-        nextCursor: null
-    });
+    assert.equal(result.status, 423);
+    assert.equal(result.body.error, "COMMUNICATION_E2EE_NOT_READY");
 });
 
-test("Invalid message page limit is rejected", async () => {
+test("Private Chat remains blocked even with an invalid page limit", async () => {
     const result = await requestCommunication(
         "owner",
         "/api/communication/rooms/private/messages?limit=0"
     );
 
-    assert.equal(result.status, 400);
-    assert.equal(result.body.error, "COMMUNICATION_MESSAGE_LIMIT_INVALID");
+    assert.equal(result.status, 423);
+    assert.equal(result.body.error, "COMMUNICATION_E2EE_NOT_READY");
 });
 
-test("Manager can send a Communication text message", async () => {
+test("Manager cannot send plaintext to Private Chat before E2EE is ready", async () => {
     const result = await requestCommunication(
         "manager",
         "/api/communication/rooms/private/messages",
@@ -173,18 +199,8 @@ test("Manager can send a Communication text message", async () => {
         }
     );
 
-    assert.equal(result.status, 201);
-    assert.equal(result.body.success, true);
-    assert.deepEqual(result.body.message, {
-        id: "test-message",
-        roomId: "private",
-        roomName: "Private",
-        text: "Test message",
-        attachment: null,
-        senderUid: "test-user",
-        senderRole: "manager",
-        createdAt: "2026-01-01T00:00:00.000Z"
-    });
+    assert.equal(result.status, 423);
+    assert.equal(result.body.error, "COMMUNICATION_E2EE_NOT_READY");
 });
 
 for (const role of ["employee", "customer"]) {
@@ -210,3 +226,93 @@ for (const role of ["employee", "customer"]) {
         assert.equal(postResult.body.error, "COMMUNICATION_ACCESS_DENIED");
     });
 }
+
+
+function makeTestRouter(listUsers, ownerUid = "trusted-owner") {
+    return createCommunicationRoutes({
+        adminAuth: { listUsers },
+        ownerUid
+    });
+}
+
+async function requestSessionWithRouter(role, uid, testRouter) {
+    return requestCommunication(
+        role,
+        "/api/communication/session",
+        { uid, router: testRouter }
+    );
+}
+
+test("No active Manager fails closed", async () => {
+    const testRouter = makeTestRouter(async () => ({ users: [] }));
+    const result = await requestSessionWithRouter(
+        "owner", "trusted-owner", testRouter
+    );
+    assert.equal(result.status, 503);
+    assert.equal(result.body.error, "COMMUNICATION_PRIVATE_PEER_UNAVAILABLE");
+});
+
+test("Multiple active Managers fail closed", async () => {
+    const testRouter = makeTestRouter(async () => ({
+        users: [
+            { uid: "manager-one", customClaims: { role: "manager" }, disabled: false },
+            { uid: "manager-two", customClaims: { role: "manager" }, disabled: false }
+        ]
+    }));
+    const result = await requestSessionWithRouter(
+        "owner", "trusted-owner", testRouter
+    );
+    assert.equal(result.status, 503);
+    assert.equal(result.body.error, "COMMUNICATION_PRIVATE_PEER_UNAVAILABLE");
+});
+
+test("Disabled Manager is ignored", async () => {
+    const testRouter = makeTestRouter(async () => ({
+        users: [
+            { uid: "disabled-manager", customClaims: { role: "manager" }, disabled: true }
+        ]
+    }));
+    const result = await requestSessionWithRouter(
+        "owner", "trusted-owner", testRouter
+    );
+    assert.equal(result.status, 503);
+    assert.equal(result.body.error, "COMMUNICATION_PRIVATE_PEER_UNAVAILABLE");
+});
+
+test("Firebase listUsers failure fails closed", async () => {
+    const testRouter = makeTestRouter(async () => {
+        throw new Error("Firebase unavailable");
+    });
+    const result = await requestSessionWithRouter(
+        "owner", "trusted-owner", testRouter
+    );
+    assert.equal(result.status, 503);
+    assert.equal(result.body.error, "COMMUNICATION_PRIVATE_PEER_UNAVAILABLE");
+});
+
+test("Missing configured Owner UID fails closed", async () => {
+    const testRouter = makeTestRouter(
+        async () => ({ users: [] }),
+        ""
+    );
+    const result = await requestSessionWithRouter(
+        "owner", "trusted-owner", testRouter
+    );
+    assert.equal(result.status, 503);
+    assert.equal(result.body.error, "COMMUNICATION_PRIVATE_IDENTITY_UNAVAILABLE");
+});
+
+test("Untrusted Owner UID is denied", async () => {
+    const testRouter = makeTestRouter(async () => ({
+        users: [{
+            uid: "trusted-manager",
+            customClaims: { role: "manager" },
+            disabled: false
+        }]
+    }));
+    const result = await requestSessionWithRouter(
+        "owner", "wrong-owner", testRouter
+    );
+    assert.equal(result.status, 403);
+    assert.equal(result.body.error, "COMMUNICATION_PRIVATE_IDENTITY_NOT_ALLOWED");
+});

@@ -2719,3 +2719,36 @@ main {
   .yam-self-product-image { height: 175px; }
   .yam-self-product-details { padding: 11px; }
 }
+
+/* MOBILE FIX: stabilize gift movement for natural page scrolling */
+@media (max-width: 760px) {
+  .gift {
+    animation: gift-mobile-gentle 6s ease-in-out infinite !important;
+    will-change: auto !important;
+  }
+
+  .gift-lid {
+    animation: gift-lid-open-right 6s ease-in-out infinite !important;
+  }
+
+  .gift-bow {
+    animation-duration: 6s !important;
+  }
+
+  .gift-hearts span {
+    animation-duration: 6s !important;
+  }
+
+  .gift-scene {
+    touch-action: pan-y;
+  }
+}
+
+@keyframes gift-mobile-gentle {
+  0%, 100% {
+    transform: translateY(0) rotateX(-42deg) rotateY(18deg) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) rotateX(-42deg) rotateY(18deg) scale(1.005);
+  }
+}

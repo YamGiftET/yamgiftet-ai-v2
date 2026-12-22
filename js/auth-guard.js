@@ -165,7 +165,7 @@
     });
 
     window.setInterval(async function () {
-      if (locking || Date.now() - lastActivity < 60 * 1000) return;
+      if (locking || Date.now() - lastActivity < 10 * 60 * 1000) return;
 
       locking = true;
 

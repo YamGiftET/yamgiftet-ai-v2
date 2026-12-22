@@ -259811,20 +259811,30 @@
   function createCommunicationE2EE({
     createClient,
     createStore,
+    createHistory,
     environment = globalThis
   }) {
-    if (typeof createClient !== "function" || typeof createStore !== "function") {
+    if (typeof createClient !== "function" || typeof createStore !== "function" || typeof createHistory !== "function") {
       throw new TypeError("E2EE client dependencies are required");
     }
     let active = null;
     let opening = null;
     let closing = null;
-    function validate({ userId, role }) {
+    function validate({ userId, role, peerUid, onMessage, onRelayState }) {
       if (!["owner", "manager"].includes(role)) {
         throw new Error("E2EE access denied: Owner or Manager only");
       }
       if (typeof userId !== "string" || !userId.trim()) {
         throw new Error("A valid authenticated user ID is required");
+      }
+      if (typeof peerUid !== "string" || !peerUid.trim() || peerUid === userId) {
+        throw new Error("A valid trusted E2EE peer UID is required");
+      }
+      if (typeof onMessage !== "function") {
+        throw new Error("An E2EE incoming message handler is required");
+      }
+      if (onRelayState !== void 0 && typeof onRelayState !== "function") {
+        throw new Error("Relay state handler must be a function");
       }
       if (environment.isSecureContext !== true) {
         throw new Error("E2EE requires a secure browser context");
@@ -259834,19 +259844,85 @@
       }
     }
     function status() {
+      const client = active?.client ?? null;
+      const relayState = client?.relayConnectionState?.state ?? "stopped";
       return Object.freeze({
         initialized: Boolean(active),
         userId: active?.userId ?? null,
         role: active?.role ?? null,
-        deviceId: active ? 1 : null,
-        relayConnected: false
+        peerUid: active?.peerUid ?? null,
+        deviceId: client?.deviceId ?? null,
+        relayState,
+        relayConnected: relayState === "connected",
+        syncStatus: client?.syncStatus ?? null
       });
     }
-    async function open({ userId, role }) {
-      validate({ userId, role });
+    function createIncomingHandler({ peerUid, role, onMessage, history, persistedIds, pendingIncoming }) {
+      const seen = /* @__PURE__ */ new Set();
+      return async function onMessageDecrypted(envelope) {
+        if (!envelope || typeof envelope !== "object") return;
+        if (envelope.isGroup === true) return;
+        if (envelope.senderId !== peerUid) return;
+        if (typeof envelope.messageId !== "string" || !envelope.messageId.trim()) return;
+        if (typeof envelope.content !== "string" || envelope.content.length > 65536) return;
+        if (!Number.isFinite(envelope.timestamp)) return;
+        if (!Number.isFinite(envelope.senderDeviceId) || envelope.senderDeviceId < 1) return;
+        if (seen.has(envelope.messageId)) return;
+        let payload;
+        try {
+          payload = JSON.parse(envelope.content);
+        } catch (_) {
+          return;
+        }
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return;
+        const keys = Object.keys(payload).sort();
+        if (keys.length !== 3 || keys[0] !== "text" || keys[1] !== "type" || keys[2] !== "v" || payload.v !== 1 || payload.type !== "text" || typeof payload.text !== "string" || !payload.text.trim() || payload.text.length > 16e3) {
+          return;
+        }
+        const message = Object.freeze({
+          id: envelope.messageId,
+          senderId: peerUid,
+          senderRole: role === "owner" ? "manager" : "owner",
+          senderDeviceId: envelope.senderDeviceId,
+          conversationId: typeof envelope.conversationId === "string" ? envelope.conversationId : null,
+          text: payload.text,
+          createdAt: new Date(envelope.timestamp).toISOString(),
+          receivedAt: Number.isFinite(envelope.receivedAt) ? envelope.receivedAt : null
+        });
+        if (persistedIds.has(message.id) && !pendingIncoming.has(message.id)) {
+          seen.add(message.id);
+          return;
+        }
+        if (!persistedIds.has(message.id)) {
+          const saved = await history.save({
+            id: message.id,
+            text: message.text,
+            senderId: message.senderId,
+            senderRole: message.senderRole,
+            direction: "incoming",
+            createdAt: message.createdAt
+          });
+          persistedIds.add(message.id);
+          if (!saved) {
+            seen.add(message.id);
+            return;
+          }
+          pendingIncoming.add(message.id);
+        }
+        await onMessage(message);
+        pendingIncoming.delete(message.id);
+        seen.add(envelope.messageId);
+        if (seen.size > 2e3) {
+          const oldest = seen.values().next().value;
+          seen.delete(oldest);
+        }
+      };
+    }
+    async function open({ userId, role, peerUid, onMessage, onRelayState }) {
+      validate({ userId, role, peerUid, onMessage, onRelayState });
       if (closing) await closing;
       if (active) {
-        if (active.userId !== userId || active.role !== role) {
+        if (active.userId !== userId || active.role !== role || active.peerUid !== peerUid) {
           throw new Error("Another account's E2EE session is already open");
         }
         return status();
@@ -259854,28 +259930,103 @@
       if (opening) {
         const pending3 = opening;
         await pending3;
-        if (!active || active.userId !== userId || active.role !== role) {
+        if (!active || active.userId !== userId || active.role !== role || active.peerUid !== peerUid) {
           throw new Error("A different E2EE account initialization is in progress");
         }
         return status();
       }
       opening = (async () => {
         let storage = null;
+        let client = null;
+        let history = null;
+        let unsubscribeRelayState = null;
         try {
+          history = await createHistory();
+          if (!history || typeof history.open !== "function" || typeof history.save !== "function" || typeof history.list !== "function" || typeof history.close !== "function") {
+            throw new Error("Encrypted private history is unavailable");
+          }
+          await history.open({ userId, peerUid });
+          const persistedIds = new Set(
+            (await history.list()).map((message) => message.id)
+          );
+          const pendingIncoming = /* @__PURE__ */ new Set();
           storage = await createStore();
-          const client = await createClient({
-            identity: { userId, deviceId: 1 },
+          client = await createClient({
+            identity: { userId },
             storage
           });
-          active = { userId, role, storage, client };
+          if (typeof client.registerHook !== "function" || typeof client.startRelaySubscription !== "function" || typeof client.subscribeRelayConnectionState !== "function") {
+            throw new Error("E2EE client does not support required relay features");
+          }
+          const incomingHandler = createIncomingHandler({
+            peerUid,
+            role,
+            onMessage,
+            history,
+            persistedIds,
+            pendingIncoming
+          });
+          client.registerHook("onMessageDecrypted", incomingHandler);
+          active = {
+            userId,
+            role,
+            peerUid,
+            storage,
+            client,
+            history,
+            persistedIds,
+            pendingIncoming,
+            pendingOutgoing: /* @__PURE__ */ new Map(),
+            unsubscribeRelayState: null
+          };
+          const relayListener = (state) => {
+            if (!active || active.userId !== userId || !state || typeof state.state !== "string") return;
+            if (typeof onRelayState === "function") {
+              const snapshot = Object.freeze({
+                state: state.state,
+                ...typeof state.reason === "string" ? { reason: state.reason } : {},
+                ...Number.isFinite(state.since) ? { since: state.since } : {}
+              });
+              try {
+                onRelayState(snapshot);
+              } catch (_) {
+              }
+            }
+          };
+          unsubscribeRelayState = client.subscribeRelayConnectionState(relayListener);
+          if (typeof unsubscribeRelayState !== "function") {
+            throw new Error("E2EE relay subscription did not return an unsubscribe function");
+          }
+          active.unsubscribeRelayState = unsubscribeRelayState;
+          relayListener(client.relayConnectionState);
+          client.startRelaySubscription();
           return status();
         } catch (error) {
+          if (unsubscribeRelayState) {
+            try {
+              unsubscribeRelayState();
+            } catch (_) {
+            }
+          }
+          if (client && typeof client.stop === "function") {
+            try {
+              await client.stop();
+            } catch (_) {
+            }
+          }
           if (storage && typeof storage.close === "function") {
             try {
               await storage.close();
             } catch (_) {
             }
           }
+          if (history && typeof history.close === "function") {
+            try {
+              await history.close();
+            } catch (_) {
+            }
+          }
+          active = null;
           throw error;
         }
       })();
@@ -259900,12 +260051,22 @@
       closing = (async () => {
         let stopError = null;
         try {
-          await session.client.stop();
+          session.unsubscribeRelayState?.();
         } catch (error) {
           stopError = error;
         }
         try {
+          await session.client.stop();
+        } catch (error) {
+          if (!stopError) stopError = error;
+        }
+        try {
           await session.storage.close();
+        } catch (error) {
+          if (!stopError) stopError = error;
+        }
+        try {
+          await session.history.close();
         } catch (error) {
           if (!stopError) stopError = error;
         }
@@ -259918,7 +260079,289 @@
         closing = null;
       }
     }
-    return Object.freeze({ open, close, status });
+    async function sendText(text2, { clientMessageId } = {}) {
+      if (!active) throw new Error("E2EE session is not open");
+      if (typeof text2 !== "string" || !text2.trim() || text2.length > 16e3) {
+        throw new TypeError("Message text must contain 1 to 16000 characters");
+      }
+      if (typeof active.client.send !== "function") {
+        throw new Error("E2EE client does not support encrypted sending");
+      }
+      const session = active;
+      const logicalId = clientMessageId ?? environment.crypto?.randomUUID?.();
+      if (typeof logicalId !== "string" || !logicalId.trim()) {
+        throw new Error("A secure outgoing message ID could not be created");
+      }
+      let result;
+      try {
+        result = await session.client.send(
+          session.peerUid,
+          JSON.stringify({ v: 1, type: "text", text: text2 }),
+          { clientMessageId: logicalId }
+        );
+      } catch (cause) {
+        const error = new Error("Encrypted message send failed", { cause });
+        error.code = "E2EE_SEND_FAILED";
+        error.clientMessageId = logicalId;
+        throw error;
+      }
+      if (!result || typeof result.messageId !== "string" || !result.messageId || !Number.isFinite(result.clientTimestamp)) {
+        const error = new Error("Relay returned an invalid send result");
+        error.code = "E2EE_INVALID_SEND_RESULT";
+        error.clientMessageId = logicalId;
+        throw error;
+      }
+      const record7 = {
+        id: result.messageId,
+        text: text2,
+        senderId: session.userId,
+        senderRole: session.role,
+        direction: "outgoing",
+        createdAt: new Date(result.clientTimestamp).toISOString()
+      };
+      try {
+        await session.history.save(record7);
+        session.persistedIds.add(record7.id);
+      } catch (cause) {
+        session.pendingOutgoing.set(logicalId, { record: record7, result });
+        const error = new Error(
+          "Relay accepted message but encrypted local history save failed",
+          { cause }
+        );
+        error.code = "E2EE_LOCAL_HISTORY_SAVE_FAILED";
+        error.clientMessageId = logicalId;
+        error.relayAccepted = true;
+        throw error;
+      }
+      return Object.freeze({
+        ...result,
+        clientMessageId: result.clientMessageId ?? logicalId,
+        message: Object.freeze(record7)
+      });
+    }
+    async function retrySaveOutgoing(clientMessageId) {
+      if (!active) throw new Error("E2EE session is not open");
+      const pending3 = active.pendingOutgoing.get(clientMessageId);
+      if (!pending3) throw new Error("No pending local history save exists");
+      await active.history.save(pending3.record);
+      active.persistedIds.add(pending3.record.id);
+      active.pendingOutgoing.delete(clientMessageId);
+      return Object.freeze({
+        ...pending3.result,
+        clientMessageId: pending3.result.clientMessageId ?? clientMessageId,
+        message: Object.freeze(pending3.record)
+      });
+    }
+    async function listHistory() {
+      if (!active) throw new Error("E2EE session is not open");
+      return active.history.list();
+    }
+    return Object.freeze({
+      open,
+      close,
+      status,
+      sendText,
+      retrySaveOutgoing,
+      listHistory
+    });
+  }
+
+  // communication-private-history.mjs
+  var DB_NAME = "yamgift-private-history";
+  var DB_VERSION = 1;
+  var KEY_STORE = "encryptionKeys";
+  var MESSAGE_STORE = "encryptedMessages";
+  function openPrivateHistoryDB(indexedDBProvider, name, version, callbacks = {}) {
+    const request = indexedDBProvider.open(name, version);
+    const openPromise = wrap(request);
+    if (callbacks.upgrade) {
+      request.addEventListener("upgradeneeded", (event) => {
+        callbacks.upgrade(
+          wrap(request.result),
+          event.oldVersion,
+          event.newVersion,
+          wrap(request.transaction),
+          event
+        );
+      });
+    }
+    if (callbacks.blocked) {
+      request.addEventListener("blocked", (event) => {
+        callbacks.blocked(event.oldVersion, event.newVersion, event);
+      });
+    }
+    return openPromise;
+  }
+  function validateIdentity(userId, peerUid) {
+    if (typeof userId !== "string" || !userId.trim() || typeof peerUid !== "string" || !peerUid.trim() || userId === peerUid) {
+      throw new Error("Invalid private history identity");
+    }
+  }
+  function bytesToHex4(bytes5) {
+    return Array.from(bytes5, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  function createPrivateHistory({
+    cryptoProvider = globalThis.crypto,
+    indexedDBProvider = globalThis.indexedDB,
+    databaseName = DB_NAME
+  } = {}) {
+    if (!cryptoProvider?.subtle || !cryptoProvider?.getRandomValues) {
+      throw new Error("WebCrypto is unavailable");
+    }
+    if (!indexedDBProvider) {
+      throw new Error("IndexedDB is unavailable");
+    }
+    let db = null;
+    let sessionId = null;
+    let encryptionKey = null;
+    async function open({ userId, peerUid }) {
+      validateIdentity(userId, peerUid);
+      if (db) {
+        throw new Error("Private history is already open");
+      }
+      const identityBytes = new TextEncoder().encode(
+        `yamgift-private-history-v1\0${userId}\0${peerUid}`
+      );
+      const digest = await cryptoProvider.subtle.digest(
+        "SHA-256",
+        identityBytes
+      );
+      sessionId = bytesToHex4(new Uint8Array(digest));
+      db = await openPrivateHistoryDB(indexedDBProvider, databaseName, DB_VERSION, {
+        upgrade(database) {
+          if (!database.objectStoreNames.contains(KEY_STORE)) {
+            database.createObjectStore(KEY_STORE, { keyPath: "id" });
+          }
+          if (!database.objectStoreNames.contains(MESSAGE_STORE)) {
+            const store = database.createObjectStore(
+              MESSAGE_STORE,
+              { keyPath: "key" }
+            );
+            store.createIndex("by-session", "sessionId");
+          }
+        },
+        blocked() {
+          throw new Error("Private history database upgrade is blocked");
+        }
+      });
+      const existing = await db.get(KEY_STORE, sessionId);
+      if (existing?.key) {
+        encryptionKey = existing.key;
+      } else {
+        const generatedKey = await cryptoProvider.subtle.generateKey(
+          { name: "AES-GCM", length: 256 },
+          false,
+          ["encrypt", "decrypt"]
+        );
+        try {
+          await db.add(KEY_STORE, {
+            id: sessionId,
+            key: generatedKey
+          });
+          encryptionKey = generatedKey;
+        } catch (error) {
+          if (error?.name !== "ConstraintError") throw error;
+          const winner = await db.get(KEY_STORE, sessionId);
+          if (!winner?.key) throw error;
+          encryptionKey = winner.key;
+        }
+      }
+      if (encryptionKey.extractable !== false) {
+        throw new Error("Stored AES key must be non-extractable");
+      }
+      return Object.freeze({
+        sessionId,
+        keyExtractable: encryptionKey.extractable
+      });
+    }
+    function assertOpen() {
+      if (!db || !encryptionKey || !sessionId) {
+        throw new Error("Private history is not open");
+      }
+    }
+    async function save(message) {
+      assertOpen();
+      if (!message || typeof message.id !== "string" || !message.id.trim() || typeof message.text !== "string" || !message.text.length || !["owner", "manager"].includes(message.senderRole) || !["incoming", "outgoing"].includes(message.direction) || typeof message.createdAt !== "string") {
+        throw new Error("Invalid private history message");
+      }
+      const recordKey2 = `${sessionId}:${message.id}`;
+      if (await db.get(MESSAGE_STORE, recordKey2)) {
+        return false;
+      }
+      const payload = {
+        id: message.id,
+        text: message.text,
+        senderId: message.senderId,
+        senderRole: message.senderRole,
+        direction: message.direction,
+        createdAt: message.createdAt
+      };
+      const iv = cryptoProvider.getRandomValues(new Uint8Array(12));
+      const additionalData = new TextEncoder().encode(
+        `${sessionId}:${message.id}:v1`
+      );
+      const plaintext = new TextEncoder().encode(JSON.stringify(payload));
+      const ciphertext = await cryptoProvider.subtle.encrypt(
+        {
+          name: "AES-GCM",
+          iv,
+          additionalData,
+          tagLength: 128
+        },
+        encryptionKey,
+        plaintext
+      );
+      const record7 = {
+        key: recordKey2,
+        sessionId,
+        iv: iv.buffer.slice(0),
+        ciphertext
+      };
+      try {
+        await db.add(MESSAGE_STORE, record7);
+        return true;
+      } catch (error) {
+        if (error?.name === "ConstraintError") return false;
+        throw error;
+      }
+    }
+    async function list() {
+      assertOpen();
+      const records = await db.getAllFromIndex(
+        MESSAGE_STORE,
+        "by-session",
+        sessionId
+      );
+      const messages = [];
+      for (const record7 of records) {
+        const id = record7.key.slice(sessionId.length + 1);
+        const additionalData = new TextEncoder().encode(
+          `${sessionId}:${id}:v1`
+        );
+        const plaintext = await cryptoProvider.subtle.decrypt(
+          {
+            name: "AES-GCM",
+            iv: record7.iv,
+            additionalData,
+            tagLength: 128
+          },
+          encryptionKey,
+          record7.ciphertext
+        );
+        messages.push(JSON.parse(new TextDecoder().decode(plaintext)));
+      }
+      messages.sort(
+        (a, b) => a.createdAt.localeCompare(b.createdAt)
+      );
+      return messages;
+    }
+    async function close() {
+      if (db) db.close();
+      db = null;
+      sessionId = null;
+      encryptionKey = null;
+    }
+    return Object.freeze({ open, save, list, close });
   }
 
   // communication-e2ee-browser.mjs
@@ -259955,6 +260398,10 @@
   var e2ee = createCommunicationE2EE({
     createClient: createHostedClient,
     createStore: indexedDbStore,
+    createHistory: () => createPrivateHistory({
+      cryptoProvider: globalThis.crypto,
+      indexedDBProvider: globalThis.indexedDB
+    }),
     environment: globalThis
   });
   if (typeof window !== "undefined") {
