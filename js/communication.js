@@ -8,6 +8,7 @@
   const roomList = $("commRoomList");
   const messagesBox = $("commMessages");
   const statusBox = $("commStatus");
+  const e2eeStatusBox = $("commE2eeStatus");
   const composer = $("commComposer");
   const messageInput = $("commMessageInput");
   const fileInput = $("commFileInput");
@@ -368,7 +369,7 @@
     const previousTop = messagesBox.scrollTop;
 
     try {
-      let path = "/" + encodeURIComponent(activeRoom.id) + "/messages?limit=" + PAGE_SIZE;
+      let path = "/rooms/" + encodeURIComponent(activeRoom.id) + "/messages?limit=" + PAGE_SIZE;
       if (older && nextCursor) {
         path += "&before=" + encodeURIComponent(nextCursor);
       }
@@ -726,6 +727,44 @@
   async function initialize() {
     try {
       const session = await apiRequest("/session");
+
+      const firebaseUser = window.yamAuth?.auth?.currentUser;
+      if (!firebaseUser || firebaseUser.uid !== session.uid) {
+        throw new Error("Communication authentication session mismatch");
+      }
+
+      if (!["owner", "manager"].includes(session.role)) {
+        throw new Error("Communication access denied");
+      }
+
+      const e2eeClient = window.YamGiftCommunicationE2EE;
+
+      if (!e2eeClient) {
+        e2eeStatusBox.textContent =
+          "E2EE Client አልተገኘም፤ መልዕክቶች ያልተመሰጠሩ ናቸው።";
+        e2eeStatusBox.setAttribute("data-e2ee-state", "unavailable");
+      } else {
+        try {
+          const e2eeState = await e2eeClient.open({
+            userId: session.uid,
+            role: session.role
+          });
+
+          if (e2eeState.initialized) {
+            e2eeStatusBox.textContent =
+              "Hosted E2EE Client ተነስቷል፤ Relay ምዝገባና የመልዕክት ምስጠራ ገና አልተረጋገጡም። መልዕክቶች እንደተመሰጠሩ አይቆጠሩም።";
+            e2eeStatusBox.setAttribute("data-e2ee-state", "unverified");
+          } else {
+            throw new Error("E2EE client initialization was not confirmed");
+          }
+        } catch (e2eeError) {
+          console.warn("[COMMUNICATION_E2EE_HOSTED_INIT_FAILED]", e2eeError);
+          e2eeStatusBox.textContent =
+            "E2EE Client መነሳት አልተሳካም፤ መልዕክቶች ያልተመሰጠሩ ናቸው።";
+          e2eeStatusBox.setAttribute("data-e2ee-state", "failed");
+        }
+      }
+
       currentRole = session.role;
       $("commRoleLabel").textContent = roleLabel(currentRole);
       if (currentRole === "owner") {
@@ -798,7 +837,7 @@
         body = JSON.stringify({ text });
       }
 
-      await apiRequest("/" + encodeURIComponent(sendingRoomId) + "/messages", {
+      await apiRequest("/rooms/" + encodeURIComponent(sendingRoomId) + "/messages", {
         method: "POST",
         body
       });

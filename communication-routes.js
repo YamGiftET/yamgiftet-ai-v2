@@ -125,6 +125,7 @@ router.get("/communication/session", (req, res) => {
 
     return res.json({
         success: true,
+        uid: req.user.uid,
         role: req.user.role
     });
 });
