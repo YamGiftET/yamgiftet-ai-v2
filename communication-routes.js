@@ -112,22 +112,6 @@ function safeOriginalName(value) {
 }
 
 
-function requirePrivateRoomE2EE(req, res, next) {
-    if (!req.user || !["owner", "manager"].includes(req.user.role)) {
-        return res.status(403).json({
-            success: false,
-            error: "COMMUNICATION_ACCESS_DENIED"
-        });
-    }
-
-    if (req.params.roomId !== "private") return next();
-
-    return res.status(423).json({
-        success: false,
-        error: "COMMUNICATION_E2EE_NOT_READY"
-    });
-}
-
 function isCommunicationActor(req, res) {
     if (!req.user || !["owner", "manager"].includes(req.user.role)) {
         res.status(403).json({
@@ -285,14 +269,7 @@ router.post("/communication/rooms", async (req, res) => {
 
 router.get("/communication/rooms/:roomId/messages", async (req, res) => {
     if (!isCommunicationActor(req, res)) return;
-    if (req.params.roomId === "private") {
-        return res.status(423).json({
-            success: false,
-            error: "COMMUNICATION_E2EE_NOT_READY"
-        });
-    }
-
-    try {
+try {
         const rawLimit = req.query.limit;
         let limit = MAX_PAGE_SIZE;
 
@@ -339,7 +316,7 @@ router.get("/communication/rooms/:roomId/messages", async (req, res) => {
     }
 });
 
-router.post("/communication/rooms/:roomId/messages", requirePrivateRoomE2EE, uploadCommunicationFile, async (req, res) => {
+router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, async (req, res) => {
     if (!isCommunicationActor(req, res)) return;
 
     let uploadedStoragePath = null;
@@ -453,14 +430,7 @@ router.post("/communication/rooms/:roomId/messages", requirePrivateRoomE2EE, upl
 
 router.get("/communication/media/:roomId/:messageId", async (req, res) => {
     if (!isCommunicationActor(req, res)) return;
-    if (req.params.roomId === "private") {
-        return res.status(423).json({
-            success: false,
-            error: "COMMUNICATION_E2EE_NOT_READY"
-        });
-    }
-
-    const { roomId, messageId } = req.params;
+const { roomId, messageId } = req.params;
     if (!/^(private|sales|stock|finance|orders|delivery|management|custom_[a-f0-9]{64})$/.test(roomId) ||
         !/^[A-Za-z0-9_-]{1,1500}$/.test(messageId)) {
         return res.status(404).json({ success: false, error: "COMMUNICATION_MEDIA_NOT_FOUND" });

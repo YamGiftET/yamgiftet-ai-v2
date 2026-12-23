@@ -57,7 +57,19 @@ let router;
 
 try {
     delete require.cache[routesPath];
-    router = require("./communication-routes");
+    const { createCommunicationRoutes } = require("./communication-routes");
+    router = createCommunicationRoutes({
+        adminAuth: {
+            listUsers: async () => ({
+                users: [{
+                    uid: "trusted-manager",
+                    customClaims: { role: "manager" },
+                    disabled: false
+                }]
+            })
+        },
+        ownerUid: "trusted-owner"
+    });
 } finally {
     Module._load = originalLoad;
     delete require.cache[routesPath];

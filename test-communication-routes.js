@@ -169,27 +169,27 @@ test("Missing role is denied Communication session", async () => {
 });
 
 
-test("Private Chat message history is blocked until E2EE is ready", async () => {
+test("Owner can read Private Chat message history", async () => {
     const result = await requestCommunication(
         "owner",
         "/api/communication/rooms/private/messages?limit=10"
     );
 
-    assert.equal(result.status, 423);
-    assert.equal(result.body.error, "COMMUNICATION_E2EE_NOT_READY");
+    assert.equal(result.status, 200);
+    assert.equal(result.body.success, true);
 });
 
-test("Private Chat remains blocked even with an invalid page limit", async () => {
+test("Private Chat validates an invalid page limit normally", async () => {
     const result = await requestCommunication(
         "owner",
         "/api/communication/rooms/private/messages?limit=0"
     );
 
-    assert.equal(result.status, 423);
-    assert.equal(result.body.error, "COMMUNICATION_E2EE_NOT_READY");
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error, "COMMUNICATION_MESSAGE_LIMIT_INVALID");
 });
 
-test("Manager cannot send plaintext to Private Chat before E2EE is ready", async () => {
+test("Manager can send a message to Private Chat", async () => {
     const result = await requestCommunication(
         "manager",
         "/api/communication/rooms/private/messages",
@@ -199,8 +199,9 @@ test("Manager cannot send plaintext to Private Chat before E2EE is ready", async
         }
     );
 
-    assert.equal(result.status, 423);
-    assert.equal(result.body.error, "COMMUNICATION_E2EE_NOT_READY");
+    assert.equal(result.status, 201);
+    assert.equal(result.body.success, true);
+    assert.equal(result.body.message.text, "Test message");
 });
 
 for (const role of ["employee", "customer"]) {

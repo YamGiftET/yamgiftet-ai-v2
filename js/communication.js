@@ -8,7 +8,7 @@
   const roomList = $("commRoomList");
   const messagesBox = $("commMessages");
   const statusBox = $("commStatus");
-  const e2eeStatusBox = $("commE2eeStatus");
+
   const composer = $("commComposer");
   const messageInput = $("commMessageInput");
   const fileInput = $("commFileInput");
@@ -47,15 +47,11 @@
   let joinedRoomId = null;
   let roomSyncChain = Promise.resolve();
   let pendingRealtimeMessages = [];
-  let privatePeerUid = null;
-  let privateE2EEClient = null;
-  let privateE2EEMessages = [];
-  let privateRelayState = null;
-  let privatePendingOutgoing = null;
+
   let privateAuthUnsubscribe = null;
   let privateSessionGeneration = 0;
 
-  function clearPrivateE2EESession() {
+  function clearCommunicationSession() {
     privateSessionGeneration++;
 
     if (privateAuthUnsubscribe) {
@@ -82,8 +78,6 @@
         console.warn("[COMMUNICATION_SOCKET_CLOSE_FAILED]", error);
       }
     }
-
-    const wasPrivateRoom = Boolean(activeRoom && activeRoom.id === "private");
     roomRequestVersion++;
     activeRoom = null;
     rooms = [];
@@ -96,167 +90,6 @@
     messageInput.disabled = true;
     fileInput.disabled = true;
     sendButton.disabled = true;
-
-    const client = privateE2EEClient;
-    privateE2EEClient = null;
-    privatePeerUid = null;
-    privateE2EEMessages = [];
-    privateRelayState = null;
-    privatePendingOutgoing = null;
-
-    if (wasPrivateRoom) {
-      messagesBox.replaceChildren();
-      messageInput.value = "";
-      messageInput.disabled = true;
-      fileInput.disabled = true;
-      sendButton.disabled = true;
-      showEmpty("🔒 የግል ውይይት ተዘግቷል።");
-    }
-
-    e2eeStatusBox.textContent =
-      "የመግቢያ ሁኔታ ተቋርጧል፤ Private Chat ተዘግቷል።";
-    e2eeStatusBox.setAttribute("data-e2ee-state", "unavailable");
-
-    if (client && typeof client.close === "function") {
-      Promise.resolve(client.close()).catch(error => {
-        console.warn("[COMMUNICATION_E2EE_CLOSE_FAILED]", error);
-      });
-    }
-  }
-
-  function updatePrivateE2EERelayStatus(state) {
-    if (!state || typeof state.state !== "string") return;
-
-    privateRelayState = state.state;
-
-    const labels = {
-      connected: "Relay ተገናኝቷል",
-      connecting: "Relay እየተገናኘ ነው",
-      reconnecting: "Relay እንደገና እየተገናኘ ነው",
-      stopped: "Relay ተቋርጧል"
-    };
-
-    const relayLabel = labels[state.state] || "Relay ሁኔታ አልታወቀም";
-
-    e2eeStatusBox.textContent =
-      relayLabel +
-      "፤ የመልዕክት ምስጠራ ግን ገና አልተረጋገጠም። Private Chat ዝግ ነው።";
-
-    e2eeStatusBox.setAttribute("data-e2ee-state", "unverified");
-  }
-
-  function appendPrivateMessageToView(message) {
-    if (!activeRoom || activeRoom.id !== "private") return;
-
-    const exists = Array.from(messagesBox.querySelectorAll(".comm-message"))
-      .some(element => element.dataset.messageId === message.id);
-    if (exists) return;
-
-    const empty = messagesBox.querySelector(".comm-empty");
-    if (empty) empty.remove();
-
-    messagesBox.appendChild(makeMessage(message));
-    messagesBox.scrollTop = messagesBox.scrollHeight;
-  }
-
-  async function loadPrivateE2EEHistory(requestVersion) {
-    if (!privateE2EEClient ||
-        typeof privateE2EEClient.listHistory !== "function") {
-      showEmpty("🔒 የተመሰጠረ የግል ታሪክ አልተገኘም።");
-      return;
-    }
-
-    try {
-      const history = await privateE2EEClient.listHistory();
-
-      if (
-        requestVersion !== roomRequestVersion ||
-        !activeRoom ||
-        activeRoom.id !== "private"
-      ) return;
-
-      const localUid = window.yamAuth?.auth?.currentUser?.uid;
-      if (!localUid || !privatePeerUid || !Array.isArray(history)) {
-        throw new Error("PRIVATE_HISTORY_IDENTITY_UNAVAILABLE");
-      }
-
-      const validMessages = history.filter(message => {
-        if (
-          !message ||
-          typeof message.id !== "string" ||
-          typeof message.text !== "string" ||
-          typeof message.createdAt !== "string"
-        ) return false;
-
-        if (message.direction === "incoming") {
-          return message.senderId === privatePeerUid &&
-            message.senderRole === (currentRole === "owner" ? "manager" : "owner");
-        }
-
-        if (message.direction === "outgoing") {
-          return message.senderId === localUid &&
-            message.senderRole === currentRole;
-        }
-
-        return false;
-      });
-
-      privateE2EEMessages = validMessages.map(message => Object.freeze({
-        id: message.id,
-        senderId: message.senderId,
-        senderRole: message.senderRole,
-        text: message.text,
-        createdAt: message.createdAt
-      }));
-
-      messagesBox.replaceChildren();
-
-      if (!privateE2EEMessages.length) {
-        showEmpty("በዚህ የግል ውይይት ውስጥ የተመዘገበ መልዕክት የለም።");
-        return;
-      }
-
-      privateE2EEMessages.forEach(message => {
-        messagesBox.appendChild(makeMessage(message));
-      });
-
-      messagesBox.scrollTop = messagesBox.scrollHeight;
-      setStatus("የተመሰጠረ የግል ታሪክ ተመልሷል። መላክ ግን አሁንም ተቆልፏል።");
-    } catch (error) {
-      console.warn("[COMMUNICATION_PRIVATE_HISTORY_LOAD_FAILED]", error);
-      if (requestVersion === roomRequestVersion) {
-        showEmpty("🔒 የተመሰጠረ የግል ታሪክን መመለስ አልተቻለም።");
-        setStatus("የግል ታሪክ መጫን አልተሳካም።", true);
-      }
-    }
-  }
-
-  function receivePrivateE2EEMessage(message) {
-    if (
-      !message ||
-      typeof message.id !== "string" ||
-      message.senderId !== privatePeerUid ||
-      !["owner", "manager"].includes(message.senderRole) ||
-      typeof message.text !== "string"
-    ) return;
-
-    if (privateE2EEMessages.some(item => item.id === message.id)) return;
-
-    const safeMessage = Object.freeze({
-      id: message.id,
-      senderId: message.senderId,
-      senderRole: message.senderRole,
-      text: message.text,
-      createdAt: message.createdAt
-    });
-
-    privateE2EEMessages.push(safeMessage);
-
-    if (privateE2EEMessages.length > 2000) {
-      privateE2EEMessages.shift();
-    }
-
-    appendPrivateMessageToView(safeMessage);
   }
 
   function appendRealtimeMessage(message) {
@@ -423,12 +256,7 @@
     return errorMessages[code] || "ጥያቄውን ማከናወን አልተቻለም። እባክዎ እንደገና ይሞክሩ።";
   }
 
-  function isPrivateE2EEReady(room) {
-    return !room || room.id !== "private" ||
-      e2eeStatusBox.getAttribute("data-e2ee-state") === "ready";
-  }
-
-  async function apiRequest(path, options) {
+    async function apiRequest(path, options) {
     const requestOptions = options || {};
     const requestHeaders = { ...((requestOptions && requestOptions.headers) || {}) };
     const isFormData = typeof FormData !== "undefined" &&
@@ -576,14 +404,6 @@
 
   async function loadMessages(options) {
     if (!activeRoom || loadingMessages) return;
-    if (!isPrivateE2EEReady(activeRoom)) {
-      nextCursor = null;
-      hasMore = false;
-      updateOlderButton();
-      showEmpty("🔒 የግል ውይይት በE2EE ምስጠራ እስኪረጋገጥ ድረስ ተቆልፏል።");
-      setStatus("Private Chat ገና ለደህንነት አልተዘጋጀም።", true);
-      return;
-    }
     const older = Boolean(options && options.older);
     const requestVersion = roomRequestVersion;
     if (loadingMessages) return;
@@ -663,38 +483,18 @@
     nextCursor = null;
     hasMore = false;
     $("commActiveRoomName").textContent = roomLabel(room);
-    $("commActiveRoomType").textContent = room.type === "private" ? "የግል ውይይት" : "የጋራ ውይይት";
-    const privateReady = isPrivateE2EEReady(room);
-    messageInput.disabled = !privateReady;
-    fileInput.disabled = room.id === "private" || !privateReady;
-    sendButton.disabled = !privateReady;
+    $("commActiveRoomType").textContent =
+      room.type === "private" ? "የግል ውይይት" : "የጋራ ውይይት";
+
+    messageInput.disabled = false;
+    fileInput.disabled = room.id === "private";
+    sendButton.disabled = false;
     renderRooms();
 
-    if (room.id === "private") {
-      const selectedRoomVersion = roomRequestVersion;
-      await loadPrivateE2EEHistory(selectedRoomVersion);
-
-      if (selectedRoomVersion !== roomRequestVersion ||
-          !activeRoom || activeRoom.id !== "private") return;
-
-      messageInput.disabled = !privateReady;
-      fileInput.disabled = true;
-      sendButton.disabled = !privateReady;
-
-      if (!privateReady) {
-        setStatus("የተመሰጠረ ታሪክ ብቻ ይታያል፤ Private Chat ገና ተቆልፏል።", true);
-      }
-      return;
-    }
-
-    if (!privateReady) {
-      showEmpty("🔒 የግል ውይይት በE2EE ምስጠራ እስኪረጋገጥ ድረስ ተቆልፏል።");
-      setStatus("Private Chat ገና ለደህንነት አልተዘጋጀም።", true);
-      return;
-    }
     showEmpty("መልዕክቶች በመጫን ላይ…");
     await loadMessages();
   }
+
 
 
   function callHistoryDate(value) {
@@ -997,14 +797,32 @@
       privateAuthUnsubscribe = window.yamAuth.onAuthStateChanged(
         window.yamAuth.auth,
         user => {
-          if (!user || user.uid !== session.uid) {
-            clearPrivateE2EESession();
+          const currentUser = window.yamAuth.auth.currentUser;
+          const currentUid = currentUser?.uid || null;
+
+          console.info("[COMMUNICATION_AUTH_STATE]", {
+            callbackUid: user?.uid || null,
+            currentUid,
+            sessionUid: session.uid,
+            generation: privateSessionGeneration
+          });
+
+          // Only the current Firebase user is authoritative.
+          if (currentUid !== session.uid) {
+            console.error("[COMMUNICATION_AUTH_MISMATCH]");
+            clearCommunicationSession();
             window.location.replace("login.html");
+            return;
+          }
+
+          // Ignore a stale callback if the current Firebase session is valid.
+          if (!user || user.uid !== session.uid) {
+            console.warn("[COMMUNICATION_AUTH_STALE_CALLBACK_IGNORED]");
           }
         },
         error => {
           console.error("[COMMUNICATION_AUTH_STATE_FAILED]", error);
-          clearPrivateE2EESession();
+          clearCommunicationSession();
           window.location.replace("login.html");
         }
       );
@@ -1013,75 +831,11 @@
         window.yamAuth.auth.currentUser?.uid !== session.uid ||
         privateAuthGeneration !== privateSessionGeneration
       ) {
-        clearPrivateE2EESession();
+        clearCommunicationSession();
         window.location.replace("login.html");
         return;
       }
-
-      const e2eeClient = window.YamGiftCommunicationE2EE;
-
-      if (!e2eeClient) {
-        e2eeStatusBox.textContent =
-          "E2EE Client አልተገኘም፤ መልዕክቶች ያልተመሰጠሩ ናቸው።";
-        e2eeStatusBox.setAttribute("data-e2ee-state", "unavailable");
-      } else {
-        try {
-          if (
-            typeof session.peerUid !== "string" ||
-            !session.peerUid ||
-            session.peerUid === session.uid
-          ) {
-            throw new Error("COMMUNICATION_PRIVATE_PEER_UNAVAILABLE");
-          }
-
-          privatePeerUid = session.peerUid;
-          privateE2EEClient = e2eeClient;
-
-          const e2eeState = await e2eeClient.open({
-            userId: session.uid,
-            role: session.role,
-            peerUid: session.peerUid,
-            onMessage: receivePrivateE2EEMessage,
-            onRelayState: updatePrivateE2EERelayStatus
-          });
-
-          if (
-            privateAuthGeneration !== privateSessionGeneration ||
-            window.yamAuth.auth.currentUser?.uid !== session.uid
-          ) {
-            await e2eeClient.close();
-            return;
-          }
-
-          if (e2eeState.initialized) {
-            updatePrivateE2EERelayStatus({
-              state: privateRelayState || e2eeState.relayState || "stopped"
-            });
-          } else {
-            throw new Error("E2EE client initialization was not confirmed");
-          }
-        } catch (e2eeError) {
-          if (privateE2EEClient === e2eeClient) {
-            privateE2EEClient = null;
-            try {
-              await e2eeClient.close();
-            } catch (closeError) {
-              console.warn("[COMMUNICATION_E2EE_CLOSE_FAILED]", closeError);
-            }
-          }
-          privatePeerUid = null;
-
-          if (privateAuthGeneration !== privateSessionGeneration) return;
-
-          console.warn("[COMMUNICATION_E2EE_HOSTED_INIT_FAILED]", e2eeError);
-          e2eeStatusBox.textContent =
-            "E2EE Client መነሳት አልተሳካም፤ መልዕክቶች ያልተመሰጠሩ ናቸው።";
-          e2eeStatusBox.setAttribute("data-e2ee-state", "failed");
-        }
-      }
-
       if (privateAuthGeneration !== privateSessionGeneration) return;
-
       currentRole = session.role;
       $("commRoleLabel").textContent = roleLabel(currentRole);
       if (currentRole === "owner") {
@@ -1129,101 +883,15 @@
   composer.addEventListener("submit", async event => {
     event.preventDefault();
     if (!activeRoom || sendButton.disabled) return;
-    if (!isPrivateE2EEReady(activeRoom)) {
-      setStatus("Private Chat በE2EE ምስጠራ እስኪረጋገጥ ድረስ መላክ አይቻልም።", true);
-      return;
-    }
-
     const sendingRoomId = activeRoom.id;
     const sendingRoomVersion = roomRequestVersion;
     const text = messageInput.value.trim();
     const selectedFile = fileInput.files && fileInput.files[0];
-
-    if (sendingRoomId === "private") {
-      if (selectedFile) {
-        setStatus("በPrivate Chat ፋይል መላክ ገና አልተፈቀደም።", true);
-        return;
-      }
-      if (privatePendingOutgoing && privatePendingOutgoing.text !== text) {
-        setStatus("ያልተጠናቀቀው መልዕክት እስኪሳካ ድረስ ጽሑፉን አትቀይር።", true);
-        return;
-      }
-      if (!text && !privatePendingOutgoing) {
-        setStatus("መልዕክት ያስገቡ።", true);
-        return;
-      }
-
-      const pending = privatePendingOutgoing || {
-        text,
-        clientMessageId: window.crypto?.randomUUID?.(),
-        stage: "relay-unknown"
-      };
-      if (!pending.clientMessageId) {
-        setStatus("ደህንነቱ የተጠበቀ የመልዕክት ID መፍጠር አልተቻለም።", true);
-        return;
-      }
-      privatePendingOutgoing = pending;
-
-      sendButton.disabled = true;
-      messageInput.disabled = true;
-      fileInput.disabled = true;
-      setStatus("የተመሰጠረ መልዕክት በመላክ ላይ…");
-
-      try {
-        const result = pending.stage === "save-pending"
-          ? await privateE2EEClient.retrySaveOutgoing(pending.clientMessageId)
-          : await privateE2EEClient.sendText(pending.text, {
-              clientMessageId: pending.clientMessageId
-            });
-
-        if (!result || !result.message ||
-            typeof result.message.id !== "string") {
-          throw new Error("E2EE_INVALID_UI_SEND_RESULT");
-        }
-
-        if (!privateE2EEMessages.some(item => item.id === result.message.id)) {
-          privateE2EEMessages.push(Object.freeze({
-            id: result.message.id,
-            senderId: result.message.senderId,
-            senderRole: result.message.senderRole,
-            text: result.message.text,
-            createdAt: result.message.createdAt
-          }));
-          if (privateE2EEMessages.length > 2000) {
-            privateE2EEMessages.shift();
-          }
-        }
-        appendPrivateMessageToView(result.message);
-        privatePendingOutgoing = null;
-
-        if (messageInput.value.trim() === pending.text) {
-          messageInput.value = "";
-        }
-        setStatus("መልዕክቱ ተመስጥሮ ተልኳል እና በአካባቢያዊ ታሪክ ተቀምጧል።");
-      } catch (error) {
-        if (pending.stage === "save-pending" ||
-            (error && error.relayAccepted === true) ||
-            (error && error.code === "E2EE_LOCAL_HISTORY_SAVE_FAILED")) {
-          pending.stage = "save-pending";
-        } else {
-          pending.stage = "relay-unknown";
-        }
-        const statusText = pending.stage === "save-pending"
-          ? "Relay መልዕክቱን ተቀብሏል፤ የተመሰጠረ ታሪክ ማስቀመጥ አልተሳካም። እንደገና ይሞክሩ።"
-          : "የE2EE መላኪያ ውጤት አልተረጋገጠም። ተመሳሳይ ID በመጠቀም እንደገና ይሞክሩ።";
-        setStatus(statusText, true);
-      } finally {
-        if (sendingRoomVersion === roomRequestVersion &&
-            activeRoom && activeRoom.id === "private") {
-          const stillReady = isPrivateE2EEReady(activeRoom);
-          messageInput.disabled = !stillReady;
-          fileInput.disabled = true;
-          sendButton.disabled = !stillReady;
-          if (stillReady) messageInput.focus();
-        }
-      }
+    if (sendingRoomId === "private" && selectedFile) {
+      setStatus("በPrivate Chat ፋይል መላክ ገና አልተፈቀደም።", true);
       return;
     }
+
     if (!text && !selectedFile) {
       setStatus("መልዕክት ወይም ፋይል ይምረጡ።", true);
       return;
@@ -1274,7 +942,7 @@
       if (sendingRoomVersion === roomRequestVersion &&
           activeRoom && activeRoom.id === sendingRoomId) {
         messageInput.disabled = false;
-        fileInput.disabled = false;
+        fileInput.disabled = sendingRoomId === "private";
         sendButton.disabled = false;
         messageInput.focus();
       }

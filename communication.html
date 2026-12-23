@@ -102,13 +102,6 @@
   cursor: not-allowed;
 }
 
-#commE2eeStatus {
-  border-radius: 12px !important;
-  padding: 13px 16px !important;
-  line-height: 1.6;
-  box-shadow: 0 3px 12px rgba(40,50,35,.04);
-}
-
 .comm-layout {
   display: grid;
   grid-template-columns: minmax(245px, 310px) minmax(0, 1fr);
@@ -527,14 +520,6 @@
         <button class="comm-btn comm-btn-light" type="button" onclick="window.location.href='dashboard.html'">← ዳሽቦርድ</button>
       </div>
     </header>
-
-    <div id="commE2eeStatus"
-         role="status"
-         aria-live="polite"
-         style="margin:0 0 14px;padding:10px 13px;border:1px solid #e5b85c;border-radius:10px;background:#fff8e8;color:#754c00;font-size:13px">
-      E2EE Client በመነሳት ላይ…
-    </div>
-
     <div class="comm-layout">
       <aside class="comm-panel comm-rooms">
         <h2 class="comm-section-title">የውይይት ክፍሎች</h2>
@@ -634,7 +619,6 @@
 
   <script src="js/auth-guard.js"></script>
   <script src="https://yamgiftet-ai-v2-backend.onrender.com/socket.io/socket.io.js"></script>
-  <script src="js/communication-e2ee.bundle.js"></script>
 <script src="js/communication.js"></script>
 </body>
 </html>
