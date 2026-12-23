@@ -1365,6 +1365,97 @@
 }
 
 
+
+/* Communication media viewer */
+.comm-media-viewer[hidden] { display: none !important; }
+.comm-media-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(0, 0, 0, .88);
+}
+.comm-media-viewer-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(960px, 100%);
+  max-height: 94vh;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid #52665a;
+  border-radius: 15px;
+  background: #17231c;
+  color: #fff;
+}
+.comm-media-viewer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.comm-media-viewer-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.comm-media-viewer-close,
+.comm-media-viewer-controls button {
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid #718477;
+  border-radius: 9px;
+  background: #26392e;
+  color: #fff;
+  cursor: pointer;
+}
+.comm-media-viewer-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-height: 0;
+}
+.comm-media-viewer-image {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  object-fit: contain;
+  border-radius: 9px;
+}
+.comm-media-viewer-player {
+  display: block;
+  width: 100%;
+  max-height: 76vh;
+  background: #000;
+  border-radius: 9px;
+}
+.comm-media-viewer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.comm-media-viewer-controls button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #718477;
+  border-radius: 9px;
+  background: #26392e;
+  color: #fff;
+}
+.comm-message-media-image[role="button"]:focus-visible {
+  outline: 3px solid #3985d6;
+  outline-offset: 3px;
+}
+@media (max-width: 520px) {
+  .comm-media-viewer { padding: 6px; }
+  .comm-media-viewer-panel { max-height: 98vh; padding: 9px; }
+  .comm-media-viewer-image { max-height: 82vh; }
+}
+
 /* Reply UI */
 .comm-reply-preview {
   grid-column: 1 / -1;
@@ -1436,61 +1527,7 @@
 
 </style>
 
-<style>
-/* Communication message reactions */
-.comm-reaction-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  margin: 12px 0 8px;
-  padding: 2px 0;
-}
 
-.comm-reaction-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 38px;
-  min-height: 34px;
-  padding: 5px 9px;
-  border: 1px solid #dfe8e1;
-  border-radius: 18px;
-  background: #fff;
-  color: #263c30;
-  font: inherit;
-  font-size: 14px;
-  cursor: pointer;
-  transition: background .18s ease, border-color .18s ease,
-              transform .18s ease;
-}
-
-.comm-reaction-button:hover:not(:disabled) {
-  background: #edf5ef;
-  border-color: #8caf98;
-  transform: translateY(-1px);
-}
-
-.comm-reaction-button.comm-reaction-active {
-  background: #e2f2e7;
-  border-color: #39835a;
-  box-shadow: inset 0 0 0 1px #39835a;
-}
-
-.comm-reaction-button:disabled {
-  opacity: .55;
-  cursor: wait;
-}
-
-@media (max-width: 480px) {
-  .comm-reaction-bar { gap: 5px; }
-  .comm-reaction-button {
-    min-width: 34px;
-    min-height: 32px;
-    padding: 4px 7px;
-  }
-}
-</style>
 
 
 <style>
@@ -1611,6 +1648,62 @@
   color: #16845b;
   font-weight: 600;
 }
+
+/* Controlled communication composer sizing and selected-file layout */
+.comm-composer {
+  padding: 10px !important;
+  gap: 8px !important;
+}
+.comm-composer-tools {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px !important;
+  min-width: 0;
+}
+.comm-selected-file {
+  display: block;
+  flex: 1 0 100%;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  grid-column: auto;
+  overflow-wrap: anywhere;
+  padding: 8px 11px;
+  font-size: 13px;
+}
+.comm-selected-file[hidden] { display: none !important; }
+.comm-composer textarea {
+  min-height: 48px !important;
+  max-height: 112px !important;
+  padding: 9px 11px !important;
+  font-size: 14px !important;
+  line-height: 1.45;
+}
+#commSend, .comm-composer > #commSend {
+  min-width: 68px !important;
+  min-height: 44px !important;
+  padding: 9px 13px !important;
+  font-size: 14px !important;
+  border-radius: 12px !important;
+}
+.comm-message-text {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  line-height: 1.55 !important;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 520px) {
+  .comm-composer {
+    padding: 9px !important;
+    gap: 7px !important;
+  }
+  .comm-composer textarea {
+    min-height: 46px !important;
+    max-height: 104px !important;
+  }
+}
+
 </style>
 
 </head>
@@ -1757,8 +1850,7 @@
         <form id="commComposer" class="comm-composer">
           <div class="comm-composer-tools">
             <button id="commFileMenuToggle" class="comm-file-main" type="button"
-              aria-expanded="false" aria-controls="commFileMenu" disabled>
-              <span class="comm-file-main-icon">📎</span>
+              aria-expanded="false" aria-controls="commFileMenu" disabled><span class="comm-file-main-icon">📎</span>
               <span>ፋይል ላክ</span>
               <span class="comm-file-main-arrow">⌄</span>
             </button>
@@ -1767,42 +1859,36 @@
               aria-label="ፋይል ይምረጡ" hidden disabled>
             <div id="commFileMenu" class="comm-file-menu" hidden>
               <button type="button" class="comm-file-option comm-file-photo"
-                data-file-accept="image/*">
-                <span class="comm-file-option-icon">🖼️</span>
-                <span><strong>ፎቶ</strong><small>ምስሎችን ይምረጡ</small></span>
+                data-file-accept="image/*"><span class="comm-file-option-icon">🖼️</span>
+              <span><strong>ፎቶ</strong><small>ምስሎችን ይምረጡ</small></span>
               </button>
               <button type="button" class="comm-file-option comm-file-video"
-                data-file-accept="video/*">
-                <span class="comm-file-option-icon">🎬</span>
-                <span><strong>ቪዲዮ</strong><small>የቪዲዮ ፋይል ይምረጡ</small></span>
+                data-file-accept="video/*"><span class="comm-file-option-icon">🎬</span>
+              <span><strong>ቪዲዮ</strong><small>የቪዲዮ ፋይል ይምረጡ</small></span>
               </button>
               <button type="button" class="comm-file-option comm-file-audio"
-                data-file-accept="audio/*">
-                <span class="comm-file-option-icon">🎵</span>
-                <span><strong>ድምፅ / ሙዚቃ</strong><small>የድምፅ ፋይል ይምረጡ</small></span>
+                data-file-accept="audio/*"><span class="comm-file-option-icon">🎵</span>
+              <span><strong>ድምፅ / ሙዚቃ</strong><small>የድምፅ ፋይል ይምረጡ</small></span>
               </button>
               <button type="button" class="comm-file-option comm-file-pdf"
-                data-file-accept=".pdf">
-                <span class="comm-file-option-icon">📕</span>
-                <span><strong>PDF</strong><small>PDF ሰነድ ይምረጡ</small></span>
+                data-file-accept=".pdf"><span class="comm-file-option-icon">📕</span>
+              <span><strong>PDF</strong><small>PDF ሰነድ ይምረጡ</small></span>
               </button>
               <button type="button" class="comm-file-option comm-file-doc"
-                data-file-accept=".txt,.csv,.docx,.xlsx,.pptx">
-                <span class="comm-file-option-icon">📄</span>
-                <span><strong>ሰነዶች</strong><small>Word፣ Excel፣ PowerPoint እና ሌሎች</small></span>
+                data-file-accept=".txt,.csv,.docx,.xlsx,.pptx"><span class="comm-file-option-icon">📄</span>
+              <span><strong>ሰነዶች</strong><small>Word፣ Excel፣ PowerPoint እና ሌሎች</small></span>
               </button>
               <button type="button" class="comm-file-option comm-file-all"
-                data-file-accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.docx,.xlsx,.pptx">
-                <span class="comm-file-option-icon">📁</span>
-                <span><strong>ሁሉንም ፋይሎች</strong><small>ማንኛውንም የተደገፈ ፋይል ይምረጡ</small></span>
+                data-file-accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.docx,.xlsx,.pptx"><span class="comm-file-option-icon">📁</span>
+              <span><strong>ሁሉንም ፋይሎች</strong><small>ማንኛውንም የተደገፈ ፋይል ይምረጡ</small></span>
               </button>
             </div>
             <div id="commSelectedFile" class="comm-selected-file" hidden></div>
             <button id="commEmojiToggle" class="comm-btn comm-btn-light"
               type="button" aria-label="Emoji ይምረጡ" disabled>😊</button>
             <button id="commVoiceRecord" class="comm-btn comm-btn-light"
-              type="button" aria-label="ድምፅ ለመቅረጽ ተጭነው ይያዙ"
-              title="ተጭነው ይያዙ፤ ሲለቁ ይላካል" disabled>🎙️ ድምፅ</button>
+              type="button" aria-label="ድምፅ ቀረጻ ጀምር"
+              title="አንድ ጊዜ ይጫኑ ለመቅረጽ፤ እንደገና ይጫኑ ለማቆምና ለመላክ" disabled>ድምፅ ቅረጽ</button>
           </div>
           <div id="commEmojiPicker" class="comm-emoji-picker" hidden></div>
           <div id="commReplyPreview" class="comm-reply-preview" hidden aria-live="polite"></div>

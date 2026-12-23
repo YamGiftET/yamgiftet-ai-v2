@@ -25,6 +25,140 @@
   const emojiPicker = $("commEmojiPicker");
   const voiceRecordButton = $("commVoiceRecord");
   const mediaObjectUrls = new Set();
+
+  let communicationMediaViewer = null;
+  let communicationMediaContent = null;
+  let communicationMediaTitle = null;
+  let activeViewerObjectUrl = null;
+
+  function closeCommunicationMediaViewer() {
+    if (!communicationMediaViewer) return;
+    const media = communicationMediaContent?.querySelector("audio, video");
+    if (media) {
+      media.pause();
+      media.removeAttribute("src");
+      media.load();
+    }
+    communicationMediaContent?.replaceChildren();
+    communicationMediaViewer.hidden = true;
+    if (activeViewerObjectUrl) {
+      URL.revokeObjectURL(activeViewerObjectUrl);
+      activeViewerObjectUrl = null;
+    }
+  }
+
+  function openCommunicationMediaViewer(src, mime, title, revokeOnClose = false) {
+    if (!src) return;
+    if (!communicationMediaViewer) {
+      const overlay = document.createElement("div");
+      overlay.className = "comm-media-viewer";
+      overlay.hidden = true;
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-label", "Media Viewer");
+
+      const panel = document.createElement("div");
+      panel.className = "comm-media-viewer-panel";
+
+      const header = document.createElement("div");
+      header.className = "comm-media-viewer-header";
+
+      const titleNode = document.createElement("strong");
+      titleNode.className = "comm-media-viewer-title";
+
+      const close = document.createElement("button");
+      close.type = "button";
+      close.className = "comm-media-viewer-close";
+      close.textContent = "✕ ዝጋ";
+      close.addEventListener("click", closeCommunicationMediaViewer);
+
+      const content = document.createElement("div");
+      content.className = "comm-media-viewer-content";
+
+      header.append(titleNode, close);
+      panel.append(header, content);
+      overlay.append(panel);
+      overlay.addEventListener("click", event => {
+        if (event.target === overlay) closeCommunicationMediaViewer();
+      });
+      document.body.append(overlay);
+
+      communicationMediaViewer = overlay;
+      communicationMediaContent = content;
+      communicationMediaTitle = titleNode;
+    }
+
+    closeCommunicationMediaViewer();
+    communicationMediaTitle.textContent = title || "Media";
+    const type = String(mime || "").toLowerCase().split(";")[0];
+    let media;
+
+    if (type.startsWith("image/")) {
+      media = document.createElement("img");
+      media.alt = title || "Image";
+      media.className = "comm-media-viewer-image";
+    } else if (type.startsWith("audio/")) {
+      media = document.createElement("audio");
+      media.controls = true;
+      media.preload = "metadata";
+      media.className = "comm-media-viewer-player";
+    } else if (type.startsWith("video/")) {
+      media = document.createElement("video");
+      media.controls = true;
+      media.playsInline = true;
+      media.preload = "metadata";
+      media.className = "comm-media-viewer-player";
+    } else {
+      return;
+    }
+
+    media.src = src;
+    communicationMediaContent.append(media);
+
+    if (media.tagName === "AUDIO" || media.tagName === "VIDEO") {
+      const controls = document.createElement("div");
+      controls.className = "comm-media-viewer-controls";
+
+      const addButton = (label, action) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.addEventListener("click", action);
+        controls.append(button);
+      };
+
+      addButton("🔉 ድምፅ −", () => {
+        media.volume = Math.max(0, media.volume - 0.1);
+      });
+      addButton("🔊 ድምፅ +", () => {
+        media.volume = Math.min(1, media.volume + 0.1);
+      });
+      addButton("⏹ አቁም", () => {
+        media.pause();
+        media.currentTime = 0;
+      });
+      communicationMediaContent.append(controls);
+      if (media.tagName === "VIDEO") {
+        media.addEventListener("loadedmetadata", () => {
+          media.play().catch(() => {});
+        }, { once: true });
+      } else {
+        media.play().catch(() => {});
+      }
+    }
+
+    activeViewerObjectUrl = revokeOnClose ? src : null;
+    communicationMediaViewer.hidden = false;
+    communicationMediaViewer.querySelector(".comm-media-viewer-close")?.focus();
+  }
+
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && communicationMediaViewer &&
+        !communicationMediaViewer.hidden) {
+      closeCommunicationMediaViewer();
+    }
+  });
+
   let activeRecorder = null;
   let recorderStream = null;
   let recorderChunks = [];
@@ -76,6 +210,7 @@
   let nextCursor = null;
   let hasMore = false;
   let loadingMessages = false;
+  let pendingMessagesReload = false;
   let roomRequestVersion = 0;
   let searchRequestVersion = 0;
 
@@ -139,6 +274,8 @@
     roomList.replaceChildren();
     messageInput.value = "";
     messageInput.disabled = true;
+    if (emojiToggle) emojiToggle.disabled = true;
+    if (emojiPicker) emojiPicker.hidden = true;
     fileInput.disabled = true;
     const fileMenuToggle = $("commFileMenuToggle");
     if (fileMenuToggle) {
@@ -148,9 +285,7 @@
     const fileMenu = $("commFileMenu");
     if (fileMenu) fileMenu.hidden = true;
     sendButton.disabled = true;
-    if (emojiToggle) emojiToggle.disabled = true;
     if (voiceRecordButton) voiceRecordButton.disabled = true;
-    if (emojiPicker) emojiPicker.hidden = true;
   }
 
   let notificationAudioContext = null;
@@ -1079,6 +1214,26 @@
         };
         void loadMedia();
 
+        if (preview.tagName === "IMG") {
+          preview.tabIndex = 0;
+          preview.setAttribute("role", "button");
+          preview.setAttribute("aria-label", "ፎቶውን በትልቅ ክፈት");
+          preview.style.cursor = "zoom-in";
+          const openImage = () => {
+            if (preview.src) {
+              openCommunicationMediaViewer(preview.src, mime, filename, false);
+            }
+          };
+          preview.addEventListener("click", openImage);
+          preview.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              openImage();
+            }
+          });
+        }
+
+
         if (preview.tagName === "AUDIO") {
           waveform = document.createElement("div");
           waveform.className = "comm-audio-waveform";
@@ -1164,7 +1319,32 @@
           addControl("🔊 +", () => {
             preview.volume = Math.min(1, preview.volume + 0.1);
           });
+          addControl("⏹ አቁም", () => {
+            preview.pause();
+            preview.currentTime = 0;
+          });
           attachment.append(waveform, preview, controls);
+        } else if (preview.tagName === "VIDEO") {
+          const controls = document.createElement("div");
+          controls.className = "comm-media-controls";
+          const addVideoControl = (label, action) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = label;
+            button.addEventListener("click", action);
+            controls.append(button);
+          };
+          addVideoControl("🔉 ድምፅ −", () => {
+            preview.volume = Math.max(0, preview.volume - 0.1);
+          });
+          addVideoControl("🔊 ድምፅ +", () => {
+            preview.volume = Math.min(1, preview.volume + 0.1);
+          });
+          addVideoControl("⏹ አቁም", () => {
+            preview.pause();
+            preview.currentTime = 0;
+          });
+          attachment.append(preview, controls);
         } else {
           attachment.append(preview);
         }
@@ -1175,10 +1355,6 @@
 
 
     if (message.id && message.roomId) {
-      const reactionBar = createReactionBar(message);
-      article.append(reactionBar);
-      updateReactionBar(article, message.reactions || []);
-
       const replyButton = document.createElement("button");
       replyButton.type = "button";
       replyButton.className =
@@ -1229,7 +1405,14 @@
             "/" + encodeURIComponent(message.id),
             { method: "DELETE" }
           );
-          await loadMessages();
+          pendingRealtimeMessages = pendingRealtimeMessages.filter(item =>
+            !(item && item.roomId === message.roomId && item.id === message.id)
+          );
+          const visibleCopy = Array.from(
+            messagesBox.querySelectorAll(".comm-message")
+          ).find(item => item.dataset.messageId === message.id);
+          if (visibleCopy) visibleCopy.remove();
+          await loadMessages(true);
           await loadMessageHistory();
           setStatus("መልዕክቱ ወደ Universal Trash ተልኳል።");
         } catch (error) {
@@ -1373,8 +1556,12 @@
     }
   }
 
-  async function loadMessages() {
-    if (!activeRoom || loadingMessages) return;
+  async function loadMessages(force = false) {
+    if (!activeRoom) return;
+    if (loadingMessages) {
+      if (force) pendingMessagesReload = true;
+      return;
+    }
 
     const requestVersion = roomRequestVersion;
     loadingMessages = true;
@@ -1418,7 +1605,12 @@
     } finally {
       if (requestVersion === roomRequestVersion) {
         loadingMessages = false;
-        flushPendingRealtimeMessages();
+        if (pendingMessagesReload) {
+          pendingMessagesReload = false;
+          void loadMessages(true);
+        } else {
+          flushPendingRealtimeMessages();
+        }
       }
     }
   }
@@ -1426,6 +1618,7 @@
   async function selectRoom(room) {
     roomRequestVersion++;
     loadingMessages = false;
+    pendingMessagesReload = false;
     setReplyTarget(null);
     activeRoom = room;
     if (readReceiptObserver) {
@@ -1446,11 +1639,11 @@
       room.type === "private" ? "የግል ውይይት" : "የጋራ ውይይት";
 
     messageInput.disabled = false;
+    if (emojiToggle) emojiToggle.disabled = false;
     fileInput.disabled = false;
     const fileMenuToggle = $("commFileMenuToggle");
     if (fileMenuToggle) fileMenuToggle.disabled = false;
     sendButton.disabled = false;
-    if (emojiToggle) emojiToggle.disabled = false;
     if (voiceRecordButton) voiceRecordButton.disabled = false;
     renderRooms();
 
@@ -2321,6 +2514,7 @@
 
 
 
+
   const communicationEmojis = [
     "😀","😁","😂","🥰","😍","😘","😊","😉","😎","😭","😢","🙏",
     "❤️","💚","💛","💙","💜","💕","💯","👍","👎","👏","🙌","🤝",
@@ -2377,8 +2571,11 @@
       if (!voicePressActive || voicePressCancelled ||
           !activeRoom || activeRoom.id !== recordingRoomId) {
         stopRecorderTracks();
+        voicePressActive = false;
+        voicePressCancelled = false;
+        recorderStopping = false;
         voiceRecordButton.classList.remove("comm-voice-recording");
-        voiceRecordButton.textContent = "🎙️ ድምፅ";
+        voiceRecordButton.textContent = "ድምፅ ቅረጽ";
         return;
       }
 
@@ -2406,7 +2603,7 @@
         activeRecorder = null;
         stopRecorderTracks();
         voiceRecordButton.classList.remove("comm-voice-recording");
-        voiceRecordButton.textContent = "🎙️ ድምፅ";
+        voiceRecordButton.textContent = "ድምፅ ቅረጽ";
 
         const discardRecording = recorderStopping || voicePressCancelled;
         recorderStopping = false;
@@ -2465,13 +2662,13 @@
 
       activeRecorder.start();
       voiceRecordButton.classList.add("comm-voice-recording");
-      voiceRecordButton.textContent = "🔴 በመቅረጽ ላይ…";
-      setStatus("ድምፅ እየቀረጹ ነው፤ ሲለቁ በራሱ ይላካል።");
+      voiceRecordButton.textContent = "ቀረጻን አቁም እና ላክ";
+      setStatus("ድምፅ እየቀረጹ ነው፤ እንደገና ይንኩ ለማቆም እና ለመላክ።");
     } catch (error) {
       stopRecorderTracks();
       activeRecorder = null;
       voiceRecordButton.classList.remove("comm-voice-recording");
-      voiceRecordButton.textContent = "🎙️ ድምፅ";
+      voiceRecordButton.textContent = "ድምፅ ቅረጽ";
       voicePressActive = false;
       voicePressCancelled = false;
       recorderStopping = false;
@@ -2498,23 +2695,29 @@
   }
 
   if (voiceRecordButton) {
-    voiceRecordButton.addEventListener("pointerdown", event => {
-      if (voiceRecordButton.disabled || activeRecorder || voicePressActive) return;
-      event.preventDefault();
+    voiceRecordButton.addEventListener("click", () => {
+      if (voiceRecordButton.disabled) return;
+
+      if (activeRecorder && activeRecorder.state !== "inactive") {
+        finishVoiceRecording(false);
+        setStatus("የተቀረጸው ድምፅ በማዘጋጀት እና በመላክ ላይ…");
+        return;
+      }
+
+      if (voicePressActive) {
+        voicePressActive = false;
+        voicePressCancelled = true;
+        recorderStopping = true;
+        setStatus("የድምፅ ቀረጻው ተሰርዟል።");
+        return;
+      }
+
       voicePressActive = true;
       voicePressCancelled = false;
       recorderStopping = false;
-
-      if (voiceRecordButton.setPointerCapture) {
-        try { voiceRecordButton.setPointerCapture(event.pointerId); } catch (_) {}
-      }
       void startVoiceRecording();
     });
-    voiceRecordButton.addEventListener("pointerup", () => finishVoiceRecording(false));
-    voiceRecordButton.addEventListener("pointercancel", () => finishVoiceRecording(true));
-    voiceRecordButton.addEventListener("lostpointercapture", () => {
-      if (voicePressActive || activeRecorder) finishVoiceRecording(false);
-    });
+
     voiceRecordButton.addEventListener("contextmenu", event => event.preventDefault());
   }
 
@@ -2528,6 +2731,7 @@
   });
 
   window.addEventListener("pagehide", () => {
+    closeCommunicationMediaViewer();
     stopRecorderTracks();
     mediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
     mediaObjectUrls.clear();
@@ -2606,6 +2810,17 @@
       );
 
       const actions = sharedFilesElement("div", "comm-shared-file-actions");
+      const mime = String(item.mimeType || "").toLowerCase().split(";")[0];
+      if (mime.startsWith("image/") || mime.startsWith("audio/") || mime.startsWith("video/")) {
+        const preview = sharedFilesElement(
+          "button", "comm-btn comm-btn-light",
+          mime.startsWith("image/") ? "🖼 ፎቶ ክፈት" : "▶ አጫውት"
+        );
+        preview.type = "button";
+        preview.addEventListener("click", () => previewSharedFile(item));
+        actions.append(preview);
+      }
+
       const download = sharedFilesElement("button", "comm-btn comm-btn-light", "⬇ አውርድ");
       download.type = "button";
       download.addEventListener("click", () => downloadSharedFile(item));
@@ -2676,6 +2891,30 @@
         sharedFilesElement("p", "comm-call-history-status error",
           "ታሪክን ማምጣት አልተቻለም። " + error.message)
       );
+    }
+  }
+
+  async function previewSharedFile(item) {
+    try {
+      const response = await fetch(
+        "/api/shared-files/" + encodeURIComponent(item.id) + "/download",
+        { credentials: "same-origin" }
+      );
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || "SHARED_FILE_PREVIEW_FAILED");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const mime = String(item.mimeType || blob.type || "").toLowerCase().split(";")[0];
+      if (!mime.startsWith("image/") && !mime.startsWith("audio/") && !mime.startsWith("video/")) {
+        URL.revokeObjectURL(url);
+        throw new Error("UNSUPPORTED_MEDIA_PREVIEW");
+      }
+      openCommunicationMediaViewer(url, mime, item.name || "Media", true);
+      await loadSharedFilesHistory();
+    } catch (error) {
+      sharedFilesMessage("ፋይሉን ማሳየት/ማጫወት አልተቻለም። " + error.message, true);
     }
   }
 
