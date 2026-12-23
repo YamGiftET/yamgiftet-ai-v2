@@ -32,7 +32,8 @@ async function applyDashboardSecurityAccess() {
         "reservations.html": "reservations",
         "remaining-payment.html": "remainingPayment",
         "delivery.html": "delivery",
-        "communication.html": "communication"
+        "communication.html": "communication",
+        "notifications.html": "notifications"
     };
 
     const cards = Array.from(document.querySelectorAll(
@@ -51,7 +52,7 @@ async function applyDashboardSecurityAccess() {
         if (alertsCard) alertsCard.classList.add("yam-security-hidden");
         const pricingCard = document.getElementById("yamPricingConfigCard");
         if (pricingCard) pricingCard.classList.add("yam-security-hidden");
-        return { overview: false, securityAlerts: false, userManagement: false, pricingConfig: false };
+        return { overview: false, securityAlerts: false, userManagement: false, pricingConfig: false, notifications: false };
     };
 
     try {
@@ -115,7 +116,7 @@ async function applyDashboardSecurityAccess() {
             alertsCard.classList.toggle("yam-security-hidden", data.securityAlerts !== true);
         }
 
-        return { overview, securityAlerts: data.securityAlerts === true, userManagement: data.userManagement === true, pricingConfig: data.pricingConfig === true };
+        return { overview, securityAlerts: data.securityAlerts === true, userManagement: data.userManagement === true, pricingConfig: data.pricingConfig === true, notifications: data.modules.notifications === true };
     } catch (error) {
         console.error("Dashboard Security access error:", error);
         return failClosed();
@@ -848,6 +849,51 @@ document.addEventListener(
         const dashboardAccess = await applyDashboardSecurityAccess();
         dashboard.overviewAllowed = dashboardAccess.overview === true;
 
+        const communicationBadge = document.getElementById(
+            "yamCommunicationUnreadBadge"
+        );
+        if (communicationBadge) {
+            let communicationBadgeLoading = false;
+
+            async function refreshCommunicationUnreadBadge() {
+                if (communicationBadgeLoading) return;
+                communicationBadgeLoading = true;
+                try {
+                    const response = await fetch(
+                        "/api/communication/unread-count",
+                        {
+                            method: "GET",
+                            headers: { "Accept": "application/json" },
+                            cache: "no-store"
+                        }
+                    );
+                    if (!response.ok) {
+                        throw new Error("Communication unread HTTP " + response.status);
+                    }
+                    const data = await response.json();
+                    if (!data || data.success !== true ||
+                        !Number.isSafeInteger(data.count) || data.count < 0) {
+                        throw new Error("Invalid communication unread count");
+                    }
+                    communicationBadge.textContent =
+                        data.count > 99 ? "99+" : String(data.count);
+                    communicationBadge.hidden = data.count === 0;
+                    communicationBadge.setAttribute(
+                        "aria-label",
+                        data.count + " ያልተነበቡ መልዕክቶች"
+                    );
+                } catch (error) {
+                    console.warn("Communication unread badge refresh failed:", error);
+                } finally {
+                    communicationBadgeLoading = false;
+                }
+            }
+
+            refreshCommunicationUnreadBadge();
+            window.setInterval(refreshCommunicationUnreadBadge, 30000);
+        }
+
+
         window.dispatchEvent(new CustomEvent(
             "yam:dashboard-access-ready",
             {
@@ -856,6 +902,66 @@ document.addEventListener(
                 }
             }
         ));
+
+        // Notification unread badge: only poll when Central Security permits it.
+        const notificationsBadge = document.getElementById(
+            "yamNotificationsUnreadBadge"
+        );
+
+        if (dashboardAccess.notifications === true && notificationsBadge) {
+            let notificationsBadgeLoading = false;
+
+            async function refreshNotificationUnreadBadge() {
+                if (notificationsBadgeLoading) return;
+                notificationsBadgeLoading = true;
+
+                try {
+                    const response = await fetch(
+                        "/api/notifications/unread-count",
+                        {
+                            method: "GET",
+                            headers: { "Accept": "application/json" },
+                            cache: "no-store"
+                        }
+                    );
+
+                    if (!response.ok) {
+                        throw new Error("Unread count HTTP " + response.status);
+                    }
+
+                    const data = await response.json();
+
+                    if (
+                        !data ||
+                        data.success !== true ||
+                        !Number.isSafeInteger(data.count) ||
+                        data.count < 0
+                    ) {
+                        throw new Error("Invalid notification unread count");
+                    }
+
+                    notificationsBadge.textContent =
+                        data.count > 99 ? "99+" : String(data.count);
+
+                    notificationsBadge.hidden = data.count === 0;
+                    notificationsBadge.setAttribute(
+                        "aria-label",
+                        data.count + " ያልተነበቡ ማሳወቂያዎች"
+                    );
+                } catch (error) {
+                    // Keep the last successful count; do not interrupt Dashboard.
+                    console.warn(
+                        "Notification unread badge refresh failed:",
+                        error
+                    );
+                } finally {
+                    notificationsBadgeLoading = false;
+                }
+            }
+
+            refreshNotificationUnreadBadge();
+            window.setInterval(refreshNotificationUnreadBadge, 30000);
+        }
 
         const alertsCard = document.getElementById("yamSecurityAlertsCard");
         const alertsPanel = document.getElementById("yamSecurityAlertsPanel");

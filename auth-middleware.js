@@ -1,4 +1,3 @@
-const { adminAuth } = require("./firebase");
 const { authorizeCustomerAuthPublicRoute } = require("./central-security-customer-auth-policy");
 const { resolveTrustedRole, ROLES, resolveRegisteredRoute, authorizeRegisteredRoute, authorizePublicRoute } = require("./security-engine");
 
@@ -23,6 +22,7 @@ async function requireFirebaseOwner(req, res, next) {
   }
 
   try {
+    const { adminAuth } = require("./firebase");
     const decoded = await adminAuth.verifyIdToken(match[1], true);
 
     const role = resolveTrustedRole(decoded, OWNER_UID, OWNER_EMAIL);
@@ -72,6 +72,7 @@ async function requireFirebaseUser(req, res, next) {
   }
 
   try {
+    const { adminAuth } = require("./firebase");
     const decoded = await adminAuth.verifyIdToken(match[1], true);
     const role = resolveTrustedRole(decoded, OWNER_UID, OWNER_EMAIL);
 

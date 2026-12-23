@@ -33,11 +33,72 @@ window.yamFirebaseConfig = firebaseConfig;
 window.yamFirebaseApp = app;
 window.yamFirebaseAuth = auth;
 
+// Best-effort removal of this browser's push device before an auth
+// transition. The backend derives the UID from the Firebase ID token.
+async function cleanupCurrentPushDevice(authInstance) {
+  try {
+    const user = authInstance && authInstance.currentUser;
+    if (!user || !window.localStorage) return;
+
+    const deviceId = window.localStorage.getItem(
+      "yamgiftet.push.deviceId"
+    );
+    if (!deviceId) return;
+
+    const token = await user.getIdToken();
+    const response = await fetch(
+      "https://yamgiftet-ai-v2-backend.onrender.com/api/notifications/push/device/" +
+        encodeURIComponent(deviceId),
+      {
+        method: "DELETE",
+        headers: {
+          "Accept": "application/json",
+          "Authorization": "Bearer " + token
+        },
+        cache: "no-store"
+      }
+    );
+
+    if (!response.ok) {
+      console.warn(
+        "Push device cleanup was not confirmed:",
+        response.status
+      );
+    }
+  } catch (error) {
+    // Push cleanup must never block login or logout.
+    console.warn(
+      "Push device cleanup skipped:",
+      error && error.message ? error.message : "UNKNOWN_ERROR"
+    );
+  }
+}
+
+async function signInWithCleanup(authInstance, email, password) {
+  await cleanupCurrentPushDevice(authInstance);
+  return signInWithEmailAndPassword(authInstance, email, password);
+}
+
+async function signUpWithCleanup(authInstance, email, password) {
+  await cleanupCurrentPushDevice(authInstance);
+  return createUserWithEmailAndPassword(authInstance, email, password);
+}
+
+async function signInWithCustomTokenCleanup(authInstance, token) {
+  await cleanupCurrentPushDevice(authInstance);
+  return signInWithCustomToken(authInstance, token);
+}
+
+async function signOutWithCleanup(authInstance) {
+  await cleanupCurrentPushDevice(authInstance);
+  return signOut(authInstance);
+}
+
 window.yamFirebaseAuthAPI = {
-  signIn: signInWithEmailAndPassword,
-  signUp: createUserWithEmailAndPassword,
-  signInWithCustomToken,
-  signOut,
+  signIn: signInWithCleanup,
+  signUp: signUpWithCleanup,
+  signInWithCustomToken: signInWithCustomTokenCleanup,
+  signOut: signOutWithCleanup,
   onAuthStateChanged
 };
 

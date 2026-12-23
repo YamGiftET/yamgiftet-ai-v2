@@ -2,12 +2,45 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const Module = require("node:module");
+const servicePath = require.resolve("./communication-service");
+const originalLoad = Module._load;
+
+let serviceExports;
+try {
+    Module._load = function(request, parent, isMain) {
+        if (parent && parent.filename === servicePath && request === "./firebase") {
+            return {
+                db: {
+                    collection() { return {}; },
+                    runTransaction() { return Promise.resolve(); }
+                },
+                Timestamp: { now: () => new Date("2026-11-26T10:00:00.000Z") }
+            };
+        }
+
+        if (parent && parent.filename === servicePath && request === "./activity-audit") {
+            return {
+                createActivityAudit: () => ({
+                    writeInTransaction() {}
+                })
+            };
+        }
+
+        return originalLoad.call(this, request, parent, isMain);
+    };
+
+    serviceExports = require("./communication-service");
+} finally {
+    Module._load = originalLoad;
+}
+
 const {
     COLLECTION,
     DEFAULT_ROOMS,
     createCommunicationService,
     normalizeRoomName
-} = require("./communication-service");
+} = serviceExports;
 
 function makeHarness(seed = {}) {
     const documents = new Map(Object.entries(seed));

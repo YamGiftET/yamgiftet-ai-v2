@@ -10,7 +10,7 @@ const {
     MAX_PAGE_SIZE
 } = require("./communication-message-service");
 
-function createCommunicationRoutes({ adminAuth, ownerUid } = {}) {
+function createCommunicationRoutes({ adminAuth, ownerUid, featureService } = {}) {
 const router = express.Router();
 
 async function resolveTrustedManager() {
@@ -73,7 +73,8 @@ const communicationUpload = multer({
         const path = require("node:path");
         const ext = path.extname(String(file.originalname || "").toLowerCase());
         const allowed = allowedFileTypes[ext];
-        if (!allowed || !allowed.includes(String(file.mimetype || "").toLowerCase())) {
+        const normalizedMime = String(file.mimetype || "").toLowerCase().split(";")[0].trim();
+        if (!allowed || !allowed.includes(normalizedMime)) {
             return cb(new Error("COMMUNICATION_FILE_TYPE_NOT_ALLOWED"));
         }
         cb(null, true);
@@ -131,10 +132,17 @@ function handleMessageError(res, error, fallbackCode) {
         COMMUNICATION_ACCESS_DENIED: 403,
         COMMUNICATION_ROOM_NOT_FOUND: 404,
         COMMUNICATION_MESSAGE_INVALID: 400,
+        COMMUNICATION_REPLY_INVALID: 400,
+        COMMUNICATION_REPLY_TARGET_NOT_FOUND: 404,
         COMMUNICATION_MESSAGE_LIMIT_INVALID: 400,
         COMMUNICATION_MESSAGE_CURSOR_INVALID: 400,
         COMMUNICATION_ATTACHMENT_INVALID: 400,
-        COMMUNICATION_FILE_TYPE_NOT_ALLOWED: 400
+        COMMUNICATION_FILE_TYPE_NOT_ALLOWED: 400,
+        COMMUNICATION_REACTION_INVALID: 400,
+        COMMUNICATION_PIN_STATE_INVALID: 400,
+        COMMUNICATION_SEARCH_QUERY_INVALID: 400,
+        COMMUNICATION_SEARCH_LIMIT_INVALID: 400,
+        COMMUNICATION_MESSAGE_NOT_FOUND: 404
     };
 
     if (statusMap[code]) {
@@ -197,6 +205,36 @@ router.get("/communication/session", async (req, res) => {
         return res.status(503).json({
             success: false,
             error: "COMMUNICATION_PRIVATE_PEER_UNAVAILABLE"
+        });
+    }
+});
+
+router.get("/communication/unread-count", async (req, res) => {
+    if (!isCommunicationActor(req, res)) return;
+
+    if (!featureService ||
+        typeof featureService.countUnreadMessages !== "function") {
+        return res.status(503).json({
+            success: false,
+            error: "COMMUNICATION_UNREAD_COUNT_UNAVAILABLE"
+        });
+    }
+
+    try {
+        const result = await featureService.countUnreadMessages({
+            actor: req.user
+        });
+
+        return res.json({
+            success: true,
+            count: result.count,
+            scanLimitPerRoom: result.scanLimitPerRoom
+        });
+    } catch (error) {
+        console.error("COMMUNICATION_UNREAD_COUNT_FAILED");
+        return res.status(500).json({
+            success: false,
+            error: "COMMUNICATION_UNREAD_COUNT_FAILED"
         });
     }
 });
@@ -303,6 +341,30 @@ try {
                 : req.query.before
         });
 
+        // Add reaction totals to this page without changing message storage.
+        if (featureService &&
+            typeof featureService.listReactions === "function" &&
+            Array.isArray(page.messages)) {
+            page.messages = await Promise.all(page.messages.map(async message => {
+                if (!message || typeof message.id !== "string") {
+                    return message;
+                }
+
+                const aggregate = await featureService.listReactions({
+                    actor: req.user,
+                    roomId: req.params.roomId,
+                    messageId: message.id
+                });
+
+                return {
+                    ...message,
+                    reactions: Array.isArray(aggregate.reactions)
+                        ? aggregate.reactions
+                        : []
+                };
+            }));
+        }
+
         return res.json({
             success: true,
             ...page
@@ -337,7 +399,7 @@ router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, as
             const ext = require("node:path").extname(
                 String(req.file.originalname || "").toLowerCase()
             );
-            const mimeType = String(req.file.mimetype || "").toLowerCase();
+            const mimeType = String(req.file.mimetype || "").toLowerCase().split(";")[0].trim();
 
             if (!allowedFileTypes[ext] ||
                 !allowedFileTypes[ext].includes(mimeType) ||
@@ -369,7 +431,8 @@ router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, as
             actor: req.user,
             roomId,
             text: req.body?.text,
-            attachment
+            attachment,
+            replyTo: req.body?.replyTo ?? null
         });
 
         const createdAt = message.createdAt &&
@@ -428,6 +491,212 @@ router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, as
     }
 });
 
+
+router.get("/communication/rooms/:roomId/messages/:messageId/reactions", async (req, res) => {
+    if (!isCommunicationActor(req, res)) return;
+
+    if (!featureService || typeof featureService.listReactions !== "function") {
+        return res.status(503).json({
+            success: false,
+            error: "COMMUNICATION_FEATURE_UNAVAILABLE"
+        });
+    }
+
+    try {
+        const result = await featureService.listReactions({
+            actor: req.user,
+            roomId: req.params.roomId,
+            messageId: req.params.messageId
+        });
+
+        return res.json({ success: true, ...result });
+    } catch (error) {
+        return handleMessageError(
+            res,
+            error,
+            "COMMUNICATION_REACTIONS_LIST_FAILED"
+        );
+    }
+});
+
+router.post("/communication/rooms/:roomId/messages/:messageId/reactions", async (req, res) => {
+    if (!isCommunicationActor(req, res)) return;
+
+    if (!featureService ||
+        typeof featureService.setReaction !== "function" ||
+        typeof featureService.listReactions !== "function") {
+        return res.status(503).json({
+            success: false,
+            error: "COMMUNICATION_FEATURE_UNAVAILABLE"
+        });
+    }
+
+    try {
+        const roomId = req.params.roomId;
+        const messageId = req.params.messageId;
+
+        const reaction = await featureService.setReaction({
+            actor: req.user,
+            roomId,
+            messageId,
+            emoji: req.body?.emoji
+        });
+
+        const aggregate = await featureService.listReactions({
+            actor: req.user,
+            roomId,
+            messageId
+        });
+
+        const payload = {
+            roomId,
+            messageId,
+            reactions: aggregate.reactions
+        };
+
+        // Persist first; then notify only sockets in this communication room.
+        try {
+            const io = req.app.get("io");
+            if (io && typeof io.to === "function") {
+                io.to("communication:room:" + roomId)
+                    .emit("communication:message:reactions", payload);
+            }
+        } catch (socketError) {
+            console.error("COMMUNICATION_REACTION_SOCKET_FAILED");
+        }
+
+        return res.json({
+            success: true,
+            reaction,
+            ...aggregate
+        });
+    } catch (error) {
+        return handleMessageError(
+            res,
+            error,
+            "COMMUNICATION_REACTION_UPDATE_FAILED"
+        );
+    }
+});
+
+router.get("/communication/rooms/:roomId/search", async (req, res) => {
+    if (!isCommunicationActor(req, res)) return;
+
+    if (!featureService || typeof featureService.searchMessages !== "function") {
+        return res.status(503).json({
+            success: false,
+            error: "COMMUNICATION_FEATURE_UNAVAILABLE"
+        });
+    }
+
+    try {
+        const limit = req.query.limit === undefined
+            ? 20
+            : Number(req.query.limit);
+
+        const result = await featureService.searchMessages({
+            actor: req.user,
+            roomId: req.params.roomId,
+            query: req.query.q,
+            limit
+        });
+
+        return res.json({ success: true, ...result });
+    } catch (error) {
+        return handleMessageError(
+            res,
+            error,
+            "COMMUNICATION_SEARCH_FAILED"
+        );
+    }
+});
+
+router.get("/communication/rooms/:roomId/pins", async (req, res) => {
+    if (!isCommunicationActor(req, res)) return;
+
+    if (!featureService || typeof featureService.listPinned !== "function") {
+        return res.status(503).json({
+            success: false,
+            error: "COMMUNICATION_FEATURE_UNAVAILABLE"
+        });
+    }
+
+    try {
+        const result = await featureService.listPinned({
+            actor: req.user,
+            roomId: req.params.roomId
+        });
+
+        return res.json({ success: true, ...result });
+    } catch (error) {
+        return handleMessageError(
+            res,
+            error,
+            "COMMUNICATION_PINS_LIST_FAILED"
+        );
+    }
+});
+
+router.post("/communication/rooms/:roomId/messages/:messageId/pin", async (req, res) => {
+    if (!isCommunicationActor(req, res)) return;
+
+    if (!featureService ||
+        typeof featureService.setPinned !== "function" ||
+        typeof featureService.listPinned !== "function") {
+        return res.status(503).json({
+            success: false,
+            error: "COMMUNICATION_FEATURE_UNAVAILABLE"
+        });
+    }
+
+    try {
+        const roomId = req.params.roomId;
+        const messageId = req.params.messageId;
+
+        const pin = await featureService.setPinned({
+            actor: req.user,
+            roomId,
+            messageId,
+            pinned: req.body?.pinned === undefined
+                ? true
+                : req.body.pinned
+        });
+
+        const aggregate = await featureService.listPinned({
+            actor: req.user,
+            roomId
+        });
+
+        const payload = {
+            roomId,
+            pins: aggregate.messages
+        };
+
+        // Notify only clients connected to this communication room.
+        try {
+            const io = req.app.get("io");
+            if (io && typeof io.to === "function") {
+                io.to("communication:room:" + roomId)
+                    .emit("communication:message:pins", payload);
+            }
+        } catch (socketError) {
+            console.error("COMMUNICATION_PIN_SOCKET_FAILED");
+        }
+
+        return res.json({
+            success: true,
+            pin,
+            pins: aggregate.messages
+        });
+    } catch (error) {
+        return handleMessageError(
+            res,
+            error,
+            "COMMUNICATION_PIN_UPDATE_FAILED"
+        );
+    }
+});
+
 router.get("/communication/media/:roomId/:messageId", async (req, res) => {
     if (!isCommunicationActor(req, res)) return;
 const { roomId, messageId } = req.params;
@@ -458,8 +727,12 @@ const { roomId, messageId } = req.params;
         const filename = safeOriginalName(attachment.originalName);
         res.setHeader("Content-Type", attachment.mimeType || "application/octet-stream");
         res.setHeader("Content-Length", String(attachment.size));
-        res.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" +
-            encodeURIComponent(filename));
+        const safeInline = /^(image\/(jpeg|png|webp|gif)|audio\/(mpeg|mp4|ogg|wav|webm)|video\/(mp4|webm|ogg)|application\/pdf)$/.test(
+            String(attachment.mimeType || "").toLowerCase().split(";")[0]
+        );
+        res.setHeader("Content-Disposition",
+            (safeInline ? "inline" : "attachment") +
+            "; filename*=UTF-8''" + encodeURIComponent(filename));
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Cache-Control", "private, no-store");
 
@@ -477,6 +750,94 @@ const { roomId, messageId } = req.params;
         if (!res.headersSent) {
             res.status(500).json({ success: false, error: "COMMUNICATION_MEDIA_READ_FAILED" });
         }
+    }
+});
+
+
+router.post("/communication/rooms/:roomId/messages/:messageId/read", async (req, res) => {
+    if (!isCommunicationActor(req, res)) return;
+
+    if (!featureService ||
+        typeof featureService.markRead !== "function" ||
+        typeof featureService.listReadReceipts !== "function") {
+        return res.status(503).json({
+            success: false,
+            error: "COMMUNICATION_FEATURE_UNAVAILABLE"
+        });
+    }
+
+    try {
+        const roomId = req.params.roomId;
+        const messageId = req.params.messageId;
+
+        const result = await featureService.markRead({
+            actor: req.user,
+            roomId,
+            messageId
+        });
+
+        const aggregate = await featureService.listReadReceipts({
+            actor: req.user,
+            roomId,
+            messageId
+        });
+
+        const payload = {
+            roomId,
+            messageId,
+            receipts: aggregate.receipts
+        };
+
+        // Notify only after the read receipt has been persisted.
+        try {
+            const io = req.app.get("io");
+            if (io && typeof io.to === "function") {
+                io.to("communication:room:" + roomId)
+                    .emit("communication:message:read", payload);
+            }
+        } catch (socketError) {
+            console.error("COMMUNICATION_READ_SOCKET_FAILED");
+        }
+
+        return res.json({
+            success: true,
+            ...result,
+            receipts: aggregate.receipts
+        });
+    } catch (error) {
+        return handleMessageError(
+            res,
+            error,
+            "COMMUNICATION_MESSAGE_READ_FAILED"
+        );
+    }
+});
+
+router.get("/communication/rooms/:roomId/messages/:messageId/read-receipts", async (req, res) => {
+    if (!isCommunicationActor(req, res)) return;
+
+    if (!featureService ||
+        typeof featureService.listReadReceipts !== "function") {
+        return res.status(503).json({
+            success: false,
+            error: "COMMUNICATION_FEATURE_UNAVAILABLE"
+        });
+    }
+
+    try {
+        const result = await featureService.listReadReceipts({
+            actor: req.user,
+            roomId: req.params.roomId,
+            messageId: req.params.messageId
+        });
+
+        return res.json({ success: true, ...result });
+    } catch (error) {
+        return handleMessageError(
+            res,
+            error,
+            "COMMUNICATION_READ_RECEIPTS_LIST_FAILED"
+        );
     }
 });
 

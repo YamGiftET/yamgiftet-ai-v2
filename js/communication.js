@@ -7,13 +7,44 @@
   const $ = id => document.getElementById(id);
   const roomList = $("commRoomList");
   const messagesBox = $("commMessages");
+  const pinnedMessagesBox = $("commPinnedMessages");
   const statusBox = $("commStatus");
+  const searchForm = $("commSearchForm");
+  const searchInput = $("commSearchInput");
+  const searchButton = $("commSearchButton");
+  const searchClearButton = $("commSearchClear");
+  const searchStatus = $("commSearchStatus");
+  const searchResults = $("commSearchResults");
 
   const composer = $("commComposer");
   const messageInput = $("commMessageInput");
   const fileInput = $("commFileInput");
   const sendButton = $("commSend");
+  const replyPreview = $("commReplyPreview");
+  const emojiToggle = $("commEmojiToggle");
+  const emojiPicker = $("commEmojiPicker");
+  const voiceRecordButton = $("commVoiceRecord");
+  const mediaObjectUrls = new Set();
+  let activeRecorder = null;
+  let recorderStream = null;
+  let recorderChunks = [];
+  let recorderStopping = false;
+  let voicePressActive = false;
+  let voicePressCancelled = false;
+
   const refreshButton = $("commRefresh");
+  const notificationToggle = $("commNotificationToggle");
+  const communicationUnreadBadge = $("commUnreadCount");
+  const COMM_MUTE_KEY = "yamgiftet.communication.muted";
+  let communicationMuted = true;
+  try {
+    communicationMuted = localStorage.getItem(COMM_MUTE_KEY) !== "false";
+  } catch (_) {}
+  function updateNotificationToggle() {
+    if (!notificationToggle) return;
+    notificationToggle.textContent = communicationMuted ? "🔕 ድምፅ ዝጋ" : "🔔 ድምፅ ክፈት";
+    notificationToggle.setAttribute("aria-pressed", String(!communicationMuted));
+  }
   const createButton = $("commShowCreate");
   const createForm = $("commCreateForm");
   const createInput = $("commNewRoomName");
@@ -35,12 +66,18 @@
 
 
   let currentRole = null;
+  let currentUid = null;
+  let readReceiptObserver = null;
+  const readReceiptRequests = new Set();
   let rooms = [];
   let activeRoom = null;
+  let pinnedMessages = [];
+  let selectedReplyMessage = null;
   let nextCursor = null;
   let hasMore = false;
   let loadingMessages = false;
   let roomRequestVersion = 0;
+  let searchRequestVersion = 0;
 
   const SOCKET_ORIGIN = "https://yamgiftet-ai-v2-backend.onrender.com";
   let socket = null;
@@ -53,6 +90,13 @@
 
   function clearCommunicationSession() {
     privateSessionGeneration++;
+    currentUid = null;
+    readReceiptRequests.clear();
+
+    if (readReceiptObserver) {
+      readReceiptObserver.disconnect();
+      readReceiptObserver = null;
+    }
 
     if (privateAuthUnsubscribe) {
       try { privateAuthUnsubscribe(); } catch (_) {}
@@ -79,7 +123,14 @@
       }
     }
     roomRequestVersion++;
+    clearSearchResults(true);
     activeRoom = null;
+    if (searchInput) searchInput.disabled = true;
+    if (searchButton) searchButton.disabled = true;
+    if (searchClearButton) searchClearButton.disabled = true;
+    pinnedMessages = [];
+    if (pinnedMessagesBox) pinnedMessagesBox.replaceChildren();
+    setReplyTarget(null);
     rooms = [];
     nextCursor = null;
     hasMore = false;
@@ -89,7 +140,91 @@
     messageInput.value = "";
     messageInput.disabled = true;
     fileInput.disabled = true;
+    const fileMenuToggle = $("commFileMenuToggle");
+    if (fileMenuToggle) {
+      fileMenuToggle.disabled = true;
+      fileMenuToggle.setAttribute("aria-expanded", "false");
+    }
+    const fileMenu = $("commFileMenu");
+    if (fileMenu) fileMenu.hidden = true;
     sendButton.disabled = true;
+    if (emojiToggle) emojiToggle.disabled = true;
+    if (voiceRecordButton) voiceRecordButton.disabled = true;
+    if (emojiPicker) emojiPicker.hidden = true;
+  }
+
+  let notificationAudioContext = null;
+  function playCommunicationNotification() {
+    if (communicationMuted) return;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      notificationAudioContext ||= new AudioContextClass();
+      if (notificationAudioContext.state === "suspended") {
+        void notificationAudioContext.resume();
+      }
+      const oscillator = notificationAudioContext.createOscillator();
+      const gain = notificationAudioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, notificationAudioContext.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.08, notificationAudioContext.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, notificationAudioContext.currentTime + 0.18);
+      oscillator.connect(gain);
+      gain.connect(notificationAudioContext.destination);
+      oscillator.start();
+      oscillator.stop(notificationAudioContext.currentTime + 0.2);
+    } catch (error) {
+      console.warn("[COMMUNICATION_NOTIFICATION_AUDIO_FAILED]", error);
+    }
+  }
+
+  let previousCommunicationUnreadCount = null;
+  let communicationUnreadPollingStarted = false;
+
+  async function refreshCommunicationUnreadCount() {
+    try {
+      const response = await fetch(API + "/unread-count", {
+        method: "GET",
+        credentials: "same-origin",
+        headers: { "Accept": "application/json" },
+        cache: "no-store"
+      });
+      if (!response.ok) throw new Error("Unread count HTTP " + response.status);
+
+      const data = await response.json();
+      if (!data || data.success !== true ||
+          !Number.isSafeInteger(data.count) || data.count < 0) {
+        throw new Error("Invalid communication unread count");
+      }
+
+      if (previousCommunicationUnreadCount !== null &&
+          data.count > previousCommunicationUnreadCount) {
+        playCommunicationNotification();
+      }
+      previousCommunicationUnreadCount = data.count;
+
+      if (communicationUnreadBadge) {
+        communicationUnreadBadge.textContent =
+          data.count > 99 ? "99+" : String(data.count);
+        communicationUnreadBadge.style.display =
+          data.count > 0 ? "inline-flex" : "none";
+        communicationUnreadBadge.setAttribute(
+          "aria-label", data.count + " ያልተነበቡ መልዕክቶች"
+        );
+      }
+    } catch (error) {
+      console.warn("[COMMUNICATION_UNREAD_REFRESH_FAILED]", error);
+    }
+  }
+
+  function startCommunicationUnreadPolling() {
+    if (communicationUnreadPollingStarted) return;
+    communicationUnreadPollingStarted = true;
+    void refreshCommunicationUnreadCount();
+    window.setInterval(() => {
+      void refreshCommunicationUnreadCount();
+    }, 15000);
   }
 
   function appendRealtimeMessage(message) {
@@ -99,7 +234,6 @@
     const exists = Array.from(messagesBox.querySelectorAll(".comm-message"))
       .some(element => element.dataset.messageId === message.id);
     if (exists) return;
-
     const empty = messagesBox.querySelector(".comm-empty");
     if (empty) empty.remove();
 
@@ -111,6 +245,12 @@
     article.dataset.messageId = message.id;
     article.dataset.realtime = "true";
     messagesBox.insertBefore(article, messagesBox.firstChild);
+
+    if (article.dataset.senderUid === currentUid) {
+      void loadReadReceiptsForMessage(message.roomId, message.id);
+    } else if (readReceiptObserver) {
+      readReceiptObserver.observe(article);
+    }
 
     const visibleMessages = messagesBox.querySelectorAll(".comm-message");
     for (let i = visibleMessages.length - 1; i >= 10; i--) {
@@ -231,6 +371,57 @@
       }
       appendRealtimeMessage(message);
     });
+
+    socket.on("communication:message:pins", payload => {
+      if (!payload ||
+          typeof payload.roomId !== "string" ||
+          !Array.isArray(payload.pins) ||
+          !activeRoom ||
+          payload.roomId !== activeRoom.id) return;
+
+      pinnedMessages = payload.pins;
+      renderPinnedMessages();
+      refreshMessagePinButtons();
+    });
+
+    socket.on("communication:message:read", payload => {
+      if (
+        !payload ||
+        typeof payload.roomId !== "string" ||
+        typeof payload.messageId !== "string" ||
+        !Array.isArray(payload.receipts) ||
+        !activeRoom ||
+        payload.roomId !== activeRoom.id
+      ) return;
+
+      const article = messagesBox.querySelector(
+        '.comm-message[data-message-id="' +
+        CSS.escape(payload.messageId) + '"]'
+      );
+
+      if (article) {
+        renderReadReceiptStatus(article, payload.receipts);
+      }
+    });
+
+    socket.on("communication:message:reactions", payload => {
+      if (!payload ||
+          typeof payload.roomId !== "string" ||
+          typeof payload.messageId !== "string" ||
+          !Array.isArray(payload.reactions) ||
+          !activeRoom ||
+          payload.roomId !== activeRoom.id) return;
+
+      const article = messagesBox.querySelector(
+        '.comm-message[data-message-id="' +
+        CSS.escape(payload.messageId) + '"]'
+      );
+
+      if (article) {
+        updateReactionBar(article, payload.reactions);
+      }
+    });
+
     bindCallSocket();
   }
 
@@ -258,7 +449,11 @@
     COMMUNICATION_MESSAGE_CURSOR_INVALID: "የመልዕክት ገጽ መለያ ትክክል አይደለም።",
     COMMUNICATION_ROOM_OWNER_ONLY: "አዲስ የውይይት ክፍል መፍጠር የባለቤት ፈቃድ ብቻ ይፈልጋል።",
     COMMUNICATION_ROOM_NAME_INVALID: "እባክዎ ትክክለኛ የክፍል ስም ያስገቡ።",
-    COMMUNICATION_ROOM_ALREADY_EXISTS: "ይህ የውይይት ክፍል አስቀድሞ አለ።"
+    COMMUNICATION_ROOM_ALREADY_EXISTS: "ይህ የውይይት ክፍል አስቀድሞ አለ።",
+    COMMUNICATION_REACTION_INVALID: "የመረጡት ምላሽ ትክክል አይደለም።",
+    COMMUNICATION_MESSAGE_NOT_FOUND: "ይህ መልዕክት አልተገኘም።",
+    COMMUNICATION_FEATURE_UNAVAILABLE: "ይህ ባህሪ አሁን አይገኝም።",
+    COMMUNICATION_PIN_STATE_INVALID: "የልጥፍ ሁኔታው ትክክል አይደለም።"
   };
 
   function setStatus(message, isError) {
@@ -298,6 +493,131 @@
     }
 
     return data;
+  }
+
+  function renderReadReceiptStatus(article, receipts) {
+    if (!article || article.dataset.senderUid !== currentUid) return;
+
+    const status = article.querySelector(".comm-message-read-status");
+    if (!status) return;
+
+    const othersRead = Array.isArray(receipts) &&
+      receipts.some(receipt =>
+        receipt &&
+        typeof receipt.uid === "string" &&
+        receipt.uid !== currentUid
+      );
+
+    status.textContent = othersRead ? "✓✓ ተነብቧል" : "✓ ተልኳል";
+    status.classList.toggle("is-read", othersRead);
+    status.setAttribute(
+      "aria-label",
+      othersRead ? "መልዕክቱ ተነብቧል" : "መልዕክቱ ተልኳል"
+    );
+  }
+
+  async function loadReadReceiptsForMessage(roomId, messageId) {
+    if (!roomId || !messageId || !currentUid) return;
+
+    try {
+      const result = await apiRequest(
+        "/rooms/" + encodeURIComponent(roomId) +
+        "/messages/" + encodeURIComponent(messageId) +
+        "/read-receipts"
+      );
+
+      if (!activeRoom || activeRoom.id !== roomId) return;
+
+      const article = messagesBox.querySelector(
+        '.comm-message[data-message-id="' + CSS.escape(messageId) + '"]'
+      );
+
+      if (article) renderReadReceiptStatus(article, result.receipts);
+    } catch (error) {
+      console.warn("[COMMUNICATION_READ_RECEIPTS_LOAD_FAILED]", error.message);
+    }
+  }
+
+  async function markMessageRead(article) {
+    if (
+      !article ||
+      !activeRoom ||
+      document.visibilityState !== "visible" ||
+      !currentUid
+    ) return;
+
+    const roomId = activeRoom.id;
+    const messageId = article.dataset.messageId;
+    const senderUid = article.dataset.senderUid;
+
+    if (
+      !messageId ||
+      !senderUid ||
+      senderUid === currentUid
+    ) return;
+
+    const requestKey = roomId + ":" + messageId;
+    if (readReceiptRequests.has(requestKey)) return;
+
+    readReceiptRequests.add(requestKey);
+
+    try {
+      await apiRequest(
+        "/rooms/" + encodeURIComponent(roomId) +
+        "/messages/" + encodeURIComponent(messageId) + "/read",
+        { method: "POST", body: JSON.stringify({}) }
+      );
+    } catch (error) {
+      readReceiptRequests.delete(requestKey);
+      console.warn("[COMMUNICATION_MESSAGE_READ_FAILED]", error.message);
+    }
+  }
+
+  function observeMessagesForRead() {
+    if (readReceiptObserver) {
+      readReceiptObserver.disconnect();
+      readReceiptObserver = null;
+    }
+
+    if (
+      !activeRoom ||
+      !currentUid ||
+      document.visibilityState !== "visible" ||
+      typeof IntersectionObserver !== "function"
+    ) return;
+
+    readReceiptObserver = new IntersectionObserver(entries => {
+      if (document.visibilityState !== "visible" || !activeRoom) return;
+
+      entries.forEach(entry => {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+          void markMessageRead(entry.target);
+        }
+      });
+    }, {
+      root: messagesBox,
+      threshold: [0.6]
+    });
+
+    messagesBox.querySelectorAll(".comm-message").forEach(article => {
+      if (article.dataset.senderUid !== currentUid) {
+        readReceiptObserver.observe(article);
+      }
+    });
+  }
+
+  function refreshOwnMessageReadStatuses(roomId, messages) {
+    if (!currentUid || !Array.isArray(messages)) return;
+
+    messages.forEach(message => {
+      if (
+        message &&
+        message.senderUid === currentUid &&
+        typeof message.id === "string"
+      ) {
+        void loadReadReceiptsForMessage(roomId, message.id);
+      }
+    });
   }
 
   function roomLabel(room) {
@@ -359,6 +679,268 @@
     return "ተጠቃሚ";
   }
 
+
+  function setReplyTarget(message) {
+    selectedReplyMessage = null;
+
+    if (!replyPreview) return;
+
+    replyPreview.replaceChildren();
+    replyPreview.hidden = true;
+
+    if (!message || !activeRoom ||
+        typeof message.id !== "string" ||
+        !message.id) return;
+
+    selectedReplyMessage = {
+      id: message.id,
+      text: typeof message.text === "string"
+        ? message.text.slice(0, 200)
+        : "",
+      senderRole: message.senderRole || "unknown"
+    };
+
+    const content = document.createElement("div");
+    content.className = "comm-reply-preview-content";
+
+    const heading = document.createElement("strong");
+    heading.textContent =
+      "↩ ለ" + roleLabel(message.senderRole) + " መልስ";
+
+    const excerpt = document.createElement("span");
+    excerpt.textContent =
+      selectedReplyMessage.text ||
+      (message.attachment && message.attachment.originalName
+        ? "📎 " + message.attachment.originalName
+        : "መልዕክት");
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "comm-reply-cancel";
+    cancel.textContent = "✕";
+    cancel.setAttribute("aria-label", "Reply ሰርዝ");
+    cancel.addEventListener("click", () => {
+      setReplyTarget(null);
+    });
+
+    content.append(heading, excerpt);
+    replyPreview.append(content, cancel);
+    replyPreview.hidden = false;
+
+    if (messageInput && !messageInput.disabled) {
+      messageInput.focus();
+    }
+  }
+
+  const communicationReactionEmojis = [
+    "👍", "❤️", "😂", "😮", "😢", "🙏", "🔥", "🎉", "👀"
+  ];
+
+  function updateReactionBar(article, reactions) {
+    if (!article) return;
+
+    const bar = article.querySelector(".comm-reaction-bar");
+    if (!bar) return;
+
+    const totals = new Map(
+      (Array.isArray(reactions) ? reactions : []).map(item => [
+        item.emoji,
+        item
+      ])
+    );
+
+    bar.querySelectorAll("button[data-reaction]").forEach(button => {
+      const emoji = button.dataset.reaction;
+      const item = totals.get(emoji);
+      const count = item ? Number(item.count || 0) : 0;
+
+      button.textContent = count > 0 ? emoji + " " + count : emoji;
+      button.classList.toggle(
+        "comm-reaction-active",
+        Boolean(item && item.reactedByMe)
+      );
+      button.setAttribute(
+        "aria-pressed",
+        String(Boolean(item && item.reactedByMe))
+      );
+      button.title = count > 0
+        ? emoji + " (" + count + ")"
+        : emoji;
+    });
+  }
+
+  function createReactionBar(message) {
+    const bar = document.createElement("div");
+    bar.className = "comm-reaction-bar";
+    bar.setAttribute("aria-label", "የመልዕክት ምላሾች");
+
+    communicationReactionEmojis.forEach(emoji => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "comm-reaction-button";
+      button.dataset.reaction = emoji;
+      button.textContent = emoji;
+      button.setAttribute("aria-label", emoji);
+      button.setAttribute("aria-pressed", "false");
+
+      button.addEventListener("click", async () => {
+        if (!activeRoom || !message.id || button.disabled) return;
+
+        bar.querySelectorAll("button").forEach(item => {
+          item.disabled = true;
+        });
+
+        try {
+          const result = await apiRequest(
+            "/rooms/" + encodeURIComponent(message.roomId || activeRoom.id) +
+            "/messages/" + encodeURIComponent(message.id) +
+            "/reactions",
+            {
+              method: "POST",
+              body: JSON.stringify({ emoji })
+            }
+          );
+
+          updateReactionBar(
+            bar.closest(".comm-message"),
+            result.reactions
+          );
+        } catch (error) {
+          setStatus(displayError(error), true);
+        } finally {
+          bar.querySelectorAll("button").forEach(item => {
+            item.disabled = false;
+          });
+        }
+      });
+
+      bar.append(button);
+    });
+
+    return bar;
+  }
+
+
+  function renderPinnedMessages() {
+    if (!pinnedMessagesBox) return;
+    pinnedMessagesBox.replaceChildren();
+
+    if (!pinnedMessages.length) {
+      pinnedMessagesBox.hidden = true;
+      return;
+    }
+
+    pinnedMessagesBox.hidden = false;
+    const heading = document.createElement("div");
+    heading.className = "comm-pinned-heading";
+    heading.textContent = "📌 የተለጠፉ መልዕክቶች";
+
+    const list = document.createElement("div");
+    list.className = "comm-pinned-list";
+
+    pinnedMessages.forEach(message => {
+      const item = document.createElement("div");
+      item.className = "comm-pinned-item";
+
+      const content = document.createElement("div");
+      content.className = "comm-pinned-content";
+
+      const sender = document.createElement("strong");
+      sender.textContent = roleLabel(message.senderRole);
+
+      const excerpt = document.createElement("span");
+      excerpt.textContent =
+        typeof message.text === "string" && message.text
+          ? message.text
+          : (message.attachment && message.attachment.originalName
+              ? "📎 " + message.attachment.originalName
+              : "📎 የተያያዘ ፋይል");
+
+      content.append(sender, excerpt);
+      item.append(content);
+
+      if (currentRole === "owner" || currentRole === "manager") {
+        const unpin = document.createElement("button");
+        unpin.type = "button";
+        unpin.className = "comm-btn comm-btn-light comm-pinned-remove";
+        unpin.textContent = "ከልጥፍ አንሳ";
+        unpin.addEventListener("click", () =>
+          setMessagePinned(message, false, unpin)
+        );
+        item.append(unpin);
+      }
+
+      list.append(item);
+    });
+
+    pinnedMessagesBox.append(heading, list);
+  }
+
+  async function loadPinnedMessages(roomId) {
+    if (!roomId) return;
+
+    try {
+      const data = await apiRequest(
+        "/rooms/" + encodeURIComponent(roomId) + "/pins"
+      );
+
+      if (!activeRoom || activeRoom.id !== roomId) return;
+
+      pinnedMessages = Array.isArray(data.messages) ? data.messages : [];
+      renderPinnedMessages();
+      refreshMessagePinButtons();
+    } catch (error) {
+      if (activeRoom && activeRoom.id === roomId) {
+        setStatus(displayError(error), true);
+      }
+    }
+  }
+
+  function refreshMessagePinButtons() {
+    messagesBox.querySelectorAll("button[data-message-pin]").forEach(button => {
+      const isPinned = pinnedMessages.some(
+        item => item.id === button.dataset.messagePin
+      );
+
+      button.dataset.pinned = String(isPinned);
+      button.textContent = isPinned
+        ? "📌 ከልጥፍ አንሳ"
+        : "📌 ልጥፍ";
+      button.setAttribute("aria-pressed", String(isPinned));
+    });
+  }
+
+  async function setMessagePinned(message, pinned, button) {
+    if (!message || !message.id || !message.roomId) return;
+    if (button && button.disabled) return;
+    if (!activeRoom || activeRoom.id !== message.roomId) return;
+
+    if (button) button.disabled = true;
+
+    try {
+      await apiRequest(
+        "/rooms/" + encodeURIComponent(message.roomId) +
+        "/messages/" + encodeURIComponent(message.id) + "/pin",
+        {
+          method: "POST",
+          body: JSON.stringify({ pinned })
+        }
+      );
+
+      await loadPinnedMessages(message.roomId);
+
+      setStatus(
+        pinned
+          ? "መልዕክቱ ተለጥፏል።"
+          : "መልዕክቱ ከልጥፍ ተነስቷል።"
+      );
+    } catch (error) {
+      setStatus(displayError(error), true);
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   function makeMessage(message) {
     const article = document.createElement("article");
     article.className = "comm-message";
@@ -368,57 +950,294 @@
       article.classList.add("comm-message-manager");
     }
     if (typeof message.id === "string") article.dataset.messageId = message.id;
+    article.dataset.senderUid =
+      typeof message.senderUid === "string" ? message.senderUid : "";
 
     const meta = document.createElement("div");
     meta.className = "comm-message-meta";
-
     const sender = document.createElement("span");
     sender.textContent = roleLabel(message.senderRole);
-
     const time = document.createElement("time");
     time.dateTime = message.createdAt || "";
     time.textContent = formatDate(message.createdAt);
+    meta.append(sender, time);
+    article.append(meta);
+
+    if (message.senderUid && message.senderUid === currentUid) {
+      const readStatus = document.createElement("span");
+      readStatus.className = "comm-message-read-status";
+      readStatus.textContent = "✓ ተልኳል";
+      readStatus.setAttribute("aria-label", "መልዕክቱ ተልኳል");
+      article.append(readStatus);
+    }
+
+
+    if (message.replyTo &&
+        typeof message.replyTo === "object") {
+      const quoted = document.createElement("div");
+      quoted.className = "comm-message-reply";
+
+      const quotedHeading = document.createElement("strong");
+      quotedHeading.textContent =
+        "↩ ለ" + roleLabel(message.replyTo.senderRole) + " የተሰጠ መልስ";
+
+      const quotedText = document.createElement("span");
+      quotedText.textContent =
+        typeof message.replyTo.text === "string"
+          ? message.replyTo.text
+          : "መልዕክት";
+
+      quoted.append(quotedHeading, quotedText);
+      article.append(quoted);
+    }
 
     const text = document.createElement("div");
     text.className = "comm-message-text";
     text.textContent = typeof message.text === "string" ? message.text : "";
-
-    meta.append(sender, time);
-    article.append(meta);
-
     if (text.textContent) article.append(text);
 
     if (message.attachment && typeof message.attachment.originalName === "string") {
       const attachment = document.createElement("div");
       attachment.className = "comm-message-attachment";
 
-      const link = document.createElement("a");
-      link.href = API + "/media/" + encodeURIComponent(message.roomId) +
+      const mediaUrl = API + "/media/" + encodeURIComponent(message.roomId) +
         "/" + encodeURIComponent(message.id);
-      link.textContent = "📎 " + message.attachment.originalName;
-      link.target = "_blank";
+      const mime = String(message.attachment.mimeType || "").toLowerCase().split(";")[0];
+      const filename = message.attachment.originalName;
+
+      const link = document.createElement("a");
+      link.href = mediaUrl;
+      link.textContent = "📎 " + filename;
       link.rel = "noopener noreferrer";
       link.addEventListener("click", async event => {
         event.preventDefault();
         try {
-          const response = await fetch(link.href, { credentials: "same-origin" });
+          const response = await fetch(mediaUrl, { credentials: "same-origin" });
           if (!response.ok) throw new Error("COMMUNICATION_MEDIA_READ_FAILED");
-          const blob = await response.blob();
-          const objectUrl = URL.createObjectURL(blob);
+          const objectUrl = URL.createObjectURL(await response.blob());
+          mediaObjectUrls.add(objectUrl);
           const download = document.createElement("a");
           download.href = objectUrl;
-          download.download = message.attachment.originalName;
+          download.download = filename;
           document.body.appendChild(download);
           download.click();
           download.remove();
-          setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+          window.setTimeout(() => {
+            URL.revokeObjectURL(objectUrl);
+            mediaObjectUrls.delete(objectUrl);
+          }, 30000);
         } catch (error) {
           setStatus(displayError(error), true);
         }
       });
 
       attachment.append(link);
+
+      const preview = document.createElement(
+        mime.startsWith("image/") ? "img" :
+        mime.startsWith("audio/") ? "audio" :
+        mime.startsWith("video/") ? "video" :
+        mime === "application/pdf" ? "iframe" : "span"
+      );
+
+      if (preview.tagName !== "SPAN") {
+        preview.className = "comm-message-media";
+        if (preview.tagName === "IMG") {
+          preview.classList.add("comm-message-media-image");
+          preview.alt = filename;
+        } else if (preview.tagName === "AUDIO") {
+          preview.controls = true;
+          preview.preload = "metadata";
+          preview.classList.add("comm-message-media-audio");
+        } else if (preview.tagName === "VIDEO") {
+          preview.controls = true;
+          preview.playsInline = true;
+          preview.preload = "metadata";
+          preview.classList.add("comm-message-media-video");
+        } else {
+          preview.title = filename;
+          preview.classList.add("comm-message-media-pdf");
+        }
+
+        let audioBlob = null;
+        let waveform = null;
+        const loadMedia = async () => {
+          try {
+            const response = await fetch(mediaUrl, { credentials: "same-origin" });
+            if (!response.ok) throw new Error("COMMUNICATION_MEDIA_READ_FAILED");
+            audioBlob = await response.blob();
+            const objectUrl = URL.createObjectURL(audioBlob);
+            mediaObjectUrls.add(objectUrl);
+            preview.src = objectUrl;
+            if (preview.tagName === "AUDIO" && waveform) {
+              void buildAudioWaveform(audioBlob, preview, waveform);
+            }
+          } catch (error) {
+            preview.remove();
+            setStatus(displayError(error), true);
+          }
+        };
+        void loadMedia();
+
+        if (preview.tagName === "AUDIO") {
+          waveform = document.createElement("div");
+          waveform.className = "comm-audio-waveform";
+          waveform.hidden = true;
+          waveform.setAttribute("role", "slider");
+          waveform.setAttribute("aria-label", "የድምፅ ክፍል ምረጥ");
+          waveform.setAttribute("aria-valuemin", "0");
+          waveform.setAttribute("aria-valuemax", "100");
+          waveform.tabIndex = 0;
+
+          async function buildAudioWaveform(blob, audio, container) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass || !blob) return;
+            let context;
+            try {
+              context = new AudioContextClass();
+              const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+              const samples = decoded.getChannelData(0);
+              const count = 48;
+              const bars = [];
+              for (let i = 0; i < count; i++) {
+                const start = Math.floor(i * samples.length / count);
+                const end = Math.max(start + 1, Math.floor((i + 1) * samples.length / count));
+                let peak = 0;
+                for (let j = start; j < end; j++) peak = Math.max(peak, Math.abs(samples[j]));
+                const bar = document.createElement("span");
+                bar.className = "comm-waveform-bar";
+                bar.style.height = Math.max(4, Math.round(4 + peak * 26)) + "px";
+                container.append(bar);
+                bars.push(bar);
+              }
+              const updateProgress = () => {
+                const duration = audio.duration;
+                if (!Number.isFinite(duration) || duration <= 0) return;
+                const ratio = Math.max(0, Math.min(1, audio.currentTime / duration));
+                const played = Math.floor(ratio * bars.length);
+                bars.forEach((bar, index) => bar.classList.toggle("is-played", index < played));
+                container.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+              };
+              audio.addEventListener("timeupdate", updateProgress);
+              container.addEventListener("click", event => {
+                const rect = container.getBoundingClientRect();
+                if (rect.width && Number.isFinite(audio.duration)) {
+                  audio.currentTime = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * audio.duration;
+                }
+              });
+              container.addEventListener("keydown", event => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                event.preventDefault();
+                audio.currentTime = Math.max(0, Math.min(audio.duration || 0,
+                  audio.currentTime + (event.key === "ArrowRight" ? 5 : -5)));
+              });
+              container.hidden = false;
+              updateProgress();
+            } catch (error) {
+              container.remove();
+            } finally {
+              if (context) void context.close().catch(() => {});
+            }
+          }
+
+          const controls = document.createElement("div");
+          controls.className = "comm-media-controls";
+          const addControl = (label, action) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = label;
+            button.addEventListener("click", action);
+            controls.append(button);
+          };
+          addControl("⏪ 10s", () => {
+            preview.currentTime = Math.max(0, (preview.currentTime || 0) - 10);
+          });
+          addControl("10s ⏩", () => {
+            preview.currentTime = Math.min(
+              Number.isFinite(preview.duration) ? preview.duration : Infinity,
+              (preview.currentTime || 0) + 10
+            );
+          });
+          addControl("🔉 −", () => {
+            preview.volume = Math.max(0, preview.volume - 0.1);
+          });
+          addControl("🔊 +", () => {
+            preview.volume = Math.min(1, preview.volume + 0.1);
+          });
+          attachment.append(waveform, preview, controls);
+        } else {
+          attachment.append(preview);
+        }
+      }
+
       article.append(attachment);
+    }
+
+
+    if (message.id && message.roomId) {
+      const reactionBar = createReactionBar(message);
+      article.append(reactionBar);
+      updateReactionBar(article, message.reactions || []);
+
+      const replyButton = document.createElement("button");
+      replyButton.type = "button";
+      replyButton.className =
+        "comm-btn comm-btn-light comm-message-reply-button";
+      replyButton.textContent = "↩ መልስ";
+      replyButton.addEventListener("click", () => {
+        setReplyTarget(message);
+      });
+      article.append(replyButton);
+
+      if (currentRole === "owner" || currentRole === "manager") {
+        const pinButton = document.createElement("button");
+        pinButton.type = "button";
+        pinButton.className = "comm-btn comm-btn-light comm-message-pin";
+        pinButton.dataset.messagePin = message.id;
+
+        const isPinned = pinnedMessages.some(item => item.id === message.id);
+        pinButton.dataset.pinned = String(isPinned);
+        pinButton.textContent = isPinned
+          ? "📌 ከልጥፍ አንሳ"
+          : "📌 ልጥፍ";
+        pinButton.setAttribute("aria-pressed", String(isPinned));
+
+        pinButton.addEventListener("click", () =>
+          setMessagePinned(
+            message,
+            pinButton.dataset.pinned !== "true",
+            pinButton
+          )
+        );
+
+        article.append(pinButton);
+      }
+    }
+
+    // Message deletion is exposed only to Owner; backend authorization remains authoritative.
+    if (currentRole === "owner" && message.id && message.roomId) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "comm-btn comm-btn-light comm-message-delete";
+      remove.textContent = "🗑 ወደ Trash ላክ";
+      remove.addEventListener("click", async () => {
+        if (!window.confirm("ይህን መልዕክት ወደ Universal Trash መላክ ይፈልጋሉ?")) return;
+        remove.disabled = true;
+        try {
+          await apiRequest(
+            "/history/chat/" + encodeURIComponent(message.roomId) +
+            "/" + encodeURIComponent(message.id),
+            { method: "DELETE" }
+          );
+          await loadMessages();
+          await loadMessageHistory();
+          setStatus("መልዕክቱ ወደ Universal Trash ተልኳል።");
+        } catch (error) {
+          remove.disabled = false;
+          setStatus(displayError(error), true);
+        }
+      });
+      article.append(remove);
     }
 
     return article;
@@ -429,6 +1248,129 @@
     empty.className = "comm-empty";
     empty.textContent = message;
     messagesBox.replaceChildren(empty);
+  }
+
+
+  function clearSearchResults(clearQuery) {
+    searchRequestVersion++;
+
+    if (clearQuery && searchInput) searchInput.value = "";
+    if (searchResults) searchResults.replaceChildren();
+    if (searchStatus) searchStatus.textContent = "";
+
+    const roomAvailable = Boolean(activeRoom);
+    if (searchInput) searchInput.disabled = !roomAvailable;
+    if (searchButton) searchButton.disabled = !roomAvailable;
+    if (searchClearButton) {
+      searchClearButton.disabled = !roomAvailable ||
+        !(searchInput && searchInput.value.trim());
+    }
+  }
+
+  function renderSearchResults(messages) {
+    if (!searchResults) return;
+    searchResults.replaceChildren();
+
+    if (!messages.length) {
+      const empty = document.createElement("p");
+      empty.className = "comm-empty";
+      empty.textContent = "ከዚህ ፍለጋ ጋር የሚዛመድ መልዕክት አልተገኘም።";
+      searchResults.appendChild(empty);
+      return;
+    }
+
+    messages.forEach(message => {
+      const item = document.createElement("article");
+      item.className = "comm-search-result";
+
+      const heading = document.createElement("div");
+      heading.className = "comm-search-result-heading";
+
+      const sender = document.createElement("strong");
+      sender.textContent = roleLabel(message.senderRole);
+
+      const date = document.createElement("time");
+      date.textContent = formatCommunicationDate(
+        message.createdAt,
+        "ጊዜ አልተመዘገበም",
+        "ያልታወቀ ጊዜ"
+      );
+
+      heading.append(sender, date);
+
+      const content = document.createElement("p");
+      content.className = "comm-search-result-text";
+      content.textContent = message.text || "";
+
+      item.append(heading, content);
+
+      if (message.attachment) {
+        const attachmentName =
+          typeof message.attachment === "string"
+            ? message.attachment
+            : message.attachment.originalName || message.attachment.name || message.attachment.fileName || "";
+
+        if (attachmentName) {
+          const attachment = document.createElement("small");
+          attachment.textContent = "📎 " + attachmentName;
+          item.appendChild(attachment);
+        }
+      }
+
+      searchResults.appendChild(item);
+    });
+  }
+
+  async function searchRoomMessages() {
+    if (!activeRoom || !searchInput || !searchButton) return;
+
+    const query = searchInput.value.trim();
+    if (query.length < 2 || query.length > 100) {
+      if (searchStatus) {
+        searchStatus.textContent = "ፍለጋ ለማድረግ ከ2 እስከ 100 ፊደላት ያስገቡ።";
+      }
+      return;
+    }
+
+    const roomId = activeRoom.id;
+    const requestVersion = ++searchRequestVersion;
+
+    searchButton.disabled = true;
+    if (searchClearButton) searchClearButton.disabled = false;
+    if (searchStatus) searchStatus.textContent = "በመፈለግ ላይ…";
+    searchResults.replaceChildren();
+
+    try {
+      const path = "/rooms/" + encodeURIComponent(roomId) +
+        "/search?q=" + encodeURIComponent(query) + "&limit=20";
+      const data = await apiRequest(path);
+
+      if (requestVersion !== searchRequestVersion ||
+          !activeRoom || activeRoom.id !== roomId) return;
+
+      const messages = Array.isArray(data.messages) ? data.messages : [];
+      renderSearchResults(messages);
+
+      let status = messages.length
+        ? messages.length + " የተገኙ መልዕክቶች።"
+        : "የተገኘ መልዕክት የለም።";
+
+      if (data.hasMoreToScan) {
+        status += " የመፈለጊያ ገደቡ ስለደረሰ ሁሉም የቆዩ መልዕክቶች ላይታዩ ይችላሉ።";
+      }
+
+      searchStatus.textContent = status;
+    } catch (error) {
+      if (requestVersion !== searchRequestVersion ||
+          !activeRoom || activeRoom.id !== roomId) return;
+
+      searchStatus.textContent = displayError(error);
+    } finally {
+      if (requestVersion === searchRequestVersion &&
+          activeRoom && activeRoom.id === roomId) {
+        searchButton.disabled = false;
+      }
+    }
   }
 
   async function loadMessages() {
@@ -464,6 +1406,9 @@
       }
 
       messagesBox.scrollTop = 0;
+      observeMessagesForRead();
+      refreshOwnMessageReadStatuses(activeRoom.id, items);
+      await loadPinnedMessages(activeRoom.id);
       setStatus("ውይይቱ ተጭኗል።");
     } catch (error) {
       if (requestVersion === roomRequestVersion) {
@@ -481,7 +1426,15 @@
   async function selectRoom(room) {
     roomRequestVersion++;
     loadingMessages = false;
+    setReplyTarget(null);
     activeRoom = room;
+    if (readReceiptObserver) {
+      readReceiptObserver.disconnect();
+      readReceiptObserver = null;
+    }
+    clearSearchResults(true);
+    pinnedMessages = [];
+    renderPinnedMessages();
     pendingRealtimeMessages = pendingRealtimeMessages.filter(
       message => message.roomId === room.id
     );
@@ -493,8 +1446,12 @@
       room.type === "private" ? "የግል ውይይት" : "የጋራ ውይይት";
 
     messageInput.disabled = false;
-    fileInput.disabled = room.id === "private";
+    fileInput.disabled = false;
+    const fileMenuToggle = $("commFileMenuToggle");
+    if (fileMenuToggle) fileMenuToggle.disabled = false;
     sendButton.disabled = false;
+    if (emojiToggle) emojiToggle.disabled = false;
+    if (voiceRecordButton) voiceRecordButton.disabled = false;
     renderRooms();
 
     showEmpty("መልዕክቶች በመጫን ላይ…");
@@ -846,7 +1803,10 @@
         return;
       }
       if (privateAuthGeneration !== privateSessionGeneration) return;
+      currentUid = session.uid;
       currentRole = session.role;
+      startCommunicationUnreadPolling();
+      setupSharedFileCenter();
       $("commRoleLabel").textContent = roleLabel(currentRole);
       if (currentRole === "owner") {
         await loadCallHistory();
@@ -897,11 +1857,9 @@
     const sendingRoomVersion = roomRequestVersion;
     const text = messageInput.value.trim();
     const selectedFile = fileInput.files && fileInput.files[0];
-    if (sendingRoomId === "private" && selectedFile) {
-      setStatus("በPrivate Chat ፋይል መላክ ገና አልተፈቀደም።", true);
-      return;
-    }
-
+    const sendingReplyTo = selectedReplyMessage
+      ? selectedReplyMessage.id
+      : null;
     if (!text && !selectedFile) {
       setStatus("መልዕክት ወይም ፋይል ይምረጡ።", true);
       return;
@@ -923,8 +1881,14 @@
         body = new FormData();
         body.append("text", text);
         body.append("file", selectedFile);
+        if (sendingReplyTo) {
+          body.append("replyTo", sendingReplyTo);
+        }
       } else {
-        body = JSON.stringify({ text });
+        body = JSON.stringify({
+          text,
+          ...(sendingReplyTo ? { replyTo: sendingReplyTo } : {})
+        });
       }
 
       await apiRequest("/rooms/" + encodeURIComponent(sendingRoomId) + "/messages", {
@@ -936,7 +1900,13 @@
           !activeRoom || activeRoom.id !== sendingRoomId) return;
 
       messageInput.value = "";
+      setReplyTarget(null);
       fileInput.value = "";
+      const selectedFileDisplay = $("commSelectedFile");
+      if (selectedFileDisplay) {
+        selectedFileDisplay.hidden = true;
+        selectedFileDisplay.textContent = "";
+      }
       await loadMessages();
       if (currentRole === "owner") {
         await loadMessageHistory();
@@ -955,19 +1925,79 @@
       if (sendingRoomVersion === roomRequestVersion &&
           activeRoom && activeRoom.id === sendingRoomId) {
         messageInput.disabled = false;
-        fileInput.disabled = sendingRoomId === "private";
+        fileInput.disabled = false;
         sendButton.disabled = false;
         messageInput.focus();
       }
     }
   });
 
+  updateNotificationToggle();
+  if (notificationToggle) {
+    notificationToggle.addEventListener("click", () => {
+      communicationMuted = !communicationMuted;
+      try { localStorage.setItem(COMM_MUTE_KEY, String(communicationMuted)); } catch (_) {}
+      updateNotificationToggle();
+      if (!communicationMuted) playCommunicationNotification();
+    });
+  }
+
   refreshButton.addEventListener("click", () => loadMessages());
+
+  if (searchForm) {
+    searchForm.addEventListener("submit", event => {
+      event.preventDefault();
+      searchRoomMessages();
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      if (searchClearButton) {
+        searchClearButton.disabled =
+          !activeRoom || !searchInput.value.trim();
+      }
+    });
+  }
+
+  if (searchClearButton) {
+    searchClearButton.addEventListener("click", () => {
+      clearSearchResults(true);
+    });
+  }
+
+  const fileMenuToggle = $("commFileMenuToggle");
+  const fileMenu = $("commFileMenu");
+  const selectedFileDisplay = $("commSelectedFile");
+
+  if (fileMenuToggle && fileMenu) {
+    fileMenuToggle.addEventListener("click", () => {
+      if (fileMenuToggle.disabled) return;
+      fileMenu.hidden = !fileMenu.hidden;
+      fileMenuToggle.setAttribute("aria-expanded", String(!fileMenu.hidden));
+    });
+
+    fileMenu.querySelectorAll("[data-file-accept]").forEach(option => {
+      option.addEventListener("click", () => {
+        fileInput.accept = option.dataset.fileAccept;
+        fileMenu.hidden = true;
+        fileMenuToggle.setAttribute("aria-expanded", "false");
+        fileInput.click();
+      });
+    });
+  }
 
   fileInput.addEventListener("change", () => {
     const file = fileInput.files && fileInput.files[0];
     if (file) {
+      if (selectedFileDisplay) {
+        selectedFileDisplay.textContent = "✓ የተመረጠው፦ " + file.name;
+        selectedFileDisplay.hidden = false;
+      }
       setStatus("የተመረጠው ፋይል፦ " + file.name);
+    } else if (selectedFileDisplay) {
+      selectedFileDisplay.hidden = true;
+      selectedFileDisplay.textContent = "";
     }
   });
 
@@ -1289,6 +2319,465 @@
   rejectCallButton.addEventListener("click", rejectIncomingCall);
   hangupButton.addEventListener("click", endActiveCall);
 
+
+
+  const communicationEmojis = [
+    "😀","😁","😂","🥰","😍","😘","😊","😉","😎","😭","😢","🙏",
+    "❤️","💚","💛","💙","💜","💕","💯","👍","👎","👏","🙌","🤝",
+    "🎉","🎂","🎁","🌹","🌸","🌺","🌻","⭐","✨","🔥","✅","❌",
+    "📞","📷","🎵","🎶","💬","📎","🏆","🤗","🥳","😇","🤔","👌"
+  ];
+
+  if (emojiPicker && emojiToggle) {
+    communicationEmojis.forEach(emoji => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = emoji;
+      button.setAttribute("aria-label", emoji);
+      button.addEventListener("click", () => {
+        const start = messageInput.selectionStart ?? messageInput.value.length;
+        const end = messageInput.selectionEnd ?? start;
+        const next = messageInput.value.slice(0, start) + emoji +
+          messageInput.value.slice(end);
+        if (next.length > 4000) return;
+        messageInput.value = next;
+        messageInput.focus();
+        messageInput.setSelectionRange(start + emoji.length, start + emoji.length);
+      });
+      emojiPicker.append(button);
+    });
+
+    emojiToggle.addEventListener("click", () => {
+      emojiPicker.hidden = !emojiPicker.hidden;
+    });
+  }
+
+  function stopRecorderTracks() {
+    if (recorderStream) {
+      recorderStream.getTracks().forEach(track => track.stop());
+      recorderStream = null;
+    }
+  }
+
+  async function startVoiceRecording() {
+    if (!activeRoom || activeRecorder || !navigator.mediaDevices ||
+        typeof navigator.mediaDevices.getUserMedia !== "function" ||
+        typeof MediaRecorder === "undefined") {
+      setStatus("ይህ ስልክ የድምፅ ቀረጻን አይደግፍም ወይም Microphone አልተፈቀደም።", true);
+      return;
+    }
+
+    const recordingRoomId = activeRoom.id;
+
+    try {
+      recorderStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+      // Do not start recording if the user released/cancelled while
+      // the browser was still waiting for microphone permission.
+      if (!voicePressActive || voicePressCancelled ||
+          !activeRoom || activeRoom.id !== recordingRoomId) {
+        stopRecorderTracks();
+        voiceRecordButton.classList.remove("comm-voice-recording");
+        voiceRecordButton.textContent = "🎙️ ድምፅ";
+        return;
+      }
+
+      const candidates = [
+        { mime: "audio/webm;codecs=opus", ext: "webm" },
+        { mime: "audio/webm", ext: "webm" },
+        { mime: "audio/mp4", ext: "m4a" },
+        { mime: "audio/ogg;codecs=opus", ext: "ogg" }
+      ];
+      const selected = candidates.find(item =>
+        !MediaRecorder.isTypeSupported ||
+        MediaRecorder.isTypeSupported(item.mime)
+      );
+      const options = selected ? { mimeType: selected.mime } : undefined;
+      activeRecorder = new MediaRecorder(recorderStream, options);
+      recorderChunks = [];
+      recorderStopping = false;
+
+      activeRecorder.addEventListener("dataavailable", event => {
+        if (event.data && event.data.size) recorderChunks.push(event.data);
+      });
+
+      activeRecorder.addEventListener("stop", async () => {
+        const recorder = activeRecorder;
+        activeRecorder = null;
+        stopRecorderTracks();
+        voiceRecordButton.classList.remove("comm-voice-recording");
+        voiceRecordButton.textContent = "🎙️ ድምፅ";
+
+        const discardRecording = recorderStopping || voicePressCancelled;
+        recorderStopping = false;
+        voicePressActive = false;
+        voicePressCancelled = false;
+
+        if (discardRecording || !recorderChunks.length) {
+          recorderChunks = [];
+          return;
+        }
+
+        const mimeType = recorder.mimeType || (selected && selected.mime) || "audio/webm";
+        const ext = mimeType.startsWith("audio/mp4") ? "m4a" :
+          mimeType.startsWith("audio/ogg") ? "ogg" : "webm";
+        const blob = new Blob(recorderChunks, { type: mimeType });
+        recorderChunks = [];
+
+        if (!blob.size) {
+          setStatus("የተቀረጸው ድምፅ ባዶ ነው።", true);
+          return;
+        }
+        if (blob.size > 20 * 1024 * 1024) {
+          setStatus("የድምፅ ፋይሉ ከ20MB በልጧል።", true);
+          return;
+        }
+
+        const roomId = activeRoom && activeRoom.id;
+        if (!roomId) return;
+
+        const form = new FormData();
+        form.append("text", "");
+        form.append("file", new File(
+          [blob],
+          "voice-" + Date.now() + "." + ext,
+          { type: mimeType }
+        ));
+
+        voiceRecordButton.disabled = true;
+        setStatus("የተቀረጸው ድምፅ በመላክ ላይ…");
+        try {
+          await apiRequest("/rooms/" + encodeURIComponent(roomId) + "/messages", {
+            method: "POST",
+            body: form
+          });
+          if (activeRoom && activeRoom.id === roomId) {
+            await loadMessages();
+            if (currentRole === "owner") await loadMessageHistory();
+            setStatus("የድምፅ መልዕክቱ ተልኳል።");
+          }
+        } catch (error) {
+          setStatus(displayError(error), true);
+        } finally {
+          voiceRecordButton.disabled = !activeRoom;
+        }
+      });
+
+      activeRecorder.start();
+      voiceRecordButton.classList.add("comm-voice-recording");
+      voiceRecordButton.textContent = "🔴 በመቅረጽ ላይ…";
+      setStatus("ድምፅ እየቀረጹ ነው፤ ሲለቁ በራሱ ይላካል።");
+    } catch (error) {
+      stopRecorderTracks();
+      activeRecorder = null;
+      voiceRecordButton.classList.remove("comm-voice-recording");
+      voiceRecordButton.textContent = "🎙️ ድምፅ";
+      voicePressActive = false;
+      voicePressCancelled = false;
+      recorderStopping = false;
+      setStatus("Microphone መክፈት አልተቻለም። HTTPS እና Microphone Permission ያረጋግጡ።", true);
+    }
+  }
+
+  function finishVoiceRecording(discard = false) {
+    voicePressActive = false;
+    voicePressCancelled = !!discard;
+    recorderStopping = !!discard;
+
+    if (!activeRecorder || activeRecorder.state === "inactive") return;
+
+    try {
+      activeRecorder.stop();
+    } catch (_) {
+      stopRecorderTracks();
+      activeRecorder = null;
+      recorderChunks = [];
+      recorderStopping = false;
+      voicePressCancelled = false;
+    }
+  }
+
+  if (voiceRecordButton) {
+    voiceRecordButton.addEventListener("pointerdown", event => {
+      if (voiceRecordButton.disabled || activeRecorder || voicePressActive) return;
+      event.preventDefault();
+      voicePressActive = true;
+      voicePressCancelled = false;
+      recorderStopping = false;
+
+      if (voiceRecordButton.setPointerCapture) {
+        try { voiceRecordButton.setPointerCapture(event.pointerId); } catch (_) {}
+      }
+      void startVoiceRecording();
+    });
+    voiceRecordButton.addEventListener("pointerup", () => finishVoiceRecording(false));
+    voiceRecordButton.addEventListener("pointercancel", () => finishVoiceRecording(true));
+    voiceRecordButton.addEventListener("lostpointercapture", () => {
+      if (voicePressActive || activeRecorder) finishVoiceRecording(false);
+    });
+    voiceRecordButton.addEventListener("contextmenu", event => event.preventDefault());
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      observeMessagesForRead();
+    } else if (readReceiptObserver) {
+      readReceiptObserver.disconnect();
+      readReceiptObserver = null;
+    }
+  });
+
+  window.addEventListener("pagehide", () => {
+    stopRecorderTracks();
+    mediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
+    mediaObjectUrls.clear();
+  });
+
+
+  const sharedFilesPanel = $("commSharedFilesPanel");
+  const sharedFilesInput = $("commSharedFilesInput");
+  const sharedFilesUpload = $("commSharedFilesUpload");
+  const sharedFilesList = $("commSharedFilesList");
+  const sharedFilesStatus = $("commSharedFilesStatus");
+  const sharedFilesHistory = $("commSharedFilesHistory");
+
+  function sharedFilesMessage(message, isError = false) {
+    if (!sharedFilesStatus) return;
+    sharedFilesStatus.textContent = message;
+    sharedFilesStatus.classList.toggle("error", !!isError);
+  }
+
+  async function sharedFilesRequest(path, options = {}) {
+    const response = await fetch("/api/shared-files" + path, {
+      ...options,
+      credentials: "same-origin"
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || data.success !== true) {
+      throw new Error(data?.error || "SHARED_FILE_REQUEST_FAILED");
+    }
+    return data;
+  }
+
+  function sharedFilesDate(value) {
+    if (!value) return "—";
+    let date;
+    if (typeof value === "object" && value._seconds) {
+      date = new Date(value._seconds * 1000);
+    } else if (typeof value === "object" && value.seconds) {
+      date = new Date(value.seconds * 1000);
+    } else {
+      date = new Date(value);
+    }
+    if (Number.isNaN(date.getTime())) return "—";
+    return new Intl.DateTimeFormat("am-ET", {
+      dateStyle: "medium",
+      timeStyle: "short"
+    }).format(date);
+  }
+
+  function sharedFilesElement(tag, className, value) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (value !== undefined && value !== null) node.textContent = String(value);
+    return node;
+  }
+
+  function renderSharedFiles(items) {
+    if (!sharedFilesList) return;
+    sharedFilesList.replaceChildren();
+
+    if (!Array.isArray(items) || !items.length) {
+      sharedFilesList.append(
+        sharedFilesElement("p", "comm-empty", "ገና ምንም የተጋሩ ፋይሎች የሉም።")
+      );
+      return;
+    }
+
+    items.forEach(item => {
+      const card = sharedFilesElement("article", "comm-shared-file-card");
+      const info = sharedFilesElement("div", "comm-shared-file-info");
+      info.append(
+        sharedFilesElement("strong", "", item.name || "ፋይል"),
+        sharedFilesElement("small", "",
+          `${item.mimeType || "ፋይል"} · ${((Number(item.size) || 0) / 1024 / 1024).toFixed(2)} MB`
+        ),
+        sharedFilesElement("small", "", `የተጫነበት፦ ${sharedFilesDate(item.createdAt)}`)
+      );
+
+      const actions = sharedFilesElement("div", "comm-shared-file-actions");
+      const download = sharedFilesElement("button", "comm-btn comm-btn-light", "⬇ አውርድ");
+      download.type = "button";
+      download.addEventListener("click", () => downloadSharedFile(item));
+
+      const rename = sharedFilesElement("button", "comm-btn comm-btn-light", "✏️ ስም ቀይር");
+      rename.type = "button";
+      rename.addEventListener("click", () => renameSharedFile(item));
+
+      const remove = sharedFilesElement("button", "comm-btn comm-btn-light", "🗑️ ሰርዝ");
+      remove.type = "button";
+      remove.addEventListener("click", () => deleteSharedFile(item));
+
+      actions.append(download, rename, remove);
+      card.append(info, actions);
+      sharedFilesList.append(card);
+    });
+  }
+
+  function renderSharedFilesHistory(items) {
+    if (!sharedFilesHistory) return;
+    sharedFilesHistory.replaceChildren();
+
+    if (!Array.isArray(items) || !items.length) {
+      sharedFilesHistory.append(
+        sharedFilesElement("p", "comm-empty", "የፋይል እንቅስቃሴ ታሪክ የለም።")
+      );
+      return;
+    }
+
+    items.forEach(item => {
+      const details = item.details || {};
+      const name = details.name || details.newName || details.oldName || item.fileId || "ፋይል";
+      const events = {
+        uploaded: "ፋይል ተጭኗል",
+        renamed: "የፋይል ስም ተቀይሯል",
+        downloaded: "ፋይል ወርዷል",
+        deleted: "ፋይል ተሰርዟል"
+      };
+      const row = sharedFilesElement("div", "comm-shared-file-history-item");
+      row.append(
+        sharedFilesElement("strong", "", events[item.eventType] || item.eventType || "እንቅስቃሴ"),
+        sharedFilesElement("span", "", name),
+        sharedFilesElement("small", "", `${item.actorRole || ""} · ${sharedFilesDate(item.createdAt)}`)
+      );
+      sharedFilesHistory.append(row);
+    });
+  }
+
+  async function loadSharedFiles() {
+    if (!sharedFilesPanel || !["owner", "manager"].includes(currentRole)) return;
+    sharedFilesMessage("ፋይሎች በመጫን ላይ…");
+    try {
+      const data = await sharedFilesRequest("");
+      renderSharedFiles(data.items);
+      sharedFilesMessage("የፋይል ዝርዝር ተዘምኗል።");
+    } catch (error) {
+      sharedFilesMessage("ፋይሎችን ማምጣት አልተቻለም። " + error.message, true);
+    }
+  }
+
+  async function loadSharedFilesHistory() {
+    if (!sharedFilesHistory || !["owner", "manager"].includes(currentRole)) return;
+    try {
+      const data = await sharedFilesRequest("/history");
+      renderSharedFilesHistory(data.items);
+    } catch (error) {
+      sharedFilesHistory.replaceChildren(
+        sharedFilesElement("p", "comm-call-history-status error",
+          "ታሪክን ማምጣት አልተቻለም። " + error.message)
+      );
+    }
+  }
+
+  async function downloadSharedFile(item) {
+    try {
+      const response = await fetch(
+        "/api/shared-files/" + encodeURIComponent(item.id) + "/download",
+        { credentials: "same-origin" }
+      );
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || "SHARED_FILE_DOWNLOAD_FAILED");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = item.name || "file";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await loadSharedFilesHistory();
+    } catch (error) {
+      sharedFilesMessage("ፋይሉን ማውረድ አልተቻለም። " + error.message, true);
+    }
+  }
+
+  async function renameSharedFile(item) {
+    const name = window.prompt("አዲስ የፋይል ስም ያስገቡ፦", item.name || "");
+    if (name === null) return;
+    try {
+      await sharedFilesRequest("/" + encodeURIComponent(item.id) + "/rename", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name })
+      });
+      sharedFilesMessage("የፋይሉ ስም ተቀይሯል።");
+      await loadSharedFiles();
+      await loadSharedFilesHistory();
+    } catch (error) {
+      sharedFilesMessage("ስሙን መቀየር አልተቻለም። " + error.message, true);
+    }
+  }
+
+  async function deleteSharedFile(item) {
+    if (!window.confirm(`«${item.name || "ፋይል"}» መሰረዝ ይፈልጋሉ?`)) return;
+    try {
+      await sharedFilesRequest("/" + encodeURIComponent(item.id), {
+        method: "DELETE"
+      });
+      sharedFilesMessage("ፋይሉ ተሰርዟል።");
+      await loadSharedFiles();
+      await loadSharedFilesHistory();
+    } catch (error) {
+      sharedFilesMessage("ፋይሉን መሰረዝ አልተቻለም። " + error.message, true);
+    }
+  }
+
+  function setupSharedFileCenter() {
+    if (!sharedFilesPanel) return;
+    const allowed = currentRole === "owner" || currentRole === "manager";
+    sharedFilesPanel.hidden = !allowed;
+    if (!allowed) return;
+
+    $("commSharedFilesRefresh")?.addEventListener("click", async () => {
+      await loadSharedFiles();
+      await loadSharedFilesHistory();
+    });
+
+    $("commSharedFilesHistoryRefresh")?.addEventListener("click", loadSharedFilesHistory);
+
+    sharedFilesUpload?.addEventListener("click", async () => {
+      const file = sharedFilesInput?.files?.[0];
+      if (!file) {
+        sharedFilesMessage("እባክዎ መጀመሪያ ፋይል ይምረጡ።", true);
+        return;
+      }
+      if (file.size > 20 * 1024 * 1024) {
+        sharedFilesMessage("ፋይሉ ከ20 MB በላይ ነው።", true);
+        return;
+      }
+      const form = new FormData();
+      form.append("file", file);
+      sharedFilesUpload.disabled = true;
+      sharedFilesMessage("ፋይሉ በመጫን ላይ…");
+      try {
+        await sharedFilesRequest("", { method: "POST", body: form });
+        sharedFilesInput.value = "";
+        sharedFilesMessage("ፋይሉ በተሳካ ሁኔታ ተጭኗል።");
+        await loadSharedFiles();
+        await loadSharedFilesHistory();
+      } catch (error) {
+        sharedFilesMessage("ፋይሉን መጫን አልተቻለም። " + error.message, true);
+      } finally {
+        sharedFilesUpload.disabled = false;
+      }
+    });
+
+    void loadSharedFiles();
+    void loadSharedFilesHistory();
+  }
 
   initialize();
 })();

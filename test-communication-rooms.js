@@ -39,7 +39,8 @@ Module._load = function(request, parent, isMain) {
 let router;
 try {
     delete require.cache[routesPath];
-    router = require("./communication-routes");
+    const { createCommunicationRoutes } = require("./communication-routes");
+    router = createCommunicationRoutes();
 } finally {
     Module._load = originalLoad;
     delete require.cache[routesPath];

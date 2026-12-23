@@ -1073,7 +1073,546 @@
   }
 }
 
+
+/* Modern colorful Communication file picker */
+.comm-composer-tools {
+  gap: 11px;
+}
+.comm-file-main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  min-width: 155px;
+  min-height: 54px;
+  padding: 11px 17px;
+  border: 1px solid #2563eb;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  box-shadow: 0 5px 14px rgba(79, 70, 229, .22);
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.comm-file-main:active {
+  transform: scale(.97);
+}
+.comm-file-main:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+.comm-file-main-icon { font-size: 23px; }
+.comm-file-main-arrow { font-size: 21px; margin-left: 3px; }
+.comm-file-menu {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid #d8defa;
+  border-radius: 19px;
+  background: linear-gradient(145deg, #f8faff, #f7f4ff);
+  box-shadow: 0 8px 24px rgba(49, 46, 129, .10);
+}
+.comm-file-menu[hidden] { display: none !important; }
+.comm-file-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 76px;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.comm-file-option:active { transform: scale(.97); }
+.comm-file-option span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.comm-file-option strong {
+  font-size: 16px;
+  font-weight: 850;
+  line-height: 1.35;
+}
+.comm-file-option small {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: .82;
+}
+.comm-file-option-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 43px;
+  width: 43px;
+  height: 43px;
+  border-radius: 12px;
+  background: rgba(255,255,255,.72);
+  font-size: 25px;
+}
+.comm-file-photo {
+  color: #0369a1;
+  background: #e0f2fe;
+  border-color: #bae6fd;
+}
+.comm-file-video {
+  color: #7e22ce;
+  background: #f3e8ff;
+  border-color: #e9d5ff;
+}
+.comm-file-audio {
+  color: #047857;
+  background: #d1fae5;
+  border-color: #a7f3d0;
+}
+.comm-file-pdf {
+  color: #b91c1c;
+  background: #fee2e2;
+  border-color: #fecaca;
+}
+.comm-file-doc {
+  color: #1d4ed8;
+  background: #dbeafe;
+  border-color: #bfdbfe;
+}
+.comm-file-all {
+  color: #92400e;
+  background: #fef3c7;
+  border-color: #fde68a;
+}
+.comm-selected-file {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+  padding: 11px 14px;
+  border: 1px solid #86efac;
+  border-radius: 12px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 14px;
+  font-weight: 750;
+}
+.comm-selected-file[hidden] { display: none !important; }
+
+/* Communication media and mobile composer */
+.comm-composer {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px !important;
+  align-items: end !important;
+  padding: 17px !important;
+}
+.comm-composer-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.comm-file-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 9px 13px;
+  border: 1px solid #d8e1d9;
+  border-radius: 12px;
+  background: #f7faf7;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.comm-composer input[type="file"] {
+  flex: 1 1 180px;
+  max-width: 100%;
+  min-height: 40px;
+}
+.comm-composer textarea {
+  width: 100%;
+  min-height: 76px !important;
+  max-height: 190px !important;
+  padding: 14px !important;
+  font-size: 15px;
+}
+.comm-composer > #commSend {
+  min-width: 92px;
+  min-height: 52px;
+}
+.comm-emoji-picker {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 10px;
+  border: 1px solid #dce6dc;
+  border-radius: 13px;
+  background: #fff;
+}
+.comm-emoji-picker[hidden] { display: none !important; }
+.comm-emoji-picker button {
+  min-width: 39px;
+  min-height: 39px;
+  border: 0;
+  border-radius: 9px;
+  background: #f3f7f3;
+  font-size: 22px;
+}
+.comm-voice-recording {
+  background: #fee2e2 !important;
+  border-color: #dc2626 !important;
+  color: #991b1b !important;
+  animation: comm-record-pulse 1s infinite alternate;
+}
+@keyframes comm-record-pulse {
+  from { opacity: .75; }
+  to { opacity: 1; }
+}
+.comm-message-media {
+  display: block;
+  width: 100%;
+  max-width: min(420px, 100%);
+  margin-top: 10px;
+  border-radius: 12px;
+}
+.comm-message-media-image {
+  max-height: 360px;
+  object-fit: contain;
+  background: #f4f4f4;
+}
+.comm-message-media-video { max-height: 320px; background: #111; }
+.comm-message-media-audio { min-width: 240px; }
+.comm-audio-waveform {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 10px;
+  padding: 5px 2px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.comm-audio-waveform[hidden] { display: none; }
+.comm-audio-waveform:focus-visible {
+  outline: 2px solid #3985d6;
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.comm-waveform-bar {
+  display: block;
+  flex: 1 1 0;
+  min-width: 2px;
+  max-width: 5px;
+  border-radius: 4px;
+  background: #aab7ad;
+  transition: background-color 120ms linear;
+}
+.comm-waveform-bar.is-played { background: #269b65; }
+.comm-message-media-pdf {
+  height: 360px;
+  border: 1px solid #dce4dc;
+  background: #fff;
+}
+.comm-media-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+.comm-media-controls button {
+  border: 1px solid #d7e1d7;
+  border-radius: 8px;
+  background: #f7faf7;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.comm-message-delete {
+  margin-top: 8px;
+  font-size: 11px;
+}
+@media (max-width: 520px) {
+  .comm-file-menu {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+    gap: 8px;
+  }
+  .comm-file-option {
+    min-height: 68px;
+    padding: 10px;
+  }
+  .comm-file-option strong { font-size: 16px; }
+  .comm-file-main {
+    min-height: 52px;
+    font-size: 16px;
+  }
+  .comm-composer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 12px !important;
+    gap: 9px !important;
+  }
+  .comm-composer-tools { gap: 6px; }
+  .comm-composer input[type="file"] { flex-basis: 100%; }
+  .comm-composer textarea { min-height: 82px !important; }
+  .comm-message-media-pdf { height: 280px; }
+}
+
+
+/* Reply UI */
+.comm-reply-preview {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid #b9d7c3;
+  border-left: 4px solid #218653;
+  border-radius: 12px;
+  background: #f0faf3;
+  color: #245b3a;
+}
+.comm-reply-preview[hidden] {
+  display: none !important;
+}
+.comm-reply-preview-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.comm-reply-preview-content strong {
+  font-size: 12px;
+}
+.comm-reply-preview-content span {
+  font-size: 13px;
+  color: #52665a;
+}
+.comm-reply-cancel {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: #e2eee5;
+  color: #245b3a;
+  font-size: 17px;
+  cursor: pointer;
+}
+.comm-message-reply {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 9px;
+  padding: 9px 11px;
+  border-left: 3px solid #398b62;
+  border-radius: 8px;
+  background: rgba(225, 243, 231, .8);
+  overflow-wrap: anywhere;
+}
+.comm-message-reply strong {
+  font-size: 11px;
+  color: #286444;
+}
+.comm-message-reply span {
+  font-size: 12px;
+  color: #52665a;
+}
+.comm-message-reply-button {
+  align-self: flex-start;
+  margin-top: 8px;
+  min-height: 34px;
+  padding: 6px 11px;
+  font-size: 12px;
+}
+
 </style>
+
+<style>
+/* Communication message reactions */
+.comm-reaction-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 0 8px;
+  padding: 2px 0;
+}
+
+.comm-reaction-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 1px solid #dfe8e1;
+  border-radius: 18px;
+  background: #fff;
+  color: #263c30;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background .18s ease, border-color .18s ease,
+              transform .18s ease;
+}
+
+.comm-reaction-button:hover:not(:disabled) {
+  background: #edf5ef;
+  border-color: #8caf98;
+  transform: translateY(-1px);
+}
+
+.comm-reaction-button.comm-reaction-active {
+  background: #e2f2e7;
+  border-color: #39835a;
+  box-shadow: inset 0 0 0 1px #39835a;
+}
+
+.comm-reaction-button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+@media (max-width: 480px) {
+  .comm-reaction-bar { gap: 5px; }
+  .comm-reaction-button {
+    min-width: 34px;
+    min-height: 32px;
+    padding: 4px 7px;
+  }
+}
+</style>
+
+
+<style>
+/* Pinned messages panel and actions */
+.comm-pinned-panel {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid #e5b85c;
+  border-radius: 14px;
+  background: #fff9e9;
+}
+.comm-pinned-heading {
+  font-weight: 800;
+  margin-bottom: 9px;
+  color: #76500b;
+}
+.comm-pinned-list { display: grid; gap: 8px; }
+.comm-pinned-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.85);
+  border: 1px solid #f0dfb7;
+}
+.comm-pinned-content {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.comm-pinned-content span {
+  overflow-wrap: anywhere;
+  color: #51452e;
+}
+.comm-pinned-remove, .comm-message-pin {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.comm-message-pin {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+@media (max-width: 480px) {
+  .comm-pinned-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+</style>
+
+<style>
+.comm-search-panel {
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid #dbe3ef;
+  border-radius: 14px;
+  background: #f8fafc;
+}
+.comm-search-form label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+.comm-search-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.comm-search-controls input {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font: inherit;
+}
+.comm-search-status {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.comm-search-result {
+  margin-top: 8px;
+  padding: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.comm-search-result-meta {
+  margin-bottom: 5px;
+  color: #64748b;
+  font-size: 12px;
+}
+.comm-search-result-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .comm-search-controls { flex-direction: column; }
+  .comm-search-controls button { width: 100%; }
+}
+</style>
+
+
+<style>
+.comm-message-read-status {
+  display: block;
+  margin: 3px 0 7px auto;
+  width: fit-content;
+  color: #78838f;
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+.comm-message-read-status.is-read {
+  color: #16845b;
+  font-weight: 600;
+}
+</style>
+
 </head>
 <body>
   <main class="comm-page">
@@ -1086,6 +1625,8 @@
         </div>
       </div>
       <div class="comm-actions">
+        <span id="commUnreadCount" aria-live="polite" style="display:none;padding:4px 9px;border-radius:20px;background:#dc2626;color:#fff;font-weight:800">0</span>
+        <button class="comm-btn comm-btn-light" id="commNotificationToggle" type="button" aria-pressed="false">🔕 ድምፅ ዝጋ</button>
         <button class="comm-btn comm-btn-light" id="commRefresh" type="button">↻ አድስ</button>
         <button class="comm-btn comm-btn-light" type="button" onclick="window.location.href='dashboard.html'">← ዳሽቦርድ</button>
       </div>
@@ -1173,14 +1714,103 @@
           <div id="commMediaFileHistoryList" class="comm-call-history-list"></div>
           <div id="commMediaFileHistoryStatus" class="comm-call-history-status" role="status" aria-live="polite"></div>
         </section>
+        <section id="commSharedFilesPanel" class="comm-call-history" hidden
+          aria-label="የጋራ ፋይል ማዕከል">
+          <div class="comm-call-history-head">
+            <strong>📁 የጋራ ፋይል ማዕከል</strong>
+            <button id="commSharedFilesRefresh" class="comm-btn comm-btn-light" type="button">↻ አድስ</button>
+          </div>
+          <div class="comm-shared-files-upload">
+            <label for="commSharedFilesInput">ፋይል ምረጥ (እስከ 20 MB)</label>
+            <input id="commSharedFilesInput" type="file"
+              accept=".jpg,.jpeg,.png,.webp,.gif,.mp4,.webm,.mp3,.m4a,.ogg,.wav,.pdf,.txt,.csv,.docx,.xlsx,.pptx">
+            <button id="commSharedFilesUpload" class="comm-btn comm-btn-primary" type="button">⬆ ፋይል ጫን</button>
+          </div>
+          <div id="commSharedFilesStatus" class="comm-call-history-status" role="status" aria-live="polite"></div>
+          <div id="commSharedFilesList" class="comm-call-history-list"></div>
+          <div class="comm-call-history-head">
+            <strong>🕘 የፋይሎች እንቅስቃሴ ታሪክ</strong>
+            <button id="commSharedFilesHistoryRefresh" class="comm-btn comm-btn-light" type="button">↻ ታሪክ አድስ</button>
+          </div>
+          <div id="commSharedFilesHistory" class="comm-call-history-list"></div>
+        </section>
         <div id="commStatus" class="comm-status" role="status" aria-live="polite">ስርዓቱ በመጫን ላይ…</div>
+        <section id="commSearchPanel" class="comm-search-panel" aria-label="መልዕክት ፍለጋ">
+          <form id="commSearchForm" class="comm-search-form">
+            <label for="commSearchInput">🔎 በዚህ ውይይት ውስጥ መልዕክት ፈልግ</label>
+            <div class="comm-search-controls">
+              <input id="commSearchInput" type="search" minlength="2" maxlength="100"
+                autocomplete="off" placeholder="ቢያንስ 2 ፊደል ያስገቡ…" disabled>
+              <button id="commSearchButton" class="comm-btn comm-btn-primary"
+                type="submit" disabled>ፈልግ</button>
+              <button id="commSearchClear" class="comm-btn comm-btn-light"
+                type="button" disabled>አጽዳ</button>
+            </div>
+          </form>
+          <div id="commSearchStatus" class="comm-search-status" role="status" aria-live="polite"></div>
+          <div id="commSearchResults" class="comm-search-results" aria-live="polite"></div>
+        </section>
+        <div id="commPinnedMessages" class="comm-pinned-panel" hidden aria-live="polite"></div>
         <div id="commMessages" class="comm-messages" aria-live="polite">
           <p class="comm-empty">የውይይት ክፍል ይምረጡ።</p>
         </div>
         <form id="commComposer" class="comm-composer">
-          <input id="commFileInput" type="file" aria-label="ፋይል ይምረጡ" disabled>
-          <textarea id="commMessageInput" maxlength="4000" rows="2" placeholder="መልዕክትዎን እዚህ ይጻፉ…" aria-label="መልዕክት" disabled></textarea>
-          <button id="commSend" class="comm-btn comm-btn-primary" type="submit" disabled>ላክ ➤</button>
+          <div class="comm-composer-tools">
+            <button id="commFileMenuToggle" class="comm-file-main" type="button"
+              aria-expanded="false" aria-controls="commFileMenu" disabled>
+              <span class="comm-file-main-icon">📎</span>
+              <span>ፋይል ላክ</span>
+              <span class="comm-file-main-arrow">⌄</span>
+            </button>
+            <input id="commFileInput" type="file"
+              accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.docx,.xlsx,.pptx"
+              aria-label="ፋይል ይምረጡ" hidden disabled>
+            <div id="commFileMenu" class="comm-file-menu" hidden>
+              <button type="button" class="comm-file-option comm-file-photo"
+                data-file-accept="image/*">
+                <span class="comm-file-option-icon">🖼️</span>
+                <span><strong>ፎቶ</strong><small>ምስሎችን ይምረጡ</small></span>
+              </button>
+              <button type="button" class="comm-file-option comm-file-video"
+                data-file-accept="video/*">
+                <span class="comm-file-option-icon">🎬</span>
+                <span><strong>ቪዲዮ</strong><small>የቪዲዮ ፋይል ይምረጡ</small></span>
+              </button>
+              <button type="button" class="comm-file-option comm-file-audio"
+                data-file-accept="audio/*">
+                <span class="comm-file-option-icon">🎵</span>
+                <span><strong>ድምፅ / ሙዚቃ</strong><small>የድምፅ ፋይል ይምረጡ</small></span>
+              </button>
+              <button type="button" class="comm-file-option comm-file-pdf"
+                data-file-accept=".pdf">
+                <span class="comm-file-option-icon">📕</span>
+                <span><strong>PDF</strong><small>PDF ሰነድ ይምረጡ</small></span>
+              </button>
+              <button type="button" class="comm-file-option comm-file-doc"
+                data-file-accept=".txt,.csv,.docx,.xlsx,.pptx">
+                <span class="comm-file-option-icon">📄</span>
+                <span><strong>ሰነዶች</strong><small>Word፣ Excel፣ PowerPoint እና ሌሎች</small></span>
+              </button>
+              <button type="button" class="comm-file-option comm-file-all"
+                data-file-accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.docx,.xlsx,.pptx">
+                <span class="comm-file-option-icon">📁</span>
+                <span><strong>ሁሉንም ፋይሎች</strong><small>ማንኛውንም የተደገፈ ፋይል ይምረጡ</small></span>
+              </button>
+            </div>
+            <div id="commSelectedFile" class="comm-selected-file" hidden></div>
+            <button id="commEmojiToggle" class="comm-btn comm-btn-light"
+              type="button" aria-label="Emoji ይምረጡ" disabled>😊</button>
+            <button id="commVoiceRecord" class="comm-btn comm-btn-light"
+              type="button" aria-label="ድምፅ ለመቅረጽ ተጭነው ይያዙ"
+              title="ተጭነው ይያዙ፤ ሲለቁ ይላካል" disabled>🎙️ ድምፅ</button>
+          </div>
+          <div id="commEmojiPicker" class="comm-emoji-picker" hidden></div>
+          <div id="commReplyPreview" class="comm-reply-preview" hidden aria-live="polite"></div>
+          <textarea id="commMessageInput" maxlength="4000" rows="3"
+            placeholder="መልዕክትዎን እዚህ ይጻፉ…"
+            aria-label="መልዕክት" disabled></textarea>
+          <button id="commSend" class="comm-btn comm-btn-primary"
+            type="submit" disabled>ላክ ➤</button>
         </form>
         <div class="comm-hint">ከፍተኛው የመልዕክት ርዝመት 4,000 ቁምፊ ነው።</div>
       </section>

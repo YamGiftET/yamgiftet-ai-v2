@@ -8,7 +8,20 @@ const Module = require("node:module");
 
 const routesPath = require.resolve("./communication-routes");
 
-const calls = { list: [], send: [] };
+const calls = {
+    list: [],
+    send: [],
+    listPinned: [],
+    setPinned: [],
+    searchMessages: []
+};
+let pinnedMessages = [{
+    id: "message-pinned",
+    roomId: "sales",
+    text: "Pinned test",
+    pinnedByUid: "test-user",
+    pinnedByRole: "owner"
+}];
 let listBehavior = async () => ({
     messages: [],
     hasMore: false,
@@ -68,7 +81,48 @@ try {
                 }]
             })
         },
-        ownerUid: "trusted-owner"
+        ownerUid: "trusted-owner",
+        featureService: {
+            searchMessages: async args => {
+                calls.searchMessages.push(args);
+                if (typeof args.query !== "string" ||
+                    args.query.trim().length < 2 ||
+                    args.query.trim().length > 100) {
+                    throw new Error("COMMUNICATION_SEARCH_QUERY_INVALID");
+                }
+                if (!Number.isInteger(args.limit) ||
+                    args.limit < 1 || args.limit > 50) {
+                    throw new Error("COMMUNICATION_SEARCH_LIMIT_INVALID");
+                }
+                return {
+                    messages: [{
+                        id: "search-hit",
+                        roomId: args.roomId,
+                        text: "Search result test",
+                        senderUid: "test-user",
+                        senderRole: args.actor.role,
+                        createdAt: new Date("2026-01-01T00:00:00.000Z")
+                    }],
+                    scanned: 10,
+                    scanLimit: 200,
+                    hasMoreToScan: false
+                };
+            },
+            listPinned: async args => {
+                calls.listPinned.push(args);
+                return { messages: pinnedMessages };
+            },
+            setPinned: async args => {
+                calls.setPinned.push(args);
+                if (typeof args.pinned !== "boolean") {
+                    throw new Error("COMMUNICATION_PIN_STATE_INVALID");
+                }
+                return {
+                    messageId: args.messageId,
+                    pinned: args.pinned
+                };
+            }
+        }
     });
 } finally {
     Module._load = originalLoad;
@@ -408,4 +462,173 @@ test("Invalid message error maps to 400", async () => {
         senderRole: "owner",
         createdAt: new Date("2026-01-01T00:00:00.000Z")
     });
+});
+
+
+test("Owner can search messages in a room", async () => {
+    calls.searchMessages.length = 0;
+    const result = await requestRoute({
+        role: "owner",
+        path: "/communication/rooms/sales/search?q=gift&limit=15"
+    });
+
+    assert.equal(result.status, 200);
+    assert.equal(result.body.success, true);
+    assert.equal(result.body.messages[0].id, "search-hit");
+    assert.equal(calls.searchMessages[0].actor.role, "owner");
+    assert.equal(calls.searchMessages[0].roomId, "sales");
+    assert.equal(calls.searchMessages[0].query, "gift");
+    assert.equal(calls.searchMessages[0].limit, 15);
+});
+
+test("Manager can search messages", async () => {
+    const result = await requestRoute({
+        role: "manager",
+        path: "/communication/rooms/sales/search?q=order"
+    });
+
+    assert.equal(result.status, 200);
+    assert.equal(calls.searchMessages.at(-1).actor.role, "manager");
+    assert.equal(calls.searchMessages.at(-1).limit, 20);
+});
+
+test("Invalid search query maps to HTTP 400", async () => {
+    const result = await requestRoute({
+        role: "owner",
+        path: "/communication/rooms/sales/search?q=x"
+    });
+
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error, "COMMUNICATION_SEARCH_QUERY_INVALID");
+});
+
+test("Invalid search limit maps to HTTP 400", async () => {
+    const result = await requestRoute({
+        role: "owner",
+        path: "/communication/rooms/sales/search?q=gift&limit=51"
+    });
+
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error, "COMMUNICATION_SEARCH_LIMIT_INVALID");
+});
+
+test("Employee and Customer cannot search messages", async t => {
+    for (const role of ["employee", "customer"]) {
+        await t.test(role, async () => {
+            const result = await requestRoute({
+                role,
+                path: "/communication/rooms/sales/search?q=gift"
+            });
+            assert.equal(result.status, 403);
+            assert.equal(result.body.error, "COMMUNICATION_ACCESS_DENIED");
+        });
+    }
+});
+
+test("Owner can list pinned messages", async () => {
+    calls.listPinned.length = 0;
+    const result = await requestRoute({
+        role: "owner",
+        path: "/communication/rooms/sales/pins"
+    });
+
+    assert.equal(result.status, 200);
+    assert.equal(result.body.success, true);
+    assert.equal(result.body.messages[0].id, "message-pinned");
+    assert.equal(calls.listPinned[0].roomId, "sales");
+    assert.equal(calls.listPinned[0].actor.role, "owner");
+});
+
+test("Manager can list pinned messages", async () => {
+    const result = await requestRoute({
+        role: "manager",
+        path: "/communication/rooms/sales/pins"
+    });
+
+    assert.equal(result.status, 200);
+    assert.equal(calls.listPinned.at(-1).actor.role, "manager");
+});
+
+test("Owner can pin a message and broadcast updated pins to its room", async () => {
+    calls.setPinned.length = 0;
+    const emissions = [];
+    const io = {
+        to(room) {
+            return {
+                emit(event, payload) {
+                    emissions.push({ room, event, payload });
+                }
+            };
+        }
+    };
+
+    const result = await requestRoute({
+        role: "owner",
+        method: "POST",
+        path: "/communication/rooms/sales/messages/message-1/pin",
+        body: { pinned: true },
+        io
+    });
+
+    assert.equal(result.status, 200);
+    assert.equal(result.body.success, true);
+    assert.deepEqual(result.body.pin, {
+        messageId: "message-1",
+        pinned: true
+    });
+    assert.equal(calls.setPinned[0].actor.role, "owner");
+    assert.equal(calls.setPinned[0].roomId, "sales");
+    assert.equal(calls.setPinned[0].messageId, "message-1");
+    assert.equal(emissions.length, 1);
+    assert.equal(emissions[0].room, "communication:room:sales");
+    assert.equal(emissions[0].event, "communication:message:pins");
+    assert.deepEqual(emissions[0].payload.pins, pinnedMessages);
+});
+
+test("Manager can unpin a message", async () => {
+    const result = await requestRoute({
+        role: "manager",
+        method: "POST",
+        path: "/communication/rooms/sales/messages/message-1/pin",
+        body: { pinned: false }
+    });
+
+    assert.equal(result.status, 200);
+    assert.equal(result.body.pin.pinned, false);
+    assert.equal(calls.setPinned.at(-1).actor.role, "manager");
+    assert.equal(calls.setPinned.at(-1).pinned, false);
+});
+
+test("Invalid pin state maps to HTTP 400", async () => {
+    const result = await requestRoute({
+        role: "owner",
+        method: "POST",
+        path: "/communication/rooms/sales/messages/message-1/pin",
+        body: { pinned: "yes" }
+    });
+
+    assert.equal(result.status, 400);
+    assert.equal(result.body.error, "COMMUNICATION_PIN_STATE_INVALID");
+});
+
+test("Employee and Customer cannot list or update pins", async t => {
+    for (const role of ["employee", "customer"]) {
+        await t.test(role, async () => {
+            const list = await requestRoute({
+                role,
+                path: "/communication/rooms/sales/pins"
+            });
+            const update = await requestRoute({
+                role,
+                method: "POST",
+                path: "/communication/rooms/sales/messages/message-1/pin",
+                body: { pinned: true }
+            });
+
+            assert.equal(list.status, 403);
+            assert.equal(update.status, 403);
+            assert.equal(list.body.error, "COMMUNICATION_ACCESS_DENIED");
+            assert.equal(update.body.error, "COMMUNICATION_ACCESS_DENIED");
+        });
+    }
 });

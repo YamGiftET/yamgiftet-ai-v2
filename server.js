@@ -7,7 +7,7 @@ const { Server: SocketIOServer } = require("socket.io");
 const cors = require("cors");
 const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
-const { db, adminAuth, FieldValue, Timestamp } = require("./firebase");
+const { db, adminAuth, FieldValue, Timestamp, firebaseApp, storageBucket } = require("./firebase");
 const { createCentralSecurityMiddleware } = require("./auth-middleware");
 const { createCentralSecurityPermissionService } = require("./central-security-permission-service");
 const { initializePublicAccessPolicy } = require("./central-security-public-policy");
@@ -118,9 +118,84 @@ const giftPackageAssemblyRoutes = require("./gift-package-assembly-routes");
 const giftPackageSaleRoutes = require("./gift-package-sale-routes");
 const stockReservationRoutes = require("./stock-reservation-routes");
 const { createCommunicationRoutes } = require("./communication-routes");
+const { createCommunicationFeatureService } = require("./communication-feature-service");
+const { getMessaging } = require("firebase-admin/messaging");
+const { createNotificationPushService } = require("./notification-push-service");
+const { createNotificationEngine } = require("./notification-engine");
+const { createNotificationRoutes } = require("./notification-routes");
+const { createSharedReminderEngine } = require("./shared-reminder-engine");
+const { createSharedReminderRoutes } = require("./shared-reminder-routes");
+const { createSharedFileEngine } = require("./shared-file-engine");
+const { createSharedFileRoutes } = require("./shared-file-routes");
+
+const notificationPushService = createNotificationPushService({
+  db,
+  messaging: getMessaging(firebaseApp),
+  serverTimestamp: () => FieldValue.serverTimestamp()
+});
+
+const notificationEngine = createNotificationEngine({
+  db,
+  serverTimestamp: () => FieldValue.serverTimestamp(),
+  sendPush: ({ uid, notification }) =>
+    notificationPushService.sendToUser({ uid, notification })
+});
+
+const notificationRoutes = createNotificationRoutes({
+  notificationEngine,
+  pushService: notificationPushService
+});
+const sharedReminderEngine = createSharedReminderEngine({
+  db,
+  serverTimestamp: () => FieldValue.serverTimestamp(),
+  timestampFromDate: date => Timestamp.fromDate(date)
+});
+
+async function resolveReminderManager() {
+  let pageToken;
+  let activeManager = null;
+  do {
+    const page = await adminAuth.listUsers(1000, pageToken || undefined);
+    for (const user of page.users) {
+      if (user.customClaims?.role !== "manager" || user.disabled === true) continue;
+      if (activeManager) return null;
+      activeManager = { uid: user.uid, role: "manager", disabled: user.disabled };
+    }
+    pageToken = page.pageToken;
+  } while (pageToken);
+  return activeManager;
+}
+
+const sharedReminderRoutes = createSharedReminderRoutes({
+  reminderEngine: sharedReminderEngine,
+  ownerUid: String(process.env.YAM_OWNER_UID || "").trim(),
+  resolveManager: resolveReminderManager,
+  activityAudit
+});
+
+const sharedFileEngine = createSharedFileEngine({
+  db,
+  storageBucket,
+  serverTimestamp: () => FieldValue.serverTimestamp()
+});
+
+const sharedFileRoutes = createSharedFileRoutes({
+  fileEngine: sharedFileEngine,
+  ownerUid: String(process.env.YAM_OWNER_UID || "").trim(),
+  resolveManager: resolveReminderManager,
+  activityAudit
+});
+
+const communicationFeatureService = createCommunicationFeatureService({
+  database: db,
+  timestamp: Timestamp,
+  audit: activityAudit
+});
+
 const communicationRoutes = createCommunicationRoutes({
   adminAuth,
-  ownerUid: process.env.YAM_OWNER_UID
+  ownerUid: process.env.YAM_OWNER_UID,
+  featureService: communicationFeatureService
 });
 const { createManagerLocationRouter } = require("./manager-location-routes");
 const { createCommunicationHistoryRouter } = require("./communication-history-routes");
@@ -233,6 +308,9 @@ const centralSecurityRouters = [
   ["gift-package-sales", giftPackageSaleRoutes],
   ["stock-reservations", stockReservationRoutes],
   ["communication", communicationRoutes],
+  ["notifications", notificationRoutes],
+  ["shared-reminders", sharedReminderRoutes],
+  ["shared-files", sharedFileRoutes],
   ["manager-location", managerLocationRoutes],
   ["communication-history", communicationHistoryRoutes]
 ];
@@ -591,6 +669,62 @@ const communicationPolicyOverrides = [
   },
   {
     method: "GET",
+    path: "/api/communication/rooms/:roomId/messages/:messageId/reactions",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/communication/rooms/:roomId/messages/:messageId/reactions",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/communication/rooms/:roomId/search",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/communication/rooms/:roomId/pins",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/communication/rooms/:roomId/messages/:messageId/pin",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/communication/rooms/:roomId/messages/:messageId/read",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/communication/rooms/:roomId/messages/:messageId/read-receipts",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "GET",
     path: "/api/communication/media/:roomId/:messageId",
     permissions: [
       { role: "owner", action: "view" },
@@ -674,6 +808,54 @@ const giftPackageAssemblyPolicyOverrides = [
   }
 ];
 
+const sharedReminderPolicyOverrides = [
+  { method: "GET", path: "/api/shared-reminders", permissions: [
+    { role: "owner", action: "view" }, { role: "manager", action: "view" }
+  ] },
+  { method: "POST", path: "/api/shared-reminders", permissions: [
+    { role: "owner", action: "create" }, { role: "manager", action: "create" }
+  ] },
+  { method: "PATCH", path: "/api/shared-reminders/:id", permissions: [
+    { role: "owner", action: "edit" }, { role: "manager", action: "edit" }
+  ] },
+  { method: "PATCH", path: "/api/shared-reminders/:id/complete", permissions: [
+    { role: "owner", action: "edit" }, { role: "manager", action: "edit" }
+  ] },
+  { method: "DELETE", path: "/api/shared-reminders/:id", permissions: [
+    { role: "owner", action: "delete" }, { role: "manager", action: "delete" }
+  ] },
+  { method: "GET", path: "/api/shared-reminders/:id/history", permissions: [
+    { role: "owner", action: "view" }, { role: "manager", action: "view" }
+  ] }
+];
+
+const notificationPolicyOverrides = [
+  ...["owner", "manager", "employee", "customer"].flatMap(role => [
+    { method: "GET", path: "/api/notifications", permissions: [{ role, action: "view" }] },
+    { method: "GET", path: "/api/notifications/unread-count", permissions: [{ role, action: "view" }] },
+    { method: "GET", path: "/api/notifications/settings", permissions: [{ role, action: "view" }] },
+    { method: "PATCH", path: "/api/notifications/settings", permissions: [{ role, action: "edit" }] },
+    { method: "PATCH", path: "/api/notifications/:id/read", permissions: [{ role, action: "edit" }] },
+    { method: "PATCH", path: "/api/notifications/read-all", permissions: [{ role, action: "edit" }] },
+    { method: "GET", path: "/api/notifications/trash", permissions: [{ role, action: "view" }] },
+    { method: "PATCH", path: "/api/notifications/:id/trash", permissions: [{ role, action: "edit" }] },
+    { method: "PATCH", path: "/api/notifications/:id/restore", permissions: [{ role, action: "edit" }] },
+    { method: "DELETE", path: "/api/notifications/:id/permanent", permissions: [{ role, action: "delete" }] },
+    { method: "POST", path: "/api/notifications/push/register", permissions: [{ role, action: "create" }] },
+    { method: "DELETE", path: "/api/notifications/push/device/:deviceId", permissions: [{ role, action: "delete" }] },
+    { method: "DELETE", path: "/api/notifications/push/devices", permissions: [{ role, action: "delete" }] }
+  ])
+];
+
+const sharedFilePolicyOverrides = [
+  { method: "GET", path: "/api/shared-files", permissions: [{ role: "owner", action: "view" }, { role: "manager", action: "view" }] },
+  { method: "GET", path: "/api/shared-files/history", permissions: [{ role: "owner", action: "view" }, { role: "manager", action: "view" }] },
+  { method: "POST", path: "/api/shared-files", permissions: [{ role: "owner", action: "create" }, { role: "manager", action: "create" }] },
+  { method: "GET", path: "/api/shared-files/:id/download", permissions: [{ role: "owner", action: "view" }, { role: "manager", action: "view" }] },
+  { method: "PATCH", path: "/api/shared-files/:id/rename", permissions: [{ role: "owner", action: "edit" }, { role: "manager", action: "edit" }] },
+  { method: "DELETE", path: "/api/shared-files/:id", permissions: [{ role: "owner", action: "delete" }, { role: "manager", action: "delete" }] }
+];
+
 for (const [moduleName, router] of centralSecurityRouters) {
   if (moduleName === "quote-assistant") {
     centralSecurityRouteCount += registerExpressRouter(
@@ -737,6 +919,21 @@ for (const [moduleName, router] of centralSecurityRouters) {
       router,
       "/api",
       managerLocationPolicyOverrides
+    );
+  } else if (moduleName === "shared-reminders") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName, router, "/api", sharedReminderPolicyOverrides
+    );
+  } else if (moduleName === "shared-files") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName, router, "/api", sharedFilePolicyOverrides
+    );
+  } else if (moduleName === "notifications") {
+    centralSecurityRouteCount += registerExpressRouter(
+      moduleName,
+      router,
+      "/api",
+      notificationPolicyOverrides
     );
   } else if (moduleName === "communication") {
     centralSecurityRouteCount += registerExpressRouter(
@@ -954,6 +1151,9 @@ app.get("/api/security/dashboard-access", (req, res) => {
       ["GET", "/api/communication/rooms"],
       ["GET", "/api/communication/session"],
       ["POST", "/api/communication/rooms/:roomId/messages", "create"]
+    ],
+    notifications: [
+      ["GET", "/api/notifications/unread-count"]
     ]
   };
 
@@ -1176,6 +1376,9 @@ app.use("/api", giftPackageAssemblyRoutes);
 app.use("/api", giftPackageSaleRoutes);
 app.use("/api", stockReservationRoutes);
 app.use("/api", communicationRoutes);
+app.use("/api", notificationRoutes);
+app.use("/api", sharedReminderRoutes);
+app.use("/api", sharedFileRoutes);
 
 const PORT = process.env.PORT || 3000;
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY;
@@ -1638,6 +1841,50 @@ app.use((error, req, res, next) => {
 });
 
 // Ethiopian report closing schedule: Addis Ababa midnight.
+
+let sharedReminderSchedulerRunning = false;
+
+async function runSharedReminderNotifications() {
+  if (sharedReminderSchedulerRunning) return;
+  sharedReminderSchedulerRunning = true;
+
+  try {
+    const ownerUid = String(process.env.YAM_OWNER_UID || "").trim();
+    const manager = await resolveReminderManager();
+
+    if (!ownerUid || !manager?.uid || manager.disabled === true) return;
+
+    const dueReminders = await sharedReminderEngine.listDue();
+
+    for (const reminder of dueReminders) {
+      try {
+        await notificationEngine.createForRecipients({
+          recipientUids: [ownerUid, manager.uid],
+          type: "reminders",
+          title: "የጋራ ማስታወሻ ጊዜው ደርሷል",
+          body: reminder.title,
+          route: "/notifications.html",
+          sourceId: reminder.id,
+          idempotencyKey: "shared-reminder:" + reminder.id + ":due",
+          metadata: { reminderId: reminder.id }
+        });
+
+        await sharedReminderEngine.markNotified(reminder.id);
+      } catch (error) {
+        console.error("[shared-reminders] notification failed:", error.message);
+      }
+    }
+  } catch (error) {
+    console.error("[shared-reminders] scheduler failed:", error.message);
+  } finally {
+    sharedReminderSchedulerRunning = false;
+  }
+}
+
+cron.schedule("* * * * *", runSharedReminderNotifications, {
+  timezone: "Africa/Addis_Ababa"
+});
+
 cron.schedule("0 0 * * *", () => {
   runFinancialReportClose("daily-cron").catch(() => {});
 }, {

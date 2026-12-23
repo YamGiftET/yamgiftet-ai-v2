@@ -770,7 +770,94 @@ body.yam-dashboard-overview-visible #yamManagementAI {
   .yam-pricing-config-card { padding: 16px 13px; gap: 12px; }
 }
 
+
+#yamCommunicationUnreadBadge[hidden] { display:none !important; }
+/* ===== Premium Communication Dashboard Card ===== */
+.yam-communication-card {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  min-height: 142px !important;
+  box-sizing: border-box !important;
+  padding: 22px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 18px !important;
+  text-align: left !important;
+  color: #f8fbff !important;
+  border: 1px solid rgba(103,232,249,.55) !important;
+  border-radius: 22px !important;
+  background: linear-gradient(125deg,#172554,#43308b 52%,#087e8b) !important;
+  box-shadow: 0 12px 30px rgba(23,37,84,.24) !important;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.yam-communication-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 17px 36px rgba(23,37,84,.32) !important;
+}
+.yam-communication-card .yam-app-icon {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 64px !important;
+  width: 64px !important;
+  height: 64px !important;
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 18px !important;
+  background: rgba(255,255,255,.15) !important;
+  color: #fff !important;
+  font-size: 34px !important;
+}
+.yam-communication-card strong {
+  color: #fff !important;
+  font-size: 19px !important;
+  font-weight: 900 !important;
+  line-height: 1.5 !important;
+}
+.yam-communication-card small {
+  color: #dbeafe !important;
+  font-size: 13px !important;
+  line-height: 1.7 !important;
+}
+@media(max-width:480px) {
+  .yam-communication-card {
+    min-height: 120px !important;
+    padding: 17px 14px !important;
+    gap: 13px !important;
+  }
+  .yam-communication-card .yam-app-icon {
+    flex-basis: 52px !important;
+    width: 52px !important;
+    height: 52px !important;
+    font-size: 29px !important;
+  }
+  .yam-communication-card strong { font-size: 16px !important; }
+}
+
 </style>
+
+<style id="yam-notification-badge-style">
+.yam-notification-unread-badge {
+  display: inline-flex;
+  min-width: 23px;
+  height: 23px;
+  margin-left: 7px;
+  padding: 0 6px;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  border-radius: 20px;
+  background: #d92d20;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 2px 7px rgba(217,45,32,.25);
+}
+.yam-notification-unread-badge[hidden] {
+  display: none !important;
+}
+</style>
+
 </head>
 
 <body class="yam-dashboard-closed">
@@ -984,11 +1071,26 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 </button>
 
 
-    <button class="yam-app-card" type="button"
+    <button class="yam-app-card yam-notifications-card" type="button"
+      onclick="window.location.href='notifications.html'">
+      <span class="yam-app-icon">🔔</span>
+      <span>
+        <strong>ማሳወቂያዎች
+          <span id="yamNotificationsUnreadBadge"
+            class="yam-notification-unread-badge"
+            hidden aria-live="polite" aria-label="ያልተነበቡ ማሳወቂያዎች">0</span>
+        </strong><br>
+        <small>አዲስ መልእክቶች • ቀጠሮዎች • ትዕዛዞች • የሥራ ሁኔታዎች</small>
+      </span>
+    </button>
+
+    <button class="yam-app-card yam-communication-card" type="button"
       onclick="window.location.href='communication.html'">
       <span class="yam-app-icon">💬</span>
-      <strong>የውስጥ ግንኙነት</strong>
-      <small>የባለቤትና የሥራ አስኪያጅ ውይይት • የንግድ ውይይቶች</small>
+      <span>
+        <strong>የውስጥ ግንኙነት</strong> <span id="yamCommunicationUnreadBadge" hidden style="display:inline-block;margin-left:8px;padding:3px 9px;border-radius:20px;background:#dc2626;color:#fff;font-size:12px;font-weight:800" aria-live="polite">0</span><br>
+        <small>የባለቤትና የሥራ አስኪያጅ ውይይት • የንግድ ውይይቶች</small>
+      </span>
     </button>
 
 

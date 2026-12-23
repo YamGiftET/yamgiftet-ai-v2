@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123e32">
+  <title>YamGiftET AI — ማሳወቂያዎች</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .nh-page {
+      --nh-green:#124b37; --nh-dark:#0c3328; --nh-soft:#eaf4ee;
+      --nh-line:#e4ebe6; --nh-muted:#74847b; --nh-bg:#f5f8f5;
+      max-width:1500px; margin:auto; padding:clamp(12px,2.5vw,30px);
+      color:#20352b; box-sizing:border-box;
+    }
+    .nh-page * {box-sizing:border-box}
+    .nh-top {
+      display:flex;justify-content:space-between;align-items:center;
+      gap:16px;flex-wrap:wrap;padding:12px 4px 22px;
+      border-bottom:1px solid var(--nh-line);margin-bottom:22px;
+    }
+    .nh-title {font-size:clamp(24px,4vw,34px);font-weight:900;color:var(--nh-dark);margin:0}
+    .nh-subtitle {color:var(--nh-muted);font-size:14px;margin:5px 0 0}
+    .nh-actions {display:flex;gap:9px;flex-wrap:wrap}
+    .nh-btn {
+      border:1px solid var(--nh-line);border-radius:12px;padding:10px 15px;
+      background:white;color:var(--nh-green);font:inherit;font-weight:750;
+      cursor:pointer;transition:.18s;
+    }
+    .nh-btn:hover {transform:translateY(-1px);box-shadow:0 5px 16px #123e3215}
+    .nh-primary {background:var(--nh-green);color:white;border-color:var(--nh-green)}
+    .nh-danger {color:#b42332;border-color:#f0cbd0;background:#fff8f8}
+    .nh-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:20px}
+    .nh-stat {background:white;border:1px solid var(--nh-line);border-radius:17px;padding:17px 19px}
+    .nh-stat small {color:var(--nh-muted);font-weight:700}
+    .nh-stat strong {display:block;font-size:27px;margin-top:4px;color:var(--nh-dark)}
+    .nh-layout {display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}
+    .nh-panel {background:white;border:1px solid var(--nh-line);border-radius:19px;padding:clamp(13px,2vw,22px);box-shadow:0 5px 24px #183b2910}
+    .nh-tabs {display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+    .nh-tab {border:1px solid var(--nh-line);background:#f8faf8;color:#52645a;border-radius:11px;padding:10px 15px;font:inherit;font-weight:800;cursor:pointer}
+    .nh-tab.active {background:var(--nh-green);border-color:var(--nh-green);color:white}
+    .nh-toolbar {display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+    .nh-search,.nh-select {min-height:43px;border:1px solid var(--nh-line);border-radius:11px;padding:9px 12px;font:inherit;background:white;color:#26392f}
+    .nh-search {flex:1;min-width:180px}
+    .nh-select {min-width:145px}
+    .nh-list {display:grid;gap:13px}
+    .nh-card {border:1px solid var(--nh-line);border-left:5px solid var(--nh-color,#27845c);border-radius:15px;background:#fff;overflow:hidden}
+    .nh-card.unread {background:#fbfefb;box-shadow:0 3px 13px #174a3010}
+    .nh-card-main {display:flex;gap:13px;padding:16px;align-items:flex-start}
+    .nh-icon {width:43px;height:43px;flex:0 0 43px;border-radius:13px;background:var(--nh-tint,#eaf4ee);display:grid;place-items:center;font-size:21px}
+    .nh-content {min-width:0;flex:1}
+    .nh-card-head {display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+    .nh-card h3 {font-size:16px;margin:0;color:#1d3529;font-weight:850}
+    .nh-body {font-size:14px;color:#52645a;margin:6px 0 0;overflow-wrap:anywhere}
+    .nh-meta {display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:10px;color:#7b8981;font-size:12px}
+    .nh-pill {border-radius:30px;padding:3px 9px;background:#eef4ef;color:#526b5a;font-weight:750}
+    .nh-unread {background:#e8f4eb;color:#167047}
+    .nh-dot {width:8px;height:8px;border-radius:50%;background:#1b9b61;display:inline-block}
+    .nh-card-actions {display:flex;gap:7px;flex-wrap:wrap;padding:0 16px 14px 72px}
+    .nh-card-actions .nh-btn {padding:7px 10px;font-size:12px}
+    .nh-empty {text-align:center;padding:48px 15px;color:var(--nh-muted)}
+    .nh-empty span {font-size:36px;display:block;margin-bottom:10px}
+    .nh-empty strong {display:block;color:#344b3d;font-size:17px}
+    .nh-side h2,.nh-section-title {font-size:17px;color:var(--nh-dark);margin:0 0 14px;font-weight:850}
+    .nh-side {display:grid;gap:16px}
+    .nh-setting {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #edf1ed;font-size:13px}
+    .nh-setting:last-child {border-bottom:0}
+    .nh-setting input {width:18px;height:18px;accent-color:var(--nh-green)}
+    .nh-setting label {font-weight:700}
+    .nh-mute {display:flex;gap:7px;flex-wrap:wrap}
+    .nh-mute button {flex:1;min-width:70px;font-size:12px;padding:8px 6px}
+    .nh-status {margin:0 0 14px;padding:11px 14px;border-radius:11px;background:#edf6ef;color:#28613e;font-size:13px}
+    .nh-status.error {background:#fff0f0;color:#a52b35}
+    .nh-hidden {display:none!important}
+    .nh-detail {padding:0 16px 15px 72px;color:#52645a;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+    .nh-loading {padding:35px;text-align:center;color:var(--nh-muted)}
+    @media(max-width:900px){.nh-layout{grid-template-columns:1fr}.nh-side{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}}
+    @media(max-width:520px){.nh-stats{gap:8px}.nh-stat{padding:12px}.nh-stat strong{font-size:22px}.nh-stat small{font-size:11px}.nh-card-main{padding:12px}.nh-card-actions{padding-left:12px}.nh-detail{padding-left:12px}.nh-top{align-items:flex-start}}
+
+    .sr-panel{margin:20px 0;padding:20px}
+    .sr-panel>p{color:#718096;font-size:13px}
+    .sr-form{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:18px 0}
+    .sr-form label{display:grid;gap:7px;font-size:13px}
+    .sr-form label:nth-child(2){grid-column:1/-1}
+    .sr-form input,.sr-form textarea{width:100%;padding:10px;border:1px solid #ccd7e2;border-radius:8px;font:inherit}
+    .sr-list-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .sr-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+    .sr-card{padding:14px;border:1px solid #dce4ed;border-radius:12px;background:#fff}
+    .sr-card.done{background:#f0f8f2}
+    .sr-card h3{margin:0 0 8px;font-size:16px}
+    .sr-due,.sr-state{font-size:12px;color:#66788a}
+    .sr-description{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+    .sr-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+    .sr-actions button{padding:7px 9px;border:1px solid #d5dfe8;border-radius:7px;background:#f7f9fb}
+    .sr-actions .sr-delete{color:#a33b2a}
+    .sr-history{padding:9px;background:#f3f6fa;border-radius:8px;font-size:12px}
+    .sr-status:not(:empty){padding:10px;margin:10px 0;background:#e8f5ed;border-radius:8px}
+    .sr-status.error{background:#fff0ed;color:#a33b2a}
+    .sr-empty{padding:20px;text-align:center;color:#718096}
+    @media(max-width:600px){.sr-form{grid-template-columns:1fr}.sr-form label:nth-child(2){grid-column:auto}}
+  </style>
+</head>
+<body>
+<main class="nh-page">
+  <header class="nh-top">
+    <div>
+      <h1 class="nh-title">🔔 ማሳወቂያዎች</h1>
+      <p class="nh-subtitle">የትዕዛዝ፣ የቀጠሮ፣ የሥራ እና የስርዓት ማሳወቂያዎችዎ</p>
+    </div>
+    <div class="nh-actions">
+      <button class="nh-btn" id="nhRefresh">↻ አድስ</button>
+      <button class="nh-btn" id="nhMarkAll">✓ ሁሉንም አንብብ</button>
+      <button class="nh-btn nh-primary" onclick="location.href='dashboard.html'">← ዳሽቦርድ</button>
+    </div>
+  </header>
+
+  <div id="nhStatus" class="nh-status nh-hidden" role="status"></div>
+
+  <section class="nh-stats">
+    <div class="nh-stat"><small>ጠቅላላ ማሳወቂያዎች</small><strong id="nhTotal">—</strong></div>
+    <div class="nh-stat"><small>ያልተነበቡ</small><strong id="nhUnread">—</strong></div>
+    <div class="nh-stat"><small>በቆሻሻ መጣያ</small><strong id="nhTrashCount">—</strong></div>
+  </section>
+
+
+  <section class="nh-panel sr-panel">
+    <h2>🗓️ የጋራ ማስታወሻ</h2>
+    <p>Owner እና Manager በጋራ የሚያዩትና የሚያስተዳድሩት</p>
+    <div id="srStatus" class="sr-status" role="status"></div>
+    <form id="srForm" class="sr-form">
+      <label>የማስታወሻ ርዕስ
+        <input id="srTitle" maxlength="180" required>
+      </label>
+      <label>የሥራ ዝርዝር / ቅደም ተከተል
+        <textarea id="srDescription" rows="3" maxlength="4000"></textarea>
+      </label>
+      <label>የሚፈጸምበት ቀንና ሰዓት
+        <input id="srDueAt" type="datetime-local" required>
+      </label>
+      <button class="nh-btn nh-primary" type="submit">＋ ማስታወሻ መዝግብ</button>
+    </form>
+    <div class="sr-list-head">
+      <h3>የጋራ የሥራ ዝርዝር</h3>
+      <button class="nh-btn" id="srRefresh" type="button">↻ አድስ</button>
+    </div>
+    <div id="srList" class="sr-list"></div>
+  </section>
+  <div class="nh-layout">
+    <section class="nh-panel">
+      <div class="nh-tabs" role="tablist">
+        <button class="nh-tab active" data-tab="all">ሁሉም</button>
+        <button class="nh-tab" data-tab="unread">ያልተነበቡ</button>
+        <button class="nh-tab" data-tab="trash">🗑 ቆሻሻ መጣያ</button>
+      </div>
+      <div class="nh-toolbar">
+        <input class="nh-search" id="nhSearch" type="search" placeholder="🔎 በርዕስ ወይም በዝርዝር ፈልግ…">
+        <select class="nh-select" id="nhType">
+          <option value="">ሁሉም ዓይነቶች</option>
+          <option value="communication">ግንኙነት</option>
+          <option value="calls">ጥሪዎች</option>
+          <option value="appointments">ቀጠሮዎች</option>
+          <option value="tasks">ሥራዎች</option>
+          <option value="orders">ትዕዛዞች</option>
+          <option value="payments">ክፍያዎች</option>
+          <option value="inventory">እቃ ክምችት</option>
+          <option value="reminders">ማስታወሻዎች</option>
+          <option value="system">ስርዓት</option>
+        </select>
+      </div>
+      <div id="nhList" class="nh-list"><div class="nh-loading">ማሳወቂያዎች እየተጫኑ ነው…</div></div>
+    </section>
+
+    <aside class="nh-side">
+      <section class="nh-panel">
+        <h2>⚙️ የማሳወቂያ ቅንብሮች</h2>
+        <div class="nh-setting"><label for="nhEnabled">ማሳወቂያዎችን አንቃ</label><input id="nhEnabled" type="checkbox"></div>
+        <div class="nh-setting"><label for="nhSound">የድምፅ ማሳወቂያ</label><input id="nhSound" type="checkbox"></div>
+        <h3 class="nh-section-title" style="margin-top:17px">የማሳወቂያ ምድቦች</h3>
+        <div id="nhTypes"></div>
+        <h3 class="nh-section-title" style="margin-top:17px">ለጊዜው ዝም አድርግ</h3>
+        <div class="nh-mute">
+          <button class="nh-btn" data-mute="3600000">1 ሰዓት</button>
+          <button class="nh-btn" data-mute="28800000">8 ሰዓት</button>
+          <button class="nh-btn" data-mute="86400000">24 ሰዓት</button>
+          <button class="nh-btn" data-mute="0">አቁም</button>
+        </div>
+        <p id="nhMuteStatus" class="nh-subtitle" style="margin-top:10px"></p>
+        <button id="nhEnablePush" class="nh-btn" type="button"
+          style="width:100%;margin-top:16px">🔔 Push አንቃ</button>
+        <p id="nhPushStatus" class="nh-subtitle" aria-live="polite"></p>
+        <button id="nhSaveSettings" class="nh-btn nh-primary" style="width:100%;margin-top:16px">ቅንብሮችን አስቀምጥ</button>
+      </section>
+      <section class="nh-panel">
+        <h2>📅 የቀን አቀራረብ</h2>
+        <p class="nh-subtitle">ቀንና ሰዓት በኢትዮጵያ ሰዓት ክልል (Africa/Addis_Ababa) እና በኢትዮጵያ የቀን አቆጣጠር ይታያሉ።</p>
+      </section>
+    </aside>
+  </div>
+</main>
+<script src="js/auth-guard.js"></script>
+<script src="js/notifications.js"></script>
+<script src="js/shared-reminders.js"></script>
+<script type="module" src="js/notification-push.js"></script>
+</body>
+</html>

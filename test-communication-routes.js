@@ -229,10 +229,11 @@ for (const role of ["employee", "customer"]) {
 }
 
 
-function makeTestRouter(listUsers, ownerUid = "trusted-owner") {
+function makeTestRouter(listUsers, ownerUid = "trusted-owner", featureService) {
     return createCommunicationRoutes({
         adminAuth: { listUsers },
-        ownerUid
+        ownerUid,
+        featureService
     });
 }
 
@@ -317,3 +318,115 @@ test("Untrusted Owner UID is denied", async () => {
     assert.equal(result.status, 403);
     assert.equal(result.body.error, "COMMUNICATION_PRIVATE_IDENTITY_NOT_ALLOWED");
 });
+
+
+test("Owner can mark a message as read and receive receipt list", async () => {
+    const calls = [];
+    const featureService = {
+        markRead: async args => {
+            calls.push(["markRead", args]);
+            return { messageId: "message-1", alreadyRead: false };
+        },
+        listReadReceipts: async args => {
+            calls.push(["listReadReceipts", args]);
+            return {
+                messageId: "message-1",
+                receipts: [{
+                    uid: "trusted-owner",
+                    role: "owner",
+                    readAt: "2026-12-23T10:00:00.000Z"
+                }]
+            };
+        }
+    };
+
+    const testRouter = makeTestRouter(
+        async () => ({ users: [] }),
+        "trusted-owner",
+        featureService
+    );
+
+    const result = await requestCommunication(
+        "owner",
+        "/api/communication/rooms/sales/messages/message-1/read",
+        { method: "POST", uid: "trusted-owner", router: testRouter }
+    );
+
+    assert.equal(result.status, 200);
+    assert.equal(result.body.success, true);
+    assert.equal(result.body.messageId, "message-1");
+    assert.equal(result.body.alreadyRead, false);
+    assert.equal(result.body.receipts.length, 1);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0][0], "markRead");
+    assert.equal(calls[1][0], "listReadReceipts");
+});
+
+test("Manager can list message read receipts", async () => {
+    const featureService = {
+        listReadReceipts: async args => ({
+            messageId: args.messageId,
+            receipts: [{
+                uid: "trusted-manager",
+                role: "manager",
+                readAt: "2026-12-23T10:00:00.000Z"
+            }]
+        })
+    };
+
+    const testRouter = makeTestRouter(
+        async () => ({ users: [] }),
+        "trusted-owner",
+        featureService
+    );
+
+    const result = await requestCommunication(
+        "manager",
+        "/api/communication/rooms/sales/messages/message-1/read-receipts",
+        { method: "GET", uid: "trusted-manager", router: testRouter }
+    );
+
+    assert.equal(result.status, 200);
+    assert.equal(result.body.success, true);
+    assert.equal(result.body.messageId, "message-1");
+    assert.equal(result.body.receipts[0].uid, "trusted-manager");
+});
+
+for (const role of ["employee", "customer"]) {
+    test(`${role} cannot mark messages as read or view read receipts`, async () => {
+        let serviceCalled = false;
+        const featureService = {
+            markRead: async () => {
+                serviceCalled = true;
+                throw new Error("Service must not be called");
+            },
+            listReadReceipts: async () => {
+                serviceCalled = true;
+                throw new Error("Service must not be called");
+            }
+        };
+
+        const testRouter = makeTestRouter(
+            async () => ({ users: [] }),
+            "trusted-owner",
+            featureService
+        );
+
+        const postResult = await requestCommunication(
+            role,
+            "/api/communication/rooms/sales/messages/message-1/read",
+            { method: "POST", router: testRouter }
+        );
+        const getResult = await requestCommunication(
+            role,
+            "/api/communication/rooms/sales/messages/message-1/read-receipts",
+            { method: "GET", router: testRouter }
+        );
+
+        assert.equal(postResult.status, 403);
+        assert.equal(postResult.body.error, "COMMUNICATION_ACCESS_DENIED");
+        assert.equal(getResult.status, 403);
+        assert.equal(getResult.body.error, "COMMUNICATION_ACCESS_DENIED");
+        assert.equal(serviceCalled, false);
+    });
+}

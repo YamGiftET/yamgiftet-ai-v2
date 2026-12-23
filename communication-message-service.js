@@ -98,7 +98,7 @@ function createCommunicationMessageService(options = {}) {
         };
     }
 
-    async function sendMessage({ actor, roomId, text, attachment = null } = {}) {
+    async function sendMessage({ actor, roomId, text, attachment = null, replyTo = null } = {}) {
         validateActor(actor);
         validateRoomId(roomId);
 
@@ -127,6 +127,12 @@ function createCommunicationMessageService(options = {}) {
             throw new Error("COMMUNICATION_MESSAGE_INVALID");
         }
 
+        if (replyTo !== null &&
+            (typeof replyTo !== "string" ||
+             !/^[A-Za-z0-9_-]{1,150}$/.test(replyTo))) {
+            throw new Error("COMMUNICATION_REPLY_INVALID");
+        }
+
         const roomRef = getRoomReference(roomId);
         const messagesRef = roomRef.collection("messages");
         const messageRef = messagesRef.doc();
@@ -134,10 +140,38 @@ function createCommunicationMessageService(options = {}) {
         return database.runTransaction(async transaction => {
             const room = await verifyRoom(transaction, roomId);
 
+            let replySnapshot = null;
+
+            if (replyTo !== null) {
+                const targetRef = messagesRef.doc(replyTo);
+                const target = await transaction.get(targetRef);
+
+                if (!target.exists) {
+                    throw new Error("COMMUNICATION_REPLY_TARGET_NOT_FOUND");
+                }
+
+                const targetData = target.data() || {};
+                const targetText = typeof targetData.text === "string"
+                    ? targetData.text
+                    : "";
+
+                replySnapshot = {
+                    messageId: replyTo,
+                    text: targetText.slice(0, 200),
+                    senderUid: targetData.senderUid || null,
+                    senderRole: targetData.senderRole || null,
+                    ...(targetData.attachment &&
+                        typeof targetData.attachment.originalName === "string"
+                        ? { attachmentName: targetData.attachment.originalName.slice(0, 255) }
+                        : {})
+                };
+            }
+
             const message = {
                 roomId,
                 text: messageText,
                 ...(attachment ? { attachment } : {}),
+                ...(replySnapshot ? { replyTo: replySnapshot } : {}),
                 senderUid: actor.uid,
                 senderRole: actor.role,
                 createdAt: timestamp.now()
@@ -165,6 +199,7 @@ function createCommunicationMessageService(options = {}) {
                 roomName: room.name,
                 text: messageText,
                 attachment: attachment || null,
+                replyTo: replySnapshot,
                 senderUid: actor.uid,
                 senderRole: actor.role,
                 createdAt: message.createdAt
@@ -242,6 +277,7 @@ function createCommunicationMessageService(options = {}) {
                 roomId,
                 text: data.text || "",
                 attachment: data.attachment || null,
+                replyTo: data.replyTo || null,
                 senderUid: data.senderUid,
                 senderRole: data.senderRole,
                 createdAt:

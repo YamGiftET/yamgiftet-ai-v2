@@ -43,7 +43,12 @@ const routeDefinitions = [
   ["POST", "/communication/rooms"],
   ["GET", "/communication/rooms/:roomId/messages"],
   ["POST", "/communication/rooms/:roomId/messages"],
-    ["POST", "/communication/rooms/:roomId/assign"]
+  ["GET", "/communication/rooms/:roomId/search"],
+  ["GET", "/communication/rooms/:roomId/pins"],
+  ["POST", "/communication/rooms/:roomId/messages/:messageId/pin"],
+  ["POST", "/communication/rooms/:roomId/messages/:messageId/read"],
+  ["GET", "/communication/rooms/:roomId/messages/:messageId/read-receipts"],
+  ["POST", "/communication/rooms/:roomId/assign"]
 ];
 
 const router = {
@@ -93,6 +98,46 @@ const overrides = [
     permissions: [
       { role: "owner", action: "create" },
       { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/communication/rooms/:roomId/search",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/communication/rooms/:roomId/pins",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/communication/rooms/:roomId/messages/:messageId/pin",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/communication/rooms/:roomId/messages/:messageId/read",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "GET",
+    path: "/api/communication/rooms/:roomId/messages/:messageId/read-receipts",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
     ]
   },
   {
@@ -167,6 +212,54 @@ test("Manager can view and send messages", async () => {
   );
 });
 
+test("Owner and Manager can search room messages", async () => {
+  for (const role of ["owner", "manager"]) {
+    assert.equal(
+      (await request("GET", "/api/communication/rooms/sales/search?q=hello", role)).nextCalled,
+      true
+    );
+  }
+});
+
+test("Owner and Manager can view and update pinned messages", async () => {
+  for (const role of ["owner", "manager"]) {
+    assert.equal(
+      (await request("GET", "/api/communication/rooms/sales/pins", role)).nextCalled,
+      true
+    );
+    assert.equal(
+      (await request(
+        "POST",
+        "/api/communication/rooms/sales/messages/message-1/pin",
+        role
+      )).nextCalled,
+      true
+    );
+  }
+});
+
+
+test("Owner and Manager can mark messages as read and view read receipts", async () => {
+  for (const role of ["owner", "manager"]) {
+    assert.equal(
+      (await request(
+        "POST",
+        "/api/communication/rooms/sales/messages/message-1/read",
+        role
+      )).nextCalled,
+      true
+    );
+    assert.equal(
+      (await request(
+        "GET",
+        "/api/communication/rooms/sales/messages/message-1/read-receipts",
+        role
+      )).nextCalled,
+      true
+    );
+  }
+});
+
 test("Manager cannot create shared rooms", async () => {
   const result = await request("POST", "/api/communication/rooms", "manager");
   assert.equal(result.statusCode, 403);
@@ -188,6 +281,13 @@ for (const role of ["employee", "customer"]) {
       ["POST", "/api/communication/rooms"],
       ["GET", "/api/communication/rooms/sales/messages"],
       ["POST", "/api/communication/rooms/sales/messages"]
+      ,["GET", "/api/communication/rooms/sales/messages/message-1/reactions"]
+      ,["POST", "/api/communication/rooms/sales/messages/message-1/reactions"]
+      ,["GET", "/api/communication/rooms/sales/pins"]
+      ,["POST", "/api/communication/rooms/sales/messages/message-1/pin"]
+      ,["GET", "/api/communication/rooms/sales/search?q=hello"]
+      ,["POST", "/api/communication/rooms/sales/messages/message-1/read"]
+      ,["GET", "/api/communication/rooms/sales/messages/message-1/read-receipts"]
     ]) {
       const result = await request(method, path, role);
       assert.equal(result.statusCode, 403);

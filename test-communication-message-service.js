@@ -111,6 +111,71 @@ function makeHarness(count = 125) {
     return { service };
 }
 
+
+function makeSendHarness(seed = {}) {
+    const store = new Map(Object.entries(seed));
+    let nextId = 0;
+
+    function makeRef(path) {
+        return {
+            path,
+            id: path.split("/").pop(),
+            collection(name) {
+                return makeCollection(path + "/" + name);
+            }
+        };
+    }
+
+    function makeCollection(path) {
+        return {
+            doc(id) {
+                return makeRef(path + "/" + (id || `new_message_${++nextId}`));
+            }
+        };
+    }
+
+    const database = {
+        collection(name) {
+            assert.equal(name, COLLECTION);
+            return makeCollection(name);
+        },
+        async runTransaction(callback) {
+            const writes = [];
+            const transaction = {
+                async get(ref) {
+                    const data = store.get(ref.path);
+                    return {
+                        id: ref.id,
+                        exists: Boolean(data),
+                        data: () => data
+                    };
+                },
+                create(ref, data) {
+                    writes.push([ref.path, data, true]);
+                }
+            };
+
+            const result = await callback(transaction);
+
+            for (const [path, data, createOnly] of writes) {
+                if (createOnly && store.has(path)) {
+                    throw new Error("DOCUMENT_ALREADY_EXISTS");
+                }
+                store.set(path, data);
+            }
+            return result;
+        }
+    };
+
+    const service = createCommunicationMessageService({
+        database,
+        timestamp: { now: () => new Date("2026-12-23T10:00:00.000Z") },
+        audit: { writeInTransaction() {} }
+    });
+
+    return { service, store };
+}
+
 const actor = {
     uid: "owner-1",
     role: "owner"
@@ -202,4 +267,100 @@ test("rejects page limits above 50", async () => {
         }),
         { message: "COMMUNICATION_MESSAGE_LIMIT_INVALID" }
     );
+});
+
+
+test("sendMessage saves a server-created reply snapshot", async () => {
+    const targetPath = `${COLLECTION}/sales/messages/original_1`;
+    const { service, store } = makeSendHarness({
+        [targetPath]: {
+            text: "Original message",
+            senderUid: "manager-1",
+            senderRole: "manager",
+            createdAt: new Date("2026-12-23T09:00:00.000Z")
+        }
+    });
+
+    const sent = await service.sendMessage({
+        actor,
+        roomId: "sales",
+        text: "My reply",
+        replyTo: "original_1"
+    });
+
+    assert.deepEqual(sent.replyTo, {
+        messageId: "original_1",
+        text: "Original message",
+        senderUid: "manager-1",
+        senderRole: "manager"
+    });
+
+    const saved = store.get(`${COLLECTION}/sales/messages/${sent.id}`);
+    assert.deepEqual(saved.replyTo, sent.replyTo);
+});
+
+test("sendMessage rejects a reply target that does not exist", async () => {
+    const { service } = makeSendHarness();
+
+    await assert.rejects(
+        service.sendMessage({
+            actor,
+            roomId: "sales",
+            text: "Reply",
+            replyTo: "missing_message"
+        }),
+        { message: "COMMUNICATION_REPLY_TARGET_NOT_FOUND" }
+    );
+});
+
+test("sendMessage cannot reply to a message in another room", async () => {
+    const { service, store } = makeSendHarness({
+        [`${COLLECTION}/stock/messages/stock_message`]: {
+            text: "Stock room message",
+            senderUid: "manager-1",
+            senderRole: "manager"
+        }
+    });
+
+    await assert.rejects(
+        service.sendMessage({
+            actor,
+            roomId: "sales",
+            text: "Cross-room reply",
+            replyTo: "stock_message"
+        }),
+        { message: "COMMUNICATION_REPLY_TARGET_NOT_FOUND" }
+    );
+
+    assert.equal(store.has(`${COLLECTION}/sales/messages/new_message_1`), false);
+});
+
+test("sendMessage rejects a malformed reply target ID", async () => {
+    const { service } = makeSendHarness();
+
+    await assert.rejects(
+        service.sendMessage({
+            actor,
+            roomId: "sales",
+            text: "Reply",
+            replyTo: "invalid/message"
+        }),
+        { message: "COMMUNICATION_REPLY_INVALID" }
+    );
+});
+
+test("sendMessage without reply remains compatible", async () => {
+    const { service, store } = makeSendHarness();
+
+    const sent = await service.sendMessage({
+        actor,
+        roomId: "sales",
+        text: "Normal message"
+    });
+
+    assert.equal(sent.text, "Normal message");
+    assert.equal(sent.replyTo, null);
+
+    const saved = store.get(`${COLLECTION}/sales/messages/${sent.id}`);
+    assert.equal(saved.replyTo, undefined);
 });
