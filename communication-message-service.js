@@ -1,18 +1,13 @@
 "use strict";
 
 const {
-    db,
-    Timestamp
-} = require("./firebase");
-
-const {
     createActivityAudit
 } = require("./activity-audit");
 
 const {
     COLLECTION,
     DEFAULT_ROOMS
-} = require("./communication-service");
+} = require("./communication-constants");
 
 const MAX_MESSAGE_LENGTH = 4000;
 const MAX_PAGE_SIZE = 50;
@@ -50,11 +45,12 @@ function validateMessageText(text) {
     return text.trim();
 }
 
-function createCommunicationMessageService({
-    database = db,
-    timestamp = Timestamp,
-    audit = createActivityAudit({ db: database })
-} = {}) {
+function createCommunicationMessageService(options = {}) {
+    const needsFirebase = !options.database || !options.timestamp;
+    const firebase = needsFirebase ? require("./firebase") : {};
+    const database = options.database || firebase.db;
+    const timestamp = options.timestamp || firebase.Timestamp;
+    const audit = options.audit || createActivityAudit({ db: database });
     if (!database || typeof database.collection !== "function") {
         throw new Error("COMMUNICATION_DATABASE_REQUIRED");
     }
@@ -272,16 +268,25 @@ function createCommunicationMessageService({
     };
 }
 
-const defaultService = createCommunicationMessageService({
-    database: db,
-    timestamp: Timestamp,
-    audit: createActivityAudit({ db })
-});
+let defaultService;
+
+function getDefaultService() {
+    if (!defaultService) {
+        const firebase = require("./firebase");
+        defaultService = createCommunicationMessageService({
+            database: firebase.db,
+            timestamp: firebase.Timestamp,
+            audit: createActivityAudit({ db: firebase.db })
+        });
+    }
+
+    return defaultService;
+}
 
 module.exports = {
     MAX_MESSAGE_LENGTH,
     MAX_PAGE_SIZE,
     createCommunicationMessageService,
-    sendMessage: defaultService.sendMessage,
-    listMessages: defaultService.listMessages
+    sendMessage: (...args) => getDefaultService().sendMessage(...args),
+    listMessages: (...args) => getDefaultService().listMessages(...args)
 };

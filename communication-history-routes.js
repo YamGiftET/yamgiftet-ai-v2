@@ -1,7 +1,9 @@
 "use strict";
 
 const express = require("express");
-const { moveToUniversalTrash } = require("./trash-helper");
+function moveToUniversalTrash(args) {
+  return require("./trash-helper").moveToUniversalTrash(args);
+}
 
 function createCommunicationHistoryRouter({
   db,

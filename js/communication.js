@@ -2,7 +2,7 @@
 
 (function () {
   const API = "/api/communication";
-  const PAGE_SIZE = 50;
+  const PAGE_SIZE = 10;
 
   const $ = id => document.getElementById(id);
   const roomList = $("commRoomList");
@@ -103,16 +103,31 @@
     const empty = messagesBox.querySelector(".comm-empty");
     if (empty) empty.remove();
 
-    const nearBottom =
-      messagesBox.scrollHeight - messagesBox.scrollTop -
-      messagesBox.clientHeight < 100;
+    const previousHeight = messagesBox.scrollHeight;
+    const previousTop = messagesBox.scrollTop;
+    const wasAtTop = previousTop < 80;
 
     const article = makeMessage(message);
     article.dataset.messageId = message.id;
     article.dataset.realtime = "true";
-    messagesBox.appendChild(article);
+    messagesBox.insertBefore(article, messagesBox.firstChild);
 
-    if (nearBottom) messagesBox.scrollTop = messagesBox.scrollHeight;
+    const visibleMessages = messagesBox.querySelectorAll(".comm-message");
+    for (let i = visibleMessages.length - 1; i >= 10; i--) {
+      visibleMessages[i].remove();
+    }
+
+    if (wasAtTop) {
+      messagesBox.scrollTop = 0;
+    } else {
+      messagesBox.scrollTop =
+        previousTop + messagesBox.scrollHeight - previousHeight;
+    }
+
+    // Keep the Owner's 50-message History view current.
+    if (currentRole === "owner") {
+      void loadMessageHistory();
+    }
   }
 
   function flushPendingRealtimeMessages() {
@@ -314,19 +329,28 @@
     createButton.hidden = currentRole !== "owner";
   }
 
-  function formatDate(value) {
-    if (!value) return "ጊዜ አልተገለጸም";
+  function formatCommunicationDate(value, missingLabel, invalidLabel) {
+    if (!value) return missingLabel;
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "ጊዜ አልተገለጸም";
+    if (Number.isNaN(date.getTime())) return invalidLabel;
 
-    try {
-      return new Intl.DateTimeFormat("am-ET", {
-        dateStyle: "medium",
-        timeStyle: "short"
-      }).format(date);
-    } catch (_) {
-      return date.toLocaleString();
-    }
+    return new Intl.DateTimeFormat("am-ET-u-ca-ethiopic", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hourCycle: "h12",
+      timeZone: "Africa/Addis_Ababa"
+    }).format(date);
+  }
+
+  function formatDate(value) {
+    return formatCommunicationDate(
+      value,
+      "ጊዜ አልተገለጸም",
+      "ጊዜ አልተገለጸም"
+    );
   }
 
   function roleLabel(role) {
@@ -338,6 +362,11 @@
   function makeMessage(message) {
     const article = document.createElement("article");
     article.className = "comm-message";
+    if (message.senderRole === "owner") {
+      article.classList.add("comm-message-owner");
+    } else if (message.senderRole === "manager") {
+      article.classList.add("comm-message-manager");
+    }
     if (typeof message.id === "string") article.dataset.messageId = message.id;
 
     const meta = document.createElement("div");
@@ -402,73 +431,50 @@
     messagesBox.replaceChildren(empty);
   }
 
-  async function loadMessages(options) {
+  async function loadMessages() {
     if (!activeRoom || loadingMessages) return;
-    const older = Boolean(options && options.older);
+
     const requestVersion = roomRequestVersion;
-    if (loadingMessages) return;
     loadingMessages = true;
 
-    const previousHeight = messagesBox.scrollHeight;
-    const previousTop = messagesBox.scrollTop;
-
     try {
-      let path = "/rooms/" + encodeURIComponent(activeRoom.id) + "/messages?limit=" + PAGE_SIZE;
-      if (older && nextCursor) {
-        path += "&before=" + encodeURIComponent(nextCursor);
-      }
+      const path = "/rooms/" + encodeURIComponent(activeRoom.id) +
+        "/messages?limit=" + PAGE_SIZE;
 
       const data = await apiRequest(path);
       if (requestVersion !== roomRequestVersion) return;
-      const items = Array.isArray(data.messages) ? data.messages.slice().reverse() : [];
 
-      if (older) {
-        const fragment = document.createDocumentFragment();
-        items.forEach(message => fragment.appendChild(makeMessage(message)));
-        const loadButton = $("commLoadOlder");
-        if (loadButton) loadButton.remove();
-        messagesBox.insertBefore(fragment, messagesBox.firstChild);
-        messagesBox.scrollTop = messagesBox.scrollHeight - previousHeight + previousTop;
-      } else {
-        messagesBox.replaceChildren();
-        items.forEach(message => messagesBox.appendChild(makeMessage(message)));
+      const items = Array.isArray(data.messages) ?
+        data.messages.slice(0, PAGE_SIZE) : [];
+
+      messagesBox.replaceChildren();
+      items.forEach(message => {
+        messagesBox.appendChild(makeMessage(message));
+      });
+
+      // The main chat is a rolling 10-message window.
+      // Older messages remain stored and are available in History.
+      nextCursor = null;
+      hasMore = false;
+      const loadButton = $("commLoadOlder");
+      if (loadButton) loadButton.remove();
+
+      if (!items.length) {
+        showEmpty("በዚህ ክፍል ውስጥ ገና መልዕክት የለም።");
       }
 
-      nextCursor = data.nextCursor || null;
-      hasMore = Boolean(data.hasMore);
-      updateOlderButton();
-
-      if (!older) {
-        if (!items.length) showEmpty("በዚህ ክፍል ውስጥ ገና መልዕክት የለም።");
-        messagesBox.scrollTop = messagesBox.scrollHeight;
-      }
-
+      messagesBox.scrollTop = 0;
       setStatus("ውይይቱ ተጭኗል።");
     } catch (error) {
       if (requestVersion === roomRequestVersion) {
         setStatus(displayError(error), true);
-        if (!older) showEmpty("መልዕክቶችን መጫን አልተቻለም።");
+        showEmpty("መልዕክቶችን መጫን አልተቻለም።");
       }
     } finally {
       if (requestVersion === roomRequestVersion) {
         loadingMessages = false;
         flushPendingRealtimeMessages();
       }
-    }
-  }
-
-  function updateOlderButton() {
-    const existing = $("commLoadOlder");
-    if (existing) existing.remove();
-
-    if (hasMore && nextCursor) {
-      const button = document.createElement("button");
-      button.id = "commLoadOlder";
-      button.type = "button";
-      button.className = "comm-btn comm-btn-light comm-load-older";
-      button.textContent = "የቀድሞ መልዕክቶችን ጫን";
-      button.addEventListener("click", () => loadMessages({ older: true }));
-      messagesBox.insertBefore(button, messagesBox.firstChild);
     }
   }
 
@@ -498,9 +504,11 @@
 
 
   function callHistoryDate(value) {
-    if (!value) return "ጊዜ አልተመዘገበም";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "ያልታወቀ ጊዜ" : date.toLocaleString();
+    return formatCommunicationDate(
+      value,
+      "ጊዜ አልተመዘገበም",
+      "ያልታወቀ ጊዜ"
+    );
   }
 
   function callHistoryDuration(value) {
@@ -582,9 +590,11 @@
   }
 
   function messageHistoryDate(value) {
-    if (!value) return "ጊዜ አልተመዘገበም";
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? "ያልታወቀ ጊዜ" : date.toLocaleString();
+    return formatCommunicationDate(
+      value,
+      "ጊዜ አልተመዘገበም",
+      "ያልታወቀ ጊዜ"
+    );
   }
 
   async function loadMessageHistory() {
@@ -928,6 +938,9 @@
       messageInput.value = "";
       fileInput.value = "";
       await loadMessages();
+      if (currentRole === "owner") {
+        await loadMessageHistory();
+      }
 
       if (sendingRoomVersion === roomRequestVersion &&
           activeRoom && activeRoom.id === sendingRoomId) {

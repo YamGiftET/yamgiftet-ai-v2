@@ -266,6 +266,16 @@
   box-shadow: 0 3px 10px rgba(35,48,37,.035);
 }
 
+.comm-message-owner {
+  align-self: flex-start;
+  margin-right: 8%;
+}
+
+.comm-message-manager {
+  align-self: flex-end;
+  margin-left: 8%;
+}
+
 .comm-message.mine {
   align-self: flex-end;
   background: #e5f2e8;
@@ -506,14 +516,395 @@
   .comm-room-list { grid-template-columns: 1fr; }
   .comm-header h1 { font-size: 22px; }
 }
+
+/* ===== Premium Communication UI refinement ===== */
+.comm-header {
+  position: relative;
+  padding: 22px 24px;
+  border: 1px solid #dce9df;
+  border-radius: 20px;
+  background: linear-gradient(125deg, #edf6ef 0%, #fffdf7 58%, #f4f0df 100%);
+  box-shadow: 0 10px 28px rgba(17, 61, 43, .08);
+}
+
+.comm-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: clamp(24px, 4vw, 34px);
+  letter-spacing: -.7px;
+}
+
+.comm-header h1::after {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 30px;
+  border-radius: 8px;
+  background: linear-gradient(#c8a64b, #98752b);
+}
+
+.comm-subtitle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.comm-panel {
+  border-color: #dfe8df;
+  box-shadow: 0 12px 32px rgba(24, 54, 38, .075);
+}
+
+.comm-section-title {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e8eee8;
+}
+
+.comm-room {
+  min-height: 52px;
+  border-color: #edf1ec;
+  background: linear-gradient(120deg, #f8faf7, #fff);
+}
+
+.comm-room.active {
+  border-color: #a9cbb4;
+  background: linear-gradient(110deg, #e5f2e8, #f5f8ed);
+  box-shadow: inset 4px 0 0 #176044, 0 4px 12px rgba(18, 75, 55, .07);
+}
+
+.comm-chat-head {
+  padding: 21px 24px;
+  background: linear-gradient(115deg, #f3f8f3, #fffdf8);
+}
+
+.comm-chat-head h2 {
+  font-size: 20px;
+  letter-spacing: -.2px;
+}
+
+.comm-chat-head #commRoleLabel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 6px 13px;
+  border: 1px solid #d7e6d9;
+  border-radius: 999px;
+  background: #edf5ee;
+  color: #174d37;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.comm-messages {
+  min-height: 390px;
+  max-height: 620px;
+  padding: 25px clamp(14px, 3vw, 32px);
+  gap: 19px;
+  background-color: #f5f4ec;
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(29, 74, 49, .055) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+.comm-message {
+  position: relative;
+  max-width: min(78%, 650px);
+  padding: 15px 18px;
+  border-radius: 17px;
+  line-height: 1.75;
+  box-shadow: 0 5px 16px rgba(28, 48, 35, .07);
+}
+
+.comm-message-owner {
+  align-self: flex-start;
+  margin-right: 12%;
+  border: 1px solid #c9dfd0;
+  border-left: 5px solid #176044;
+  border-radius: 17px 17px 17px 5px;
+  background: linear-gradient(135deg, #e6f3e9, #f4faf4);
+}
+
+.comm-message-manager {
+  align-self: flex-end;
+  margin-left: 12%;
+  border: 1px solid #d9d4ee;
+  border-right: 5px solid #6552a0;
+  border-radius: 17px 17px 5px 17px;
+  background: linear-gradient(135deg, #f0edfb, #faf8ff);
+}
+
+.comm-message-owner .comm-message-meta {
+  color: #35634a;
+}
+
+.comm-message-manager .comm-message-meta {
+  color: #62558c;
+}
+
+.comm-message-text {
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.comm-call-panel {
+  margin: 16px;
+  padding: 19px;
+  border: 1px solid #d8e6d9;
+  border-radius: 18px;
+  background: linear-gradient(125deg, #edf6ef, #fffdf6);
+  box-shadow: 0 5px 17px rgba(27, 62, 42, .055);
+}
+
+.comm-call-panel > strong {
+  font-size: 15px;
+  letter-spacing: .1px;
+}
+
+.comm-call-actions {
+  gap: 12px;
+  align-items: stretch;
+}
+
+.comm-call-actions .comm-btn {
+  min-height: 54px;
+  min-width: 150px;
+  padding: 14px 20px;
+  border-radius: 15px;
+  font-size: 14px;
+  font-weight: 850;
+  box-shadow: 0 5px 13px rgba(18, 75, 55, .12);
+  touch-action: manipulation;
+}
+
+#commAudioCall {
+  background: linear-gradient(135deg, #176044, #0d432f);
+}
+
+#commVideoCall {
+  background: linear-gradient(135deg, #6552a0, #483779);
+}
+
+#commHangup {
+  min-height: 50px;
+  border-color: #efc9c5;
+  background: #fff0ee;
+  color: #a52c26;
+}
+
+#commAcceptCall,
+#commRejectCall {
+  min-height: 46px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  font-weight: 800;
+}
+
+.comm-call-status {
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(255,255,255,.7);
+}
+
+.comm-composer {
+  padding: 17px;
+  gap: 12px;
+  background: linear-gradient(180deg, #fff, #fbfcf9);
+}
+
+.comm-composer textarea {
+  min-height: 54px;
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: inset 0 1px 3px rgba(20, 45, 30, .035);
+}
+
+.comm-composer .comm-btn {
+  min-height: 48px;
+  border-radius: 13px;
+}
+
+.comm-create-form,
+.comm-call-history {
+  box-shadow: 0 4px 14px rgba(24, 54, 38, .045);
+}
+
+.comm-btn {
+  touch-action: manipulation;
+}
+
+.comm-btn:focus-visible,
+.comm-room:focus-visible,
+.comm-composer textarea:focus-visible {
+  outline: 3px solid #b9a15d;
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .comm-header {
+    padding: 18px;
+    border-radius: 17px;
+  }
+
+  .comm-messages {
+    gap: 16px;
+    padding: 18px 13px;
+  }
+
+  .comm-message {
+    max-width: 88%;
+    padding: 13px 14px;
+  }
+
+  .comm-message-owner { margin-right: 5%; }
+  .comm-message-manager { margin-left: 5%; }
+
+  .comm-call-actions .comm-btn {
+    flex: 1 1 145px;
+    min-height: 56px;
+  }
+}
+
+@media (max-width: 520px) {
+  .comm-header {
+    padding: 16px;
+  }
+
+  .comm-header h1 {
+    font-size: 23px;
+  }
+
+  .comm-chat {
+    min-height: 620px;
+  }
+
+  .comm-messages {
+    min-height: 330px;
+    max-height: 60vh;
+    gap: 15px;
+    padding: 16px 10px;
+  }
+
+  .comm-message {
+    max-width: 91%;
+    padding: 12px 13px;
+  }
+
+  .comm-call-panel {
+    margin: 10px;
+    padding: 14px;
+  }
+
+  .comm-call-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+
+  .comm-call-actions .comm-btn {
+    min-width: 0;
+    min-height: 58px;
+    padding: 11px 8px;
+    font-size: 13px;
+  }
+
+  #commHangup {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 360px) {
+  .comm-call-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .comm-call-actions .comm-btn {
+    width: 100%;
+  }
+
+  .comm-message {
+    max-width: 95%;
+  }
+}
+
+
+/* ===== Dashboard-matched Communication heading ===== */
+.comm-heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-width: 0;
+}
+
+.comm-heading-icon {
+  display: flex;
+  flex: 0 0 54px;
+  width: 54px;
+  height: 54px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #d8c58c;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fffdf5, #e8f1e9);
+  box-shadow: 0 5px 14px rgba(17, 61, 43, .10);
+  font-size: 28px;
+}
+
+.comm-heading-copy {
+  min-width: 0;
+}
+
+.comm-heading-copy h1 {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--comm-green-dark);
+  font-size: clamp(23px, 4vw, 32px);
+  font-weight: 850;
+  line-height: 1.3;
+  letter-spacing: -.5px;
+}
+
+.comm-heading-copy h1::after {
+  display: none;
+}
+
+.comm-heading-copy .comm-subtitle {
+  margin: 0;
+  color: var(--comm-muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+@media (max-width: 520px) {
+  .comm-heading {
+    gap: 11px;
+  }
+
+  .comm-heading-icon {
+    flex-basis: 46px;
+    width: 46px;
+    height: 46px;
+    border-radius: 14px;
+    font-size: 24px;
+  }
+
+  .comm-heading-copy h1 {
+    font-size: 22px;
+  }
+}
+
 </style>
 </head>
 <body>
   <main class="comm-page">
     <header class="comm-header">
-      <div>
-        <h1>💬 የውስጥ ግንኙነት</h1>
-        <p class="comm-subtitle">የYamGiftET AI የሥራ ውይይት ማዕከል</p>
+      <div class="comm-heading">
+        <span class="comm-heading-icon" aria-hidden="true">💬</span>
+        <div class="comm-heading-copy">
+          <h1>የውስጥ ግንኙነት</h1>
+          <p class="comm-subtitle">የYamGiftET AI የሥራ ውይይት ማዕከል</p>
+        </div>
       </div>
       <div class="comm-actions">
         <button class="comm-btn comm-btn-light" id="commRefresh" type="button">↻ አድስ</button>

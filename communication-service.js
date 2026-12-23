@@ -4,17 +4,7 @@ const crypto = require("crypto");
 const { db, Timestamp } = require("./firebase");
 const { createActivityAudit } = require("./activity-audit");
 
-const COLLECTION = "communicationRooms";
-
-const DEFAULT_ROOMS = Object.freeze([
-    { id: "private", name: "Private Chat", type: "private" },
-    { id: "sales", name: "Sales", type: "shared" },
-    { id: "stock", name: "Stock", type: "shared" },
-    { id: "finance", name: "Finance", type: "shared" },
-    { id: "orders", name: "Orders", type: "shared" },
-    { id: "delivery", name: "Delivery", type: "shared" },
-    { id: "management", name: "Management", type: "shared" }
-]);
+const { COLLECTION, DEFAULT_ROOMS } = require("./communication-constants");
 
 function normalizeRoomName(value) {
     if (typeof value !== "string") {

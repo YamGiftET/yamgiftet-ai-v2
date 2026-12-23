@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 
 const {
     COLLECTION
-} = require("./communication-service");
+} = require("./communication-constants");
 
 const {
     MAX_PAGE_SIZE,
