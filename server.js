@@ -645,6 +645,14 @@ const communicationPolicyOverrides = [
     ]
   },
   {
+    method: "GET",
+    path: "/api/communication/unread-count",
+    permissions: [
+      { role: "owner", action: "view" },
+      { role: "manager", action: "view" }
+    ]
+  },
+  {
     method: "POST",
     path: "/api/communication/rooms",
     permissions: [
@@ -1150,6 +1158,7 @@ app.get("/api/security/dashboard-access", (req, res) => {
     communication: [
       ["GET", "/api/communication/rooms"],
       ["GET", "/api/communication/session"],
+      ["GET", "/api/communication/unread-count"],
       ["POST", "/api/communication/rooms/:roomId/messages", "create"]
     ],
     notifications: [
@@ -1273,8 +1282,8 @@ const PUBLIC_STATIC_PATHS = new Set([
   "/ai.html", "/appointments.html", "/business-health.html",
   "/contact.html", "/customers.html", "/dashboard.html",
   "/delivery.html", "/gift-packages.html",
-  "/finance.html", "/index.html", "/login.html",
-  "/management.html", "/notes.html", "/orders.html",
+  "/finance.html", "/index.html", "/login.html", "/firebase-messaging-sw.js",
+  "/management.html", "/notes.html", "/notifications.html", "/communication.html", "/orders.html",
   "/planning-evaluation.html", "/production.html", "/products.html",
   "/quote-library.html", "/raw-material-expense.html",
   "/recipe-history.html", "/recipes.html", "/remaining-payment.html",
@@ -1299,8 +1308,8 @@ const PUBLIC_STATIC_PATHS = new Set([
   "/js/ethiopian-calendar.js", "/js/finance-dashboard.js",
   "/js/gift-packages.js",
   "/js/public-gift-packages.js",
-  "/js/firebase.js", "/js/management-ai-v2.js",
-  "/js/management-controller.js", "/js/notes.js",
+  "/js/firebase.js", "/js/notification-push.js", "/js/management-ai-v2.js",
+  "/js/management-controller.js", "/js/notes.js", "/js/notifications.js", "/js/shared-reminders.js", "/js/communication.js",
   "/js/orders-actions.js", "/js/orders-calculator-integration.js",
   "/js/orders-list.js", "/js/orders.js", "/js/production.js",
   "/js/products.js", "/js/quote-library.js",

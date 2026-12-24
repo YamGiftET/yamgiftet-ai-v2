@@ -1704,6 +1704,83 @@
   }
 }
 
+
+/* Selected attachment preview card */
+.comm-selected-file-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #86efac;
+  border-radius: 14px;
+  background: #f0fdf4;
+  color: #14532d;
+}
+.comm-selected-file-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: #dcfce7;
+  font-size: 23px;
+}
+.comm-selected-file-info {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.comm-selected-file-name {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 800;
+}
+.comm-selected-file-size {
+  margin-top: 3px;
+  color: #4b6352;
+  font-size: 12px;
+}
+.comm-selected-file-preview {
+  display: block;
+  flex: 1 0 100%;
+  width: 100%;
+  max-width: 100%;
+  max-height: 230px;
+  border-radius: 10px;
+  object-fit: contain;
+  background: #e5e7eb;
+}
+.comm-selected-file-preview audio {
+  width: 100%;
+}
+audio.comm-selected-file-preview {
+  height: 44px;
+  background: transparent;
+}
+.comm-selected-file-actions {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.comm-selected-file-remove {
+  padding: 7px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fff1f2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 </style>
 
 </head>
@@ -1883,7 +1960,7 @@
               <span><strong>ሁሉንም ፋይሎች</strong><small>ማንኛውንም የተደገፈ ፋይል ይምረጡ</small></span>
               </button>
             </div>
-            <div id="commSelectedFile" class="comm-selected-file" hidden></div>
+            <div id="commSelectedFile" class="comm-selected-file" hidden aria-live="polite"></div>
             <button id="commEmojiToggle" class="comm-btn comm-btn-light"
               type="button" aria-label="Emoji ይምረጡ" disabled>😊</button>
             <button id="commVoiceRecord" class="comm-btn comm-btn-light"

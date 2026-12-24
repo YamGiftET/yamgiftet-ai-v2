@@ -67,6 +67,7 @@ function makeHarness() {
                                     )
                                     .map(([key, data]) => ({
                                         id: key.split("/").pop(),
+                                        ref: ref(key),
                                         data: () => data
                                     }))
                                     .sort((a, b) =>
@@ -457,5 +458,66 @@ test("read receipt listing rejects a missing message", async () => {
             messageId: "missing_message"
         }),
         { message: "COMMUNICATION_MESSAGE_NOT_FOUND" }
+    );
+});
+
+
+test("counts only unread messages from other users in default and active shared rooms", async () => {
+    const h = makeHarness();
+    const customRoomId = "custom_" + "a".repeat(64);
+
+    // Unread message from the owner: must count for the manager.
+    h.seedMessage("private", "unread_from_owner");
+
+    // A manager's own message must not count for that manager.
+    h.seedMessage("private", "own_message", {
+        senderUid: "manager-1",
+        senderRole: "manager"
+    });
+
+    // A message with an existing manager read receipt must not count.
+    h.seedMessage("private", "already_read");
+    h.store.set(
+        "communicationRooms/private/messages/already_read/readReceipts/manager-1",
+        {
+            uid: "manager-1",
+            role: "manager",
+            readAt: new Date("2026-12-23T10:00:00.000Z")
+        }
+    );
+
+    // An active shared room is included.
+    h.store.set(`communicationRooms/${customRoomId}`, {
+        type: "shared",
+        status: "active",
+        name: "Active shared room"
+    });
+    h.seedMessage(customRoomId, "shared_unread");
+
+    // Inactive shared rooms must not be included.
+    const inactiveRoomId = "custom_" + "b".repeat(64);
+    h.store.set(`communicationRooms/${inactiveRoomId}`, {
+        type: "shared",
+        status: "inactive",
+        name: "Inactive shared room"
+    });
+    h.seedMessage(inactiveRoomId, "inactive_unread");
+
+    const result = await h.service.countUnreadMessages({
+        actor: manager
+    });
+
+    assert.equal(result.count, 2);
+    assert.equal(result.scanLimitPerRoom, 50);
+});
+
+test("unread count rejects unauthorized actors", async () => {
+    const h = makeHarness();
+
+    await assert.rejects(
+        h.service.countUnreadMessages({
+            actor: { uid: "employee-1", role: "employee" }
+        }),
+        { message: "COMMUNICATION_ACCESS_DENIED" }
     );
 });

@@ -116,7 +116,7 @@ async function applyDashboardSecurityAccess() {
             alertsCard.classList.toggle("yam-security-hidden", data.securityAlerts !== true);
         }
 
-        return { overview, securityAlerts: data.securityAlerts === true, userManagement: data.userManagement === true, pricingConfig: data.pricingConfig === true, notifications: data.modules.notifications === true };
+        return { overview, securityAlerts: data.securityAlerts === true, userManagement: data.userManagement === true, pricingConfig: data.pricingConfig === true, communication: data.modules.communication === true, notifications: data.modules.notifications === true };
     } catch (error) {
         console.error("Dashboard Security access error:", error);
         return failClosed();
@@ -852,7 +852,7 @@ document.addEventListener(
         const communicationBadge = document.getElementById(
             "yamCommunicationUnreadBadge"
         );
-        if (communicationBadge) {
+        if (dashboardAccess.communication === true && communicationBadge) {
             let communicationBadgeLoading = false;
 
             async function refreshCommunicationUnreadBadge() {

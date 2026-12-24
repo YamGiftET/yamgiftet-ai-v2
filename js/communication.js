@@ -31,6 +31,104 @@
   let communicationMediaTitle = null;
   let activeViewerObjectUrl = null;
 
+  let selectedFilePreviewUrl = null;
+
+  function releaseSelectedFilePreview() {
+    if (selectedFilePreviewUrl) {
+      URL.revokeObjectURL(selectedFilePreviewUrl);
+      selectedFilePreviewUrl = null;
+    }
+  }
+
+  function clearSelectedFileSelection() {
+    releaseSelectedFilePreview();
+    fileInput.value = "";
+    const display = $("commSelectedFile");
+    if (display) {
+      display.replaceChildren();
+      display.hidden = true;
+    }
+  }
+
+  function formatSelectedFileSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+  }
+
+  function renderSelectedFile(file) {
+    const display = $("commSelectedFile");
+    if (!display || !file) return;
+
+    releaseSelectedFilePreview();
+    display.replaceChildren();
+
+    const type = file.type || "";
+    const card = document.createElement("div");
+    card.className = "comm-selected-file-card";
+
+    const icon = document.createElement("div");
+    icon.className = "comm-selected-file-icon";
+    icon.textContent = type.startsWith("image/") ? "🖼️" :
+      type.startsWith("video/") ? "🎬" :
+      type.startsWith("audio/") ? "🎵" :
+      file.name.toLowerCase().endsWith(".pdf") ? "📕" : "📄";
+
+    const info = document.createElement("div");
+    info.className = "comm-selected-file-info";
+
+    const name = document.createElement("div");
+    name.className = "comm-selected-file-name";
+    name.textContent = file.name;
+
+    const size = document.createElement("div");
+    size.className = "comm-selected-file-size";
+    size.textContent = formatSelectedFileSize(file.size);
+
+    info.append(name, size);
+    card.append(icon, info);
+
+    if (type.startsWith("image/") ||
+        type.startsWith("audio/") ||
+        type.startsWith("video/")) {
+      selectedFilePreviewUrl = URL.createObjectURL(file);
+
+      let preview;
+      if (type.startsWith("image/")) {
+        preview = document.createElement("img");
+        preview.alt = "የተመረጠው ምስል";
+        preview.src = selectedFilePreviewUrl;
+      } else {
+        preview = document.createElement(type.startsWith("video/") ? "video" : "audio");
+        preview.controls = true;
+        preview.preload = "metadata";
+        preview.src = selectedFilePreviewUrl;
+      }
+
+      preview.className = "comm-selected-file-preview";
+      card.append(preview);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "comm-selected-file-actions";
+
+    const ready = document.createElement("span");
+    ready.textContent = "ለመላክ ዝግጁ ነው";
+    actions.append(ready);
+
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "comm-selected-file-remove";
+    remove.textContent = "✕ አስወግድ";
+    remove.setAttribute("aria-label", "የተመረጠውን ፋይል አስወግድ");
+    remove.addEventListener("click", clearSelectedFileSelection);
+    actions.append(remove);
+
+    card.append(actions);
+    display.append(card);
+    display.hidden = false;
+  }
+
   function closeCommunicationMediaViewer() {
     if (!communicationMediaViewer) return;
     const media = communicationMediaContent?.querySelector("audio, video");
@@ -266,6 +364,7 @@
     pinnedMessages = [];
     if (pinnedMessagesBox) pinnedMessagesBox.replaceChildren();
     setReplyTarget(null);
+    clearSelectedFileSelection();
     rooms = [];
     nextCursor = null;
     hasMore = false;
@@ -1620,6 +1719,7 @@
     loadingMessages = false;
     pendingMessagesReload = false;
     setReplyTarget(null);
+    clearSelectedFileSelection();
     activeRoom = room;
     if (readReceiptObserver) {
       readReceiptObserver.disconnect();
@@ -2094,12 +2194,7 @@
 
       messageInput.value = "";
       setReplyTarget(null);
-      fileInput.value = "";
-      const selectedFileDisplay = $("commSelectedFile");
-      if (selectedFileDisplay) {
-        selectedFileDisplay.hidden = true;
-        selectedFileDisplay.textContent = "";
-      }
+      clearSelectedFileSelection();
       await loadMessages();
       if (currentRole === "owner") {
         await loadMessageHistory();
@@ -2182,16 +2277,12 @@
 
   fileInput.addEventListener("change", () => {
     const file = fileInput.files && fileInput.files[0];
-    if (file) {
-      if (selectedFileDisplay) {
-        selectedFileDisplay.textContent = "✓ የተመረጠው፦ " + file.name;
-        selectedFileDisplay.hidden = false;
-      }
-      setStatus("የተመረጠው ፋይል፦ " + file.name);
-    } else if (selectedFileDisplay) {
-      selectedFileDisplay.hidden = true;
-      selectedFileDisplay.textContent = "";
+    if (!file) {
+      clearSelectedFileSelection();
+      return;
     }
+    renderSelectedFile(file);
+    setStatus("ፋይሉ ተዘጋጅቷል። ለመላክ «ላክ» ይጫኑ።");
   });
 
   createButton.addEventListener("click", () => {
