@@ -33,7 +33,8 @@ async function applyDashboardSecurityAccess() {
         "remaining-payment.html": "remainingPayment",
         "delivery.html": "delivery",
         "communication.html": "communication",
-        "notifications.html": "notifications"
+        "notifications.html": "notifications",
+        "shared-reminders.html": "sharedReminders"
     };
 
     const cards = Array.from(document.querySelectorAll(
@@ -52,7 +53,14 @@ async function applyDashboardSecurityAccess() {
         if (alertsCard) alertsCard.classList.add("yam-security-hidden");
         const pricingCard = document.getElementById("yamPricingConfigCard");
         if (pricingCard) pricingCard.classList.add("yam-security-hidden");
-        return { overview: false, securityAlerts: false, userManagement: false, pricingConfig: false, notifications: false };
+        return {
+            overview: false,
+            securityAlerts: false,
+            userManagement: false,
+            pricingConfig: false,
+            notifications: false,
+            sharedReminders: false
+        };
     };
 
     try {
@@ -116,7 +124,15 @@ async function applyDashboardSecurityAccess() {
             alertsCard.classList.toggle("yam-security-hidden", data.securityAlerts !== true);
         }
 
-        return { overview, securityAlerts: data.securityAlerts === true, userManagement: data.userManagement === true, pricingConfig: data.pricingConfig === true, communication: data.modules.communication === true, notifications: data.modules.notifications === true };
+        return {
+            overview,
+            securityAlerts: data.securityAlerts === true,
+            userManagement: data.userManagement === true,
+            pricingConfig: data.pricingConfig === true,
+            communication: data.modules.communication === true,
+            notifications: data.modules.notifications === true,
+            sharedReminders: data.modules.sharedReminders === true
+        };
     } catch (error) {
         console.error("Dashboard Security access error:", error);
         return failClosed();
@@ -898,7 +914,9 @@ document.addEventListener(
             "yam:dashboard-access-ready",
             {
                 detail: {
-                    overview: dashboardAccess.overview === true
+                    overview: dashboardAccess.overview === true,
+                    notifications: dashboardAccess.notifications === true,
+                    sharedReminders: dashboardAccess.sharedReminders === true
                 }
             }
         ));

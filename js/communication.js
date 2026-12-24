@@ -322,6 +322,7 @@
   let privateSessionGeneration = 0;
 
   function clearCommunicationSession() {
+    closeMessageActionMenu(false);
     privateSessionGeneration++;
     currentUid = null;
     readReceiptRequests.clear();
@@ -1131,17 +1132,21 @@
   }
 
   function refreshMessagePinButtons() {
-    messagesBox.querySelectorAll("button[data-message-pin]").forEach(button => {
-      const isPinned = pinnedMessages.some(
-        item => item.id === button.dataset.messagePin
-      );
+    if (!messageActionMenu || !activeActionMessage) return;
 
-      button.dataset.pinned = String(isPinned);
-      button.textContent = isPinned
-        ? "📌 ከልጥፍ አንሳ"
-        : "📌 ልጥፍ";
-      button.setAttribute("aria-pressed", String(isPinned));
-    });
+    const pinAction = messageActionMenu.querySelector(
+      '[data-message-action="pin"]'
+    );
+    if (!pinAction) return;
+
+    const isPinned = pinnedMessages.some(
+      item => item.id === activeActionMessage.id
+    );
+
+    pinAction.textContent = isPinned
+      ? "📌 ከልጥፍ አንሳ"
+      : "📌 ልጥፍ";
+    pinAction.setAttribute("aria-label", pinAction.textContent);
   }
 
   async function setMessagePinned(message, pinned, button) {
@@ -1175,9 +1180,342 @@
     }
   }
 
+
+  let messageActionMenu = null;
+  let activeActionMessage = null;
+  let activeActionTrigger = null;
+  let messagePressTimer = null;
+  let messagePressStart = null;
+  let messagePressPointerId = null;
+
+  function closeMessageActionMenu(returnFocus) {
+    if (messagePressTimer) {
+      clearTimeout(messagePressTimer);
+      messagePressTimer = null;
+    }
+
+    messagePressStart = null;
+    messagePressPointerId = null;
+
+    if (!messageActionMenu || messageActionMenu.hidden) return;
+
+    messageActionMenu.hidden = true;
+    activeActionMessage = null;
+
+    if (returnFocus && activeActionTrigger &&
+        document.contains(activeActionTrigger)) {
+      activeActionTrigger.focus();
+    }
+    activeActionTrigger = null;
+  }
+
+  function createMessageActionMenu() {
+    if (messageActionMenu) return messageActionMenu;
+
+    const menu = document.createElement("div");
+    menu.id = "commMessageActionMenu";
+    menu.className = "comm-message-action-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", "የመልዕክት እርምጃዎች");
+    menu.hidden = true;
+
+    function addAction(action, label, callback) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "comm-message-action-item";
+      button.dataset.messageAction = action;
+      button.setAttribute("role", "menuitem");
+      button.textContent = label;
+      button.addEventListener("click", callback);
+      menu.append(button);
+      return button;
+    }
+
+    addAction("reply", "↩ መልስ", () => {
+      const message = activeActionMessage;
+      closeMessageActionMenu(false);
+      if (message) setReplyTarget(message);
+    });
+
+    addAction("pin", "📌 ልጥፍ", async event => {
+      const message = activeActionMessage;
+      const button = event.currentTarget;
+      if (!message || currentRole !== "owner" && currentRole !== "manager") return;
+
+      const isPinned = pinnedMessages.some(
+        item => item.id === message.id
+      );
+
+      button.disabled = true;
+      await setMessagePinned(message, !isPinned, button);
+      closeMessageActionMenu(false);
+    });
+
+    addAction("delete", "🗑 ወደ Trash ላክ", async event => {
+      const message = activeActionMessage;
+      const button = event.currentTarget;
+      if (!message || currentRole !== "owner") return;
+
+      await deleteMessageToTrash(message, button);
+    });
+
+    document.body.append(menu);
+    messageActionMenu = menu;
+    return menu;
+  }
+
+  function openMessageActionMenu(message, x, y, trigger) {
+    if (!message || !message.id || !message.roomId) return;
+    if (!activeRoom || activeRoom.id !== message.roomId) return;
+
+    const menu = createMessageActionMenu();
+    activeActionMessage = message;
+    activeActionTrigger = trigger || null;
+
+    const pinAction = menu.querySelector('[data-message-action="pin"]');
+    const deleteAction = menu.querySelector('[data-message-action="delete"]');
+
+    if (pinAction) {
+      pinAction.hidden = !(
+        currentRole === "owner" || currentRole === "manager"
+      );
+      pinAction.disabled = false;
+
+      const isPinned = pinnedMessages.some(
+        item => item.id === message.id
+      );
+      pinAction.textContent = isPinned
+        ? "📌 ከልጥፍ አንሳ"
+        : "📌 ልጥፍ";
+    }
+
+    if (deleteAction) {
+      deleteAction.hidden = currentRole !== "owner";
+      deleteAction.disabled = false;
+    }
+
+    menu.hidden = false;
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+
+    const rect = menu.getBoundingClientRect();
+    const margin = 10;
+    const left = Math.max(
+      margin,
+      Math.min(x, window.innerWidth - rect.width - margin)
+    );
+    const top = Math.max(
+      margin,
+      Math.min(y, window.innerHeight - rect.height - margin)
+    );
+
+    menu.style.left = left + "px";
+    menu.style.top = top + "px";
+
+    const firstAction = menu.querySelector("button:not(:disabled)");
+    if (firstAction) firstAction.focus();
+  }
+
+  async function deleteMessageToTrash(message, button) {
+    if (!message || !message.id || !message.roomId) return;
+    if (currentRole !== "owner") return;
+    if (!activeRoom || activeRoom.id !== message.roomId) return;
+    if (button && button.disabled) return;
+
+    if (!window.confirm(
+      "ይህን መልዕክት ወደ Universal Trash መላክ ይፈልጋሉ?"
+    )) return;
+
+    if (button) button.disabled = true;
+
+    try {
+      await apiRequest(
+        "/history/chat/" + encodeURIComponent(message.roomId) +
+        "/" + encodeURIComponent(message.id),
+        { method: "DELETE" }
+      );
+
+      pendingRealtimeMessages = pendingRealtimeMessages.filter(item =>
+        !(item && item.roomId === message.roomId && item.id === message.id)
+      );
+
+      const visibleCopy = Array.from(
+        messagesBox.querySelectorAll(".comm-message")
+      ).find(item => item.dataset.messageId === message.id);
+
+      if (visibleCopy) visibleCopy.remove();
+
+      closeMessageActionMenu(false);
+      await loadMessages(true);
+      await loadMessageHistory();
+      setStatus("መልዕክቱ ወደ Universal Trash ተልኳል።");
+    } catch (error) {
+      if (button) button.disabled = false;
+      setStatus(displayError(error), true);
+    }
+  }
+
+  function isMessageInteractiveTarget(target) {
+    return Boolean(target && target.closest(
+      'button, a, input, textarea, select, video, audio, ' +
+      '[role="button"], [role="slider"], [contenteditable="true"], ' +
+      '.comm-message-action-menu'
+    ));
+  }
+
+  function initializeMessageActionMenu() {
+    createMessageActionMenu();
+
+    messagesBox.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+
+      const article = event.target.closest(".comm-message");
+      if (!article || isMessageInteractiveTarget(event.target)) return;
+
+      const messageId = article.dataset.messageId;
+      if (!messageId) return;
+
+      const message = messageCacheForAction(article);
+      if (!message) return;
+
+      if (messagePressTimer) clearTimeout(messagePressTimer);
+
+      messagePressPointerId = event.pointerId;
+      messagePressStart = {
+        x: event.clientX,
+        y: event.clientY,
+        message,
+        article
+      };
+
+      messagePressTimer = setTimeout(() => {
+        if (!messagePressStart ||
+            messagePressPointerId !== event.pointerId) return;
+
+        const press = messagePressStart;
+        openMessageActionMenu(
+          press.message,
+          press.x,
+          press.y,
+          press.article
+        );
+
+        messagePressTimer = null;
+        messagePressStart = null;
+        messagePressPointerId = null;
+      }, 550);
+    });
+
+    document.addEventListener("pointermove", event => {
+      if (!messagePressStart ||
+          event.pointerId !== messagePressPointerId) return;
+
+      const dx = event.clientX - messagePressStart.x;
+      const dy = event.clientY - messagePressStart.y;
+
+      if (Math.hypot(dx, dy) > 12 && messagePressTimer) {
+        clearTimeout(messagePressTimer);
+        messagePressTimer = null;
+        messagePressStart = null;
+        messagePressPointerId = null;
+      }
+    }, { passive: true });
+
+    document.addEventListener("pointerup", event => {
+      if (event.pointerId === messagePressPointerId) {
+        if (messagePressTimer) clearTimeout(messagePressTimer);
+        messagePressTimer = null;
+        messagePressStart = null;
+        messagePressPointerId = null;
+      }
+    });
+
+    document.addEventListener("pointercancel", () => {
+      if (messagePressTimer) clearTimeout(messagePressTimer);
+      messagePressTimer = null;
+      messagePressStart = null;
+      messagePressPointerId = null;
+    });
+
+    messagesBox.addEventListener("contextmenu", event => {
+      const article = event.target.closest(".comm-message");
+      if (!article || isMessageInteractiveTarget(event.target)) return;
+
+      const message = messageCacheForAction(article);
+      if (!message) return;
+
+      event.preventDefault();
+      openMessageActionMenu(
+        message,
+        event.clientX,
+        event.clientY,
+        article
+      );
+    });
+
+    messagesBox.addEventListener("keydown", event => {
+      if (!(event.shiftKey && event.key === "F10")) return;
+
+      const article = event.target.closest(".comm-message");
+      if (!article) return;
+
+      const message = messageCacheForAction(article);
+      if (!message) return;
+
+      event.preventDefault();
+      const rect = article.getBoundingClientRect();
+      openMessageActionMenu(
+        message,
+        rect.left + Math.min(rect.width / 2, 160),
+        rect.bottom,
+        article
+      );
+    });
+
+    document.addEventListener("pointerdown", event => {
+      if (messageActionMenu && !messageActionMenu.hidden &&
+          !messageActionMenu.contains(event.target)) {
+        closeMessageActionMenu(false);
+      }
+    });
+
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" &&
+          messageActionMenu && !messageActionMenu.hidden) {
+        event.preventDefault();
+        closeMessageActionMenu(true);
+      }
+    });
+
+    messagesBox.addEventListener("scroll", () => {
+      closeMessageActionMenu(false);
+    }, { passive: true });
+
+    window.addEventListener("resize", () => {
+      closeMessageActionMenu(false);
+    }, { passive: true });
+  }
+
+  function messageCacheForAction(article) {
+    if (!article || !article.dataset.messageId) return null;
+
+    const id = article.dataset.messageId;
+    const roomId = activeRoom && activeRoom.id;
+    const message = article._communicationMessage;
+
+    if (!roomId || !message) return null;
+    if (message.id !== id || message.roomId !== roomId) return null;
+
+    // The cached message must match the visible card and active room.
+    return message;
+  }
+
   function makeMessage(message) {
     const article = document.createElement("article");
     article.className = "comm-message";
+    article.tabIndex = 0;
+    article.setAttribute("aria-haspopup", "menu");
+    article._communicationMessage = message;
     if (message.senderRole === "owner") {
       article.classList.add("comm-message-owner");
     } else if (message.senderRole === "manager") {
@@ -1453,77 +1791,10 @@
     }
 
 
-    if (message.id && message.roomId) {
-      const replyButton = document.createElement("button");
-      replyButton.type = "button";
-      replyButton.className =
-        "comm-btn comm-btn-light comm-message-reply-button";
-      replyButton.textContent = "↩ መልስ";
-      replyButton.addEventListener("click", () => {
-        setReplyTarget(message);
-      });
-      article.append(replyButton);
-
-      if (currentRole === "owner" || currentRole === "manager") {
-        const pinButton = document.createElement("button");
-        pinButton.type = "button";
-        pinButton.className = "comm-btn comm-btn-light comm-message-pin";
-        pinButton.dataset.messagePin = message.id;
-
-        const isPinned = pinnedMessages.some(item => item.id === message.id);
-        pinButton.dataset.pinned = String(isPinned);
-        pinButton.textContent = isPinned
-          ? "📌 ከልጥፍ አንሳ"
-          : "📌 ልጥፍ";
-        pinButton.setAttribute("aria-pressed", String(isPinned));
-
-        pinButton.addEventListener("click", () =>
-          setMessagePinned(
-            message,
-            pinButton.dataset.pinned !== "true",
-            pinButton
-          )
-        );
-
-        article.append(pinButton);
-      }
-    }
-
-    // Message deletion is exposed only to Owner; backend authorization remains authoritative.
-    if (currentRole === "owner" && message.id && message.roomId) {
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "comm-btn comm-btn-light comm-message-delete";
-      remove.textContent = "🗑 ወደ Trash ላክ";
-      remove.addEventListener("click", async () => {
-        if (!window.confirm("ይህን መልዕክት ወደ Universal Trash መላክ ይፈልጋሉ?")) return;
-        remove.disabled = true;
-        try {
-          await apiRequest(
-            "/history/chat/" + encodeURIComponent(message.roomId) +
-            "/" + encodeURIComponent(message.id),
-            { method: "DELETE" }
-          );
-          pendingRealtimeMessages = pendingRealtimeMessages.filter(item =>
-            !(item && item.roomId === message.roomId && item.id === message.id)
-          );
-          const visibleCopy = Array.from(
-            messagesBox.querySelectorAll(".comm-message")
-          ).find(item => item.dataset.messageId === message.id);
-          if (visibleCopy) visibleCopy.remove();
-          await loadMessages(true);
-          await loadMessageHistory();
-          setStatus("መልዕክቱ ወደ Universal Trash ተልኳል።");
-        } catch (error) {
-          remove.disabled = false;
-          setStatus(displayError(error), true);
-        }
-      });
-      article.append(remove);
-    }
-
     return article;
   }
+
+  initializeMessageActionMenu();
 
   function showEmpty(message) {
     const empty = document.createElement("p");
@@ -1715,6 +1986,7 @@
   }
 
   async function selectRoom(room) {
+    closeMessageActionMenu(false);
     roomRequestVersion++;
     loadingMessages = false;
     pendingMessagesReload = false;
@@ -2656,6 +2928,28 @@
 
     try {
       recorderStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      console.info("[VOICE-DIAG] Microphone access granted", {
+        trackCount: recorderStream.getAudioTracks().length,
+        tracks: recorderStream.getAudioTracks().map(track => ({
+          label: track.label,
+          enabled: track.enabled,
+          muted: track.muted,
+          readyState: track.readyState
+        }))
+      });
+
+      recorderStream.getAudioTracks().forEach(track => {
+        track.addEventListener("ended", () => {
+          console.error("[VOICE-DIAG] Microphone track ended");
+        });
+        track.addEventListener("mute", () => {
+          console.warn("[VOICE-DIAG] Microphone track muted");
+        });
+        track.addEventListener("unmute", () => {
+          console.info("[VOICE-DIAG] Microphone track unmuted");
+        });
+      });
+
 
       // Do not start recording if the user released/cancelled while
       // the browser was still waiting for microphone permission.
@@ -2682,6 +2976,22 @@
       );
       const options = selected ? { mimeType: selected.mime } : undefined;
       activeRecorder = new MediaRecorder(recorderStream, options);
+      activeRecorder.addEventListener("start", () => {
+        console.info("[VOICE-DIAG] MediaRecorder started", {
+          state: activeRecorder && activeRecorder.state,
+          mimeType: activeRecorder && activeRecorder.mimeType
+        });
+      });
+
+      activeRecorder.addEventListener("error", event => {
+        const error = event.error;
+        console.error("[VOICE-DIAG] MediaRecorder error", {
+          name: error && error.name,
+          message: error && error.message,
+          state: activeRecorder && activeRecorder.state
+        });
+      });
+
       recorderChunks = [];
       recorderStopping = false;
 
@@ -2756,6 +3066,13 @@
       voiceRecordButton.textContent = "ቀረጻን አቁም እና ላክ";
       setStatus("ድምፅ እየቀረጹ ነው፤ እንደገና ይንኩ ለማቆም እና ለመላክ።");
     } catch (error) {
+      console.error("[VOICE-DIAG] Recorder startup failed", {
+        name: error && error.name,
+        message: error && error.message,
+        secureContext: window.isSecureContext,
+        mediaDevicesAvailable: !!navigator.mediaDevices
+      });
+
       stopRecorderTracks();
       activeRecorder = null;
       voiceRecordButton.classList.remove("comm-voice-recording");

@@ -6248,3 +6248,403 @@ main .yam-management-ai-result td {
     overflow-wrap: anywhere;
     word-break: normal;
 }
+
+/* =========================================================
+   YAM DASHBOARD — NOTIFICATIONS CENTER
+   Scoped styles; does not alter existing dashboard modules.
+   ========================================================= */
+.yam-dashboard-notifications {
+  width: min(1180px, calc(100% - 24px));
+  margin: 28px auto;
+  padding: clamp(16px, 3vw, 30px);
+  box-sizing: border-box;
+  color: #243044;
+  background: linear-gradient(145deg, #ffffff, #f6f8fc);
+  border: 1px solid #e4eaf2;
+  border-radius: 22px;
+  box-shadow: 0 14px 40px rgba(24, 45, 75, .08);
+}
+.yam-dashboard-notifications[hidden] { display: none !important; }
+.yam-dn-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
+}
+.yam-dn-header h2 { margin: 6px 0; font-size: clamp(21px, 3vw, 29px); }
+.yam-dn-header p { margin: 5px 0; color: #68758a; line-height: 1.7; }
+.yam-dn-eyebrow {
+  color: #8b6b24;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+.yam-dn-header button,
+.yam-dn-tabs button,
+.yam-dn-actions button,
+.yam-dn-settings button {
+  border: 1px solid #dce4ef;
+  border-radius: 11px;
+  padding: 10px 14px;
+  background: #fff;
+  color: #34445b;
+  font-weight: 700;
+  cursor: pointer;
+}
+.yam-dn-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.yam-dn-stats > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 12px;
+  padding: 15px;
+  background: #fff;
+  border: 1px solid #e6ebf2;
+  border-radius: 15px;
+}
+.yam-dn-stats span { grid-row: span 2; font-size: 24px; }
+.yam-dn-stats strong { font-size: 24px; }
+.yam-dn-stats small { color: #778398; }
+.yam-dn-status {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #eaf5ee;
+  color: #246b43;
+}
+.yam-dn-status.is-error { background: #fff0ee; color: #a43b32; }
+.yam-dn-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(190px, 240px);
+  gap: 10px;
+  margin: 18px 0;
+}
+.yam-dn-toolbar input,
+.yam-dn-toolbar select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 13px 14px;
+  border: 1px solid #dce4ef;
+  border-radius: 11px;
+  background: #fff;
+  color: #243044;
+}
+.yam-dn-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.yam-dn-tabs button.active { background: #263f67; color: #fff; border-color: #263f67; }
+.yam-dn-list { display: grid; gap: 11px; }
+.yam-dn-item {
+  display: flex;
+  gap: 13px;
+  padding: 16px;
+  border: 1px solid #e5eaf1;
+  border-radius: 15px;
+  background: #fff;
+}
+.yam-dn-item.is-unread { border-left: 4px solid #3479c9; background: #f8fbff; }
+.yam-dn-item-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: #edf3fb;
+  font-size: 21px;
+}
+.yam-dn-item-content { min-width: 0; flex: 1; }
+.yam-dn-item-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+.yam-dn-item-heading strong { overflow-wrap: anywhere; }
+.yam-dn-unread-dot {
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: #e4efff;
+  color: #2868b4;
+  font-size: 11px;
+  font-weight: 800;
+}
+.yam-dn-item-content > p { margin: 8px 0; color: #56647a; line-height: 1.65; overflow-wrap: anywhere; }
+.yam-dn-item-content > small { color: #8590a1; }
+.yam-dn-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.yam-dn-actions button { padding: 7px 10px; font-size: 12px; }
+.yam-dn-actions button.danger { color: #a53c3c; }
+.yam-dn-detail { margin-top: 12px; padding: 12px; border-radius: 10px; background: #f2f5f9; }
+.yam-dn-detail p { margin: 5px 0; overflow-wrap: anywhere; }
+.yam-dn-empty { padding: 35px 16px; text-align: center; color: #78869a; background: #fff; border: 1px dashed #d9e1ec; border-radius: 15px; }
+.yam-dn-empty span { display: block; margin-bottom: 8px; font-size: 30px; }
+.yam-dn-empty strong { display: block; color: #40516b; }
+.yam-dn-settings { margin-top: 22px; padding: 16px; border: 1px solid #e3e9f1; border-radius: 15px; background: #fff; }
+.yam-dn-settings summary { cursor: pointer; font-weight: 800; padding: 5px; }
+.yam-dn-settings h3 { margin: 20px 0 10px; font-size: 15px; }
+.yam-dn-settings-grid,
+.yam-dn-type-settings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 15px 0; }
+.yam-dn-settings label { display: flex; align-items: center; gap: 9px; color: #536177; }
+.yam-dn-settings input[type="checkbox"] { width: 18px; height: 18px; accent-color: #315f9b; }
+.yam-dn-mute-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.yam-dn-muted-status { color: #6c788b; }
+.yam-dn-push { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.yam-dn-push span { color: #6c788b; overflow-wrap: anywhere; }
+@media (max-width: 650px) {
+  .yam-dashboard-notifications { width: calc(100% - 16px); padding: 15px; border-radius: 16px; }
+  .yam-dn-stats { gap: 7px; }
+  .yam-dn-stats > div { padding: 10px; column-gap: 7px; }
+  .yam-dn-stats span { font-size: 19px; }
+  .yam-dn-stats strong { font-size: 20px; }
+  .yam-dn-toolbar { grid-template-columns: 1fr; }
+  .yam-dn-settings-grid,
+  .yam-dn-type-settings { grid-template-columns: 1fr; }
+  .yam-dn-item { padding: 12px; gap: 9px; }
+  .yam-dn-item-icon { flex-basis: 34px; width: 34px; height: 34px; font-size: 18px; }
+}
+
+/* =========================================================
+   YAMGIFTET — PREMIUM NOTIFICATION & REMINDER DESIGN
+   Visual-only overrides. Preserve existing behavior.
+   ========================================================= */
+
+/* Dashboard module cards */
+.yam-notifications-card,
+.yam-shared-reminders-card {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  min-height: 132px !important;
+  box-sizing: border-box !important;
+  padding: 21px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 18px !important;
+  text-align: left !important;
+  border-radius: 22px !important;
+  color: #fff !important;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.yam-notifications-card {
+  border: 1px solid rgba(196,181,253,.55) !important;
+  background: linear-gradient(125deg,#172554,#4338a8 55%,#7c3aed) !important;
+  box-shadow: 0 12px 30px rgba(49,46,129,.25) !important;
+}
+
+.yam-shared-reminders-card {
+  border: 1px solid rgba(110,231,183,.55) !important;
+  background: linear-gradient(125deg,#064e3b,#047857 55%,#0e7490) !important;
+  box-shadow: 0 12px 30px rgba(6,95,70,.23) !important;
+}
+
+.yam-notifications-card:hover,
+.yam-shared-reminders-card:hover {
+  transform: translateY(-3px);
+}
+
+.yam-notifications-card:hover {
+  box-shadow: 0 17px 36px rgba(49,46,129,.34) !important;
+}
+
+.yam-shared-reminders-card:hover {
+  box-shadow: 0 17px 36px rgba(6,95,70,.32) !important;
+}
+
+.yam-notifications-card .yam-app-icon,
+.yam-shared-reminders-card .yam-app-icon {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 62px !important;
+  width: 62px !important;
+  height: 62px !important;
+  border: 1px solid rgba(255,255,255,.24) !important;
+  border-radius: 18px !important;
+  background: rgba(255,255,255,.15) !important;
+  color: #fff !important;
+  font-size: 32px !important;
+}
+
+.yam-notifications-card strong,
+.yam-shared-reminders-card strong {
+  color: #fff !important;
+  font-size: 19px !important;
+  font-weight: 900 !important;
+  line-height: 1.6 !important;
+}
+
+.yam-notifications-card small {
+  color: #e0e7ff !important;
+  font-size: 13px !important;
+  line-height: 1.8 !important;
+}
+
+.yam-shared-reminders-card small {
+  color: #d1fae5 !important;
+  font-size: 13px !important;
+  line-height: 1.8 !important;
+}
+
+.yam-notifications-card .yam-notification-unread-badge {
+  background: #fef2f2 !important;
+  color: #b91c1c !important;
+  box-shadow: 0 3px 12px rgba(0,0,0,.16);
+}
+
+@media(max-width:480px) {
+  .yam-notifications-card,
+  .yam-shared-reminders-card {
+    min-height: 116px !important;
+    padding: 16px 13px !important;
+    gap: 12px !important;
+  }
+
+  .yam-notifications-card .yam-app-icon,
+  .yam-shared-reminders-card .yam-app-icon {
+    flex-basis: 51px !important;
+    width: 51px !important;
+    height: 51px !important;
+    font-size: 27px !important;
+  }
+
+  .yam-notifications-card strong,
+  .yam-shared-reminders-card strong {
+    font-size: 16px !important;
+  }
+
+  .yam-notifications-card small,
+  .yam-shared-reminders-card small {
+    font-size: 11px !important;
+  }
+}
+
+/* Dashboard notification center */
+.yam-dashboard-notifications {
+  color: #202b48 !important;
+  background: linear-gradient(145deg,#fff 0%,#f5f3ff 55%,#eff6ff 100%) !important;
+  border: 1px solid #dcd8fa !important;
+  box-shadow: 0 16px 42px rgba(67,56,202,.12) !important;
+}
+
+.yam-dn-header h2 { color: #312e81; }
+.yam-dn-header p { color: #64709a; }
+
+.yam-dn-eyebrow {
+  color: #6d28d9 !important;
+}
+
+.yam-dn-stats > div {
+  border-color: #e0ddfa !important;
+  background: linear-gradient(145deg,#fff,#f4f2ff) !important;
+  box-shadow: 0 5px 16px rgba(79,70,229,.06);
+}
+
+.yam-dn-stats > div:nth-child(2) {
+  background: linear-gradient(145deg,#eff6ff,#dbeafe) !important;
+}
+
+.yam-dn-stats > div:nth-child(3) {
+  background: linear-gradient(145deg,#faf5ff,#f3e8ff) !important;
+}
+
+.yam-dn-stats strong { color: #3730a3 !important; }
+.yam-dn-stats small { color: #64709b !important; }
+
+.yam-dn-header button,
+.yam-dn-tabs button,
+.yam-dn-actions button,
+.yam-dn-settings button {
+  border-color: #d9d5f5 !important;
+  border-radius: 12px !important;
+  transition: .18s ease;
+}
+
+.yam-dn-header button:hover,
+.yam-dn-actions button:hover,
+.yam-dn-settings button:hover {
+  border-color: #8b5cf6 !important;
+  background: #f5f3ff !important;
+  transform: translateY(-1px);
+}
+
+.yam-dn-tabs button.active {
+  background: linear-gradient(120deg,#3730a3,#7c3aed) !important;
+  border-color: #5b21b6 !important;
+  box-shadow: 0 5px 14px rgba(91,33,182,.2);
+}
+
+.yam-dn-toolbar input,
+.yam-dn-toolbar select {
+  border-color: #d9d5f5 !important;
+  border-radius: 12px !important;
+}
+
+.yam-dn-toolbar input:focus,
+.yam-dn-toolbar select:focus {
+  outline: 3px solid rgba(139,92,246,.15);
+  border-color: #8b5cf6 !important;
+}
+
+.yam-dn-item {
+  border-color: #e2defa !important;
+  border-radius: 17px !important;
+  background: linear-gradient(115deg,#fff,#faf9ff) !important;
+  box-shadow: 0 4px 14px rgba(67,56,202,.045);
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+
+.yam-dn-item:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 9px 22px rgba(67,56,202,.1);
+}
+
+.yam-dn-item.is-unread {
+  border-left: 5px solid #6366f1 !important;
+  background: linear-gradient(110deg,#eef2ff,#fff 75%) !important;
+}
+
+.yam-dn-item-icon {
+  color: #4f46e5;
+  background: linear-gradient(145deg,#e0e7ff,#ede9fe) !important;
+}
+
+.yam-dn-unread-dot {
+  background: #e0e7ff !important;
+  color: #4338ca !important;
+}
+
+.yam-dn-item-content > p { color: #4b5878 !important; }
+
+.yam-dn-detail {
+  background: linear-gradient(135deg,#eef2ff,#f5f3ff) !important;
+  border: 1px solid #e0ddfa;
+  border-radius: 13px !important;
+}
+
+.yam-dn-empty {
+  border-color: #c4b5fd !important;
+  background: linear-gradient(145deg,#faf5ff,#eff6ff) !important;
+  border-radius: 17px !important;
+}
+
+.yam-dn-empty strong { color: #4338a8 !important; }
+
+.yam-dn-settings {
+  border-color: #dedafa !important;
+  border-radius: 17px !important;
+  background: linear-gradient(145deg,#fff,#f7f5ff) !important;
+}
+
+.yam-dn-settings input[type="checkbox"] {
+  accent-color: #6d28d9 !important;
+}
+
+.yam-dn-status {
+  border: 1px solid #bbf7d0;
+  border-radius: 12px !important;
+}
+
+.yam-dn-status.is-error {
+  border-color: #fecaca;
+}

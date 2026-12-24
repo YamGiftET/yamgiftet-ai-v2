@@ -1163,6 +1163,9 @@ app.get("/api/security/dashboard-access", (req, res) => {
     ],
     notifications: [
       ["GET", "/api/notifications/unread-count"]
+    ],
+    sharedReminders: [
+      ["GET", "/api/shared-reminders"]
     ]
   };
 
@@ -1285,12 +1288,14 @@ const PUBLIC_STATIC_PATHS = new Set([
   "/finance.html", "/index.html", "/login.html", "/firebase-messaging-sw.js",
   "/management.html", "/notes.html", "/notifications.html", "/communication.html", "/orders.html",
   "/planning-evaluation.html", "/production.html", "/products.html",
+  "/shared-reminders.html",
   "/quote-library.html", "/raw-material-expense.html",
   "/recipe-history.html", "/recipes.html", "/remaining-payment.html",
   "/resale-products.html", "/reservations.html", "/self-products.html",
   "/stock.html", "/suppliers.html", "/trash.html", "/units-center.html",
 
   "/style.css", "/notes.css", "/planning-evaluation.css",
+  "/shared-reminders.css",
   "/planning-evaluation.js",
 
   "/js/ai.js", "/js/appointment.js", "/js/auth-guard.js",
@@ -1303,7 +1308,8 @@ const PUBLIC_STATIC_PATHS = new Set([
   "/js/cost-profit-raw-material-integration.js",
   "/js/cost-profit-self-products-integration.js",
   "/js/cost-profit-ui.js", "/js/customer.js",
-  "/js/dashboard-quotes.js", "/js/dashboard.js",
+  "/js/dashboard-quotes.js", "/js/dashboard.js", "/js/dashboard-notifications.js",
+  "/js/dashboard-shared-reminders.js",
   "/js/delivery.js", "/js/epoxy-calculator-ui.js",
   "/js/ethiopian-calendar.js", "/js/finance-dashboard.js",
   "/js/gift-packages.js",

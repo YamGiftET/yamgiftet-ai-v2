@@ -1781,6 +1781,86 @@ audio.comm-selected-file-preview {
   cursor: pointer;
 }
 
+
+/* Selected attachment belongs to the message composer */
+.comm-composer > #commSelectedFile {
+  grid-column: 1 / -1 !important;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+
+/* Floating actions menu for message long-press / context menu */
+.comm-message-action-menu {
+  position: fixed;
+  z-index: 10050;
+  min-width: 190px;
+  max-width: min(260px, calc(100vw - 20px));
+  padding: 7px;
+  border: 1px solid #d8e3d9;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 12px 34px rgba(22, 39, 27, .22);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.comm-message-action-menu[hidden] {
+  display: none !important;
+}
+
+.comm-message-action-item {
+  width: 100%;
+  min-height: 43px;
+  padding: 10px 13px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #24392b;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.comm-message-action-item:hover,
+.comm-message-action-item:focus-visible {
+  outline: none;
+  background: #edf5ee;
+}
+
+.comm-message-action-item[data-message-action="delete"] {
+  color: #a52c26;
+}
+
+.comm-message-action-item[data-message-action="delete"]:hover,
+.comm-message-action-item[data-message-action="delete"]:focus-visible {
+  background: #fff0ee;
+}
+
+.comm-message-action-item:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.comm-message {
+  -webkit-touch-callout: none;
+}
+
+@media (max-width: 600px) {
+  .comm-message-action-menu {
+    min-width: 205px;
+  }
+
+  .comm-message-action-item {
+    min-height: 46px;
+    font-size: 14px;
+  }
+}
+
 </style>
 
 </head>
@@ -1960,7 +2040,6 @@ audio.comm-selected-file-preview {
               <span><strong>ሁሉንም ፋይሎች</strong><small>ማንኛውንም የተደገፈ ፋይል ይምረጡ</small></span>
               </button>
             </div>
-            <div id="commSelectedFile" class="comm-selected-file" hidden aria-live="polite"></div>
             <button id="commEmojiToggle" class="comm-btn comm-btn-light"
               type="button" aria-label="Emoji ይምረጡ" disabled>😊</button>
             <button id="commVoiceRecord" class="comm-btn comm-btn-light"
@@ -1969,6 +2048,7 @@ audio.comm-selected-file-preview {
           </div>
           <div id="commEmojiPicker" class="comm-emoji-picker" hidden></div>
           <div id="commReplyPreview" class="comm-reply-preview" hidden aria-live="polite"></div>
+          <div id="commSelectedFile" class="comm-selected-file" hidden aria-live="polite"></div>
           <textarea id="commMessageInput" maxlength="4000" rows="3"
             placeholder="መልዕክትዎን እዚህ ይጻፉ…"
             aria-label="መልዕክት" disabled></textarea>

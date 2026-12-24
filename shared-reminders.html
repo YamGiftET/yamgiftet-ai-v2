@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="am">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#172554">
+  <title>Shared Reminders | YamGiftET AI</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="shared-reminders.css">
+</head>
+<body class="sr-page">
+  <header class="sr-header">
+    <a class="sr-back" href="dashboard.html" aria-label="ወደ Dashboard ተመለስ">←</a>
+    <div class="sr-brand">
+      <span class="sr-brand-icon">🔔</span>
+      <div>
+        <h1>የጋራ ማስታወሻዎች</h1>
+        <p>YamGiftET AI · Shared Reminders</p>
+      </div>
+    </div>
+    <div class="sr-header-date" id="srToday">ቀን በመጫን ላይ…</div>
+  </header>
+
+  <main class="sr-main">
+    <section class="sr-welcome">
+      <div>
+        <span class="sr-eyebrow">SHARED WORKSPACE</span>
+        <h2>ሥራዎችን በጊዜ እንዳንረሳ</h2>
+        <p>ለOwner እና ለንቁ Manager የጋራ ማስታወሻ ማዕከል።</p>
+      </div>
+      <div class="sr-welcome-icon">🗓️</div>
+    </section>
+
+    <section class="sr-stats" aria-label="የማስታወሻ ማጠቃለያ">
+      <article class="sr-stat sr-stat-total">
+        <span>ሁሉም</span><strong id="srCountTotal">0</strong>
+        <small>የሚታዩ ማስታወሻዎች</small>
+      </article>
+      <article class="sr-stat sr-stat-upcoming">
+        <span>የሚመጡ</span><strong id="srCountUpcoming">0</strong>
+        <small>ጊዜያቸው ያልደረሰ</small>
+      </article>
+      <article class="sr-stat sr-stat-overdue">
+        <span>ያለፉ</span><strong id="srCountOverdue">0</strong>
+        <small>ጊዜያቸው ያለፈ</small>
+      </article>
+      <article class="sr-stat sr-stat-completed">
+        <span>የተጠናቀቁ</span><strong id="srCountCompleted">0</strong>
+        <small>የተፈጸሙ ሥራዎች</small>
+      </article>
+    </section>
+
+    <section class="sr-create-panel">
+      <div class="sr-section-heading">
+        <div>
+          <span class="sr-eyebrow">NEW REMINDER</span>
+          <h2 id="srFormHeading">አዲስ ማስታወሻ ፍጠር</h2>
+        </div>
+        <span class="sr-heading-icon">✍️</span>
+      </div>
+
+      <form id="srStandaloneForm" autocomplete="off">
+        <label class="sr-field">
+          <span>የማስታወሻ ርዕስ <b>*</b></span>
+          <input id="srNewTitle" type="text" maxlength="180"
+                 placeholder="ለምሳሌ፦ የደንበኛ ትዕዛዝ ማስረከብ" required>
+        </label>
+
+        <label class="sr-field">
+          <span>ዝርዝር መግለጫ</span>
+          <textarea id="srNewDescription" rows="3" maxlength="4000"
+                    placeholder="ተጨማሪ መረጃ ካለ እዚህ ይጻፉ…"></textarea>
+        </label>
+
+        <div class="sr-date-time-grid">
+          <fieldset class="sr-date-field">
+            <legend>የኢትዮጵያ ቀን <b>*</b></legend>
+            <div class="sr-date-selects">
+              <select id="srEthDay" aria-label="ቀን" required></select>
+              <select id="srEthMonth" aria-label="ወር" required></select>
+              <input id="srEthYear" type="number" min="1900" max="2200"
+                     aria-label="ዓመት" required>
+            </div>
+          </fieldset>
+
+          <fieldset class="sr-time-field">
+            <legend>ሰዓት <b>*</b></legend>
+            <div class="sr-time-selects">
+              <select id="srHour" aria-label="ሰዓት" required></select>
+              <span>:</span>
+              <select id="srMinute" aria-label="ደቂቃ" required></select>
+              <select id="srPeriod" aria-label="የቀን ክፍል">
+                <option value="AM">ጠዋት</option>
+                <option value="PM">ከሰዓት</option>
+              </select>
+            </div>
+          </fieldset>
+        </div>
+
+        <p class="sr-date-hint">
+          ቀኑና ሰዓቱ በኢትዮጵያ አቆጣጠር እና በአዲስ አበባ ሰዓት (UTC+3) ይመዘገባሉ።
+        </p>
+
+        <div class="sr-form-actions">
+          <button class="sr-primary-btn" id="srSaveButton" type="submit">
+            <span>＋</span> ማስታወሻ አስቀምጥ
+          </button>
+          <button class="sr-secondary-btn" id="srCancelEdit" type="button" hidden>
+            አርትዖት አቋርጥ
+          </button>
+        </div>
+        <div class="sr-status" id="srStandaloneStatus" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section class="sr-list-panel">
+      <div class="sr-section-heading sr-list-heading">
+        <div>
+          <span class="sr-eyebrow">YOUR REMINDERS</span>
+          <h2>የማስታወሻ ዝርዝር</h2>
+        </div>
+        <button class="sr-refresh-btn" id="srStandaloneRefresh" type="button">↻ አድስ</button>
+      </div>
+
+      <nav class="sr-tabs" aria-label="የማስታወሻ ምድቦች">
+        <button type="button" class="sr-tab is-active" data-filter="all">ሁሉም</button>
+        <button type="button" class="sr-tab" data-filter="upcoming">የሚመጡ</button>
+        <button type="button" class="sr-tab" data-filter="overdue">ያለፉ</button>
+        <button type="button" class="sr-tab" data-filter="completed">የተጠናቀቁ</button>
+      </nav>
+
+      <div id="srStandaloneList" class="sr-reminder-list">
+        <div class="sr-empty-state">
+          <span>⏳</span><p>ማስታወሻዎች በመጫን ላይ…</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="sr-history-panel" id="srHistoryPanel" hidden>
+      <div class="sr-section-heading">
+        <div>
+          <span class="sr-eyebrow">REMINDER ACTIVITY</span>
+          <h2>የማስታወሻ ታሪክ</h2>
+          <p id="srHistoryTitle"></p>
+        </div>
+        <button class="sr-close-history" id="srCloseHistory" type="button">✕</button>
+      </div>
+      <div id="srHistoryList" class="sr-history-list"></div>
+    </section>
+
+    <section class="sr-info-note">
+      <span>ℹ️</span>
+      <p>
+        የተሰረዘ ማስታወሻ በBackend ውስጥ Soft Delete ይደረጋል።
+        የተሰረዙ ማስታወሻዎችን የሚያሳይ Trash/Restore አገልግሎት
+        በአሁኑ API ውስጥ ስለሌለ እዚህ አናሳይም።
+      </p>
+    </section>
+  </main>
+
+  <script src="js/firebase.js"></script>
+  <script src="js/auth-guard.js"></script>
+  <script src="js/ethiopian-calendar.js"></script>
+  <script src="js/dashboard-shared-reminders.js"></script>
+</body>
+</html>
