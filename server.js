@@ -1385,6 +1385,7 @@ app.use("/api", giftPackageAssemblyRoutes);
 app.use("/api", giftPackageSaleRoutes);
 app.use("/api", stockReservationRoutes);
 app.use("/api", communicationRoutes);
+app.use("/api", communicationHistoryRoutes);
 app.use("/api", notificationRoutes);
 app.use("/api", sharedReminderRoutes);
 app.use("/api", sharedFileRoutes);

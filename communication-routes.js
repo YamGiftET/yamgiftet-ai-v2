@@ -152,7 +152,14 @@ function handleMessageError(res, error, fallbackCode) {
         });
     }
 
-    console.error(fallbackCode);
+    console.error("[COMMUNICATION_MESSAGE_ERROR]", {
+        fallbackCode,
+        errorName: error && error.name ? error.name : "UnknownError",
+        errorCode: error && error.code ? String(error.code) : null,
+        errorMessage: error && error.message
+            ? String(error.message).slice(0, 500)
+            : "Unknown error"
+    });
 
     return res.status(500).json({
         success: false,
