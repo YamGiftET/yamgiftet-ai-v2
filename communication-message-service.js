@@ -10,7 +10,7 @@ const {
 } = require("./communication-constants");
 
 const MAX_MESSAGE_LENGTH = 4000;
-const MAX_PAGE_SIZE = 50;
+const MAX_PAGE_SIZE = 100;
 
 function validateActor(actor) {
     if (

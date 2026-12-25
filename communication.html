@@ -2063,5 +2063,106 @@ audio.comm-selected-file-preview {
   <script src="js/auth-guard.js"></script>
   <script src="https://yamgiftet-ai-v2-backend.onrender.com/socket.io/socket.io.js"></script>
 <script src="js/communication.js"></script>
+
+<style>
+/* YAMGIFTET COMMUNICATION UI SIZE UPDATE 20261225 */
+.comm-messages {
+  min-height: 780px !important;
+  max-height: 1240px !important;
+}
+
+.comm-search-panel {
+  margin-bottom: 8px !important;
+  padding: 7px 10px !important;
+}
+
+.comm-search-form label {
+  margin-bottom: 4px !important;
+  font-size: 13px !important;
+}
+
+.comm-search-controls {
+  align-items: center;
+  gap: 6px !important;
+}
+
+.comm-search-controls input {
+  flex: 0 1 220px !important;
+  max-width: min(100%, 260px);
+  min-height: 36px;
+  padding: 6px 9px !important;
+  font-size: 13px !important;
+}
+
+@media (max-width: 520px) {
+  .comm-messages {
+    min-height: 660px !important;
+    max-height: 120vh !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .comm-search-controls {
+    flex-direction: row !important;
+  }
+
+  .comm-search-controls input {
+    flex: 1 1 130px !important;
+    max-width: none;
+  }
+
+  .comm-search-controls button {
+    width: auto !important;
+    padding: 7px 10px !important;
+  }
+}
+</style>
+
+
+<style>
+/* YAMGIFTET PHOTO BACKGROUND AND HIGH CONTRAST TEXT 20261225 */
+.comm-chat {
+  background-color: #102b35 !important;
+  background-image: url("assets/communication-yam-gift-bg.png") !important;
+  background-repeat: no-repeat !important;
+  background-position: center top !important;
+  background-size: 100% auto !important;
+}
+.comm-chat-head {
+  background: rgba(255,255,255,.88) !important;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.comm-messages {
+  background: transparent !important;
+}
+.comm-message {
+  background: rgba(255,255,255,.96) !important;
+  border: 1px solid rgba(255,255,255,.95) !important;
+  box-shadow: 0 3px 14px rgba(0,0,0,.22) !important;
+}
+.comm-message.mine {
+  background: rgba(239,250,241,.97) !important;
+  border-color: rgba(190,224,198,.98) !important;
+}
+.comm-message-text {
+  color: #080d0a !important;
+  font-weight: 800 !important;
+  text-shadow: 0 0 1px rgba(0,0,0,.12);
+}
+.comm-message-meta {
+  color: #101510 !important;
+  font-weight: 800 !important;
+}
+.comm-empty {
+  color: #101510 !important;
+  font-weight: 800 !important;
+  text-shadow: 0 1px 2px rgba(255,255,255,.9);
+}
+.comm-composer {
+  background: rgba(255,255,255,.96) !important;
+}
+</style>
+
 </body>
 </html>

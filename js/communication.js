@@ -2,7 +2,7 @@
 
 (function () {
   const API = "/api/communication";
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 100;
 
   const $ = id => document.getElementById(id);
   const roomList = $("commRoomList");
@@ -1672,23 +1672,43 @@
 
         let audioBlob = null;
         let waveform = null;
+        const isDirectMedia =
+          preview.tagName === "AUDIO" || preview.tagName === "VIDEO";
+
+        if (isDirectMedia) {
+          preview.src = mediaUrl;
+          preview.load();
+        }
+
         const loadMedia = async () => {
           try {
             const response = await fetch(mediaUrl, { credentials: "same-origin" });
             if (!response.ok) throw new Error("COMMUNICATION_MEDIA_READ_FAILED");
             audioBlob = await response.blob();
+
+            if (preview.tagName === "AUDIO") {
+              if (waveform) {
+                void buildAudioWaveform(audioBlob, preview, waveform);
+              }
+              return;
+            }
+
+            if (isDirectMedia) return;
+
             const objectUrl = URL.createObjectURL(audioBlob);
             mediaObjectUrls.add(objectUrl);
             preview.src = objectUrl;
-            if (preview.tagName === "AUDIO" && waveform) {
-              void buildAudioWaveform(audioBlob, preview, waveform);
-            }
           } catch (error) {
-            preview.remove();
-            setStatus(displayError(error), true);
+            if (!isDirectMedia) {
+              preview.remove();
+              setStatus(displayError(error), true);
+            }
           }
         };
-        void loadMedia();
+
+        if (preview.tagName === "AUDIO" || !isDirectMedia) {
+          void loadMedia();
+        }
 
         if (preview.tagName === "IMG") {
           preview.tabIndex = 0;
@@ -1990,7 +2010,7 @@
         messagesBox.appendChild(makeMessage(message));
       });
 
-      // The main chat is a rolling 10-message window.
+      // The main chat is a rolling 100-message window.
       // Older messages remain stored and are available in History.
       nextCursor = null;
       hasMore = false;
