@@ -212,7 +212,7 @@ test("Employee without active dynamic permission is denied", async () => {
   );
 
   assert.equal(result.statusCode, 403);
-  assert.equal(result.body.error, "SECURITY_POLICY_NOT_REGISTERED");
+  assert.equal(result.body.error, "PERMISSION_DENIED");
 });
 
 test("Dynamic permission cannot bypass a route without Employee permission", async () => {
@@ -232,6 +232,7 @@ test("Dynamic permission cannot bypass a route without Employee permission", asy
   );
 
   assert.equal(result.statusCode, 403);
+  assert.equal(result.body.error, "PERMISSION_DENIED");
   assert.equal(called, false);
 });
 
@@ -250,6 +251,7 @@ test("Permission service failure denies Employee access", async () => {
   );
 
   assert.equal(result.statusCode, 403);
+  assert.equal(result.body.error, "PERMISSION_DENIED");
 });
 
 
@@ -279,7 +281,11 @@ test("authorization denial writes a safe audit event", async () => {
     result: "denied",
     metadata: {
       method: "GET",
-      reason: "route_authorization_denied"
+      reason: "role_permission_missing",
+        pathname: "/api/central-security-audit-test",
+        role: "manager",
+        action: "view",
+        routeModule: "central-security-audit-test"
     }
   });
 });
@@ -301,7 +307,7 @@ test("audit write failure preserves the original 403 response", async () => {
   );
 
   assert.equal(result.statusCode, 403);
-  assert.equal(result.body.error, "SECURITY_POLICY_NOT_REGISTERED");
+  assert.equal(result.body.error, "PERMISSION_DENIED");
 });
 
 test("allowed and public requests do not write denial audits", async () => {
@@ -392,7 +398,7 @@ test("Gift Package catalog denies Customer", async () => {
     "Bearer test-customer-token"
   );
   assert.equal(result.statusCode, 403);
-  assert.equal(result.body.error, "SECURITY_POLICY_NOT_REGISTERED");
+  assert.equal(result.body.error, "PERMISSION_DENIED");
 });
 
 

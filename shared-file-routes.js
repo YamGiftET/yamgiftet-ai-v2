@@ -4,7 +4,7 @@ const express = require("express");
 const multer = require("multer");
 const path = require("path");
 
-const MAX_SIZE = 20 * 1024 * 1024;
+const MAX_SIZE = 50 * 1024 * 1024;
 const ALLOWED = {
   ".jpg": ["image/jpeg"],
   ".jpeg": ["image/jpeg"],
@@ -122,11 +122,63 @@ function createSharedFileRoutes({
     } catch (error) { next(error); }
   });
 
+  router.post("/shared-files/upload-url", async (req, res, next) => {
+    try {
+      const originalName = safeName(req.body?.name);
+      const mimeType = String(req.body?.mimeType || "").trim().toLowerCase();
+      const size = Number(req.body?.size);
+      const ext = path.extname(originalName).toLowerCase();
+      const types = ALLOWED[ext];
+
+      if (!types || !types.includes(mimeType)) {
+        return res.status(415).json({
+          success: false,
+          error: "SHARED_FILE_TYPE_NOT_ALLOWED"
+        });
+      }
+
+      if (!Number.isSafeInteger(size) || size < 1 || size > MAX_SIZE) {
+        return res.status(413).json({
+          success: false,
+          error: "SHARED_FILE_SIZE_INVALID"
+        });
+      }
+
+      const upload = await fileEngine.createSupabaseUpload({
+        originalName,
+        mimeType,
+        size,
+        actor: req.sharedFileActor
+      });
+
+      res.status(201).json({ success: true, upload });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/shared-files/:uploadId/finalize", async (req, res, next) => {
+    try {
+      const item = await fileEngine.finalizeSupabaseUpload(
+        req.params.uploadId,
+        req.sharedFileActor
+      );
+
+      await audit(req, "shared_file_uploaded", item.id);
+      res.status(201).json({ success: true, item: publicFile(item) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post("/shared-files", (req, res, next) => {
     upload.single("file")(req, res, async error => {
       if (error) {
+        const errorCode = error.code === "LIMIT_FILE_SIZE"
+          ? "SHARED_FILE_SIZE_INVALID"
+          : error.message;
         return res.status(error.code === "LIMIT_FILE_SIZE" ? 413 : error.message === "SHARED_FILE_TYPE_NOT_ALLOWED" ? 415 : 400)
-          .json({ success: false, error: error.message });
+          .json({ success: false, error: errorCode });
       }
       try {
         if (!req.file) {
@@ -165,6 +217,15 @@ function createSharedFileRoutes({
         `attachment; filename="download"; filename*=UTF-8''${encodeURIComponent(filename)}`
       );
       await audit(req, "shared_file_downloaded", item.id);
+
+      if (item.downloadUrl) {
+        return res.redirect(302, item.downloadUrl);
+      }
+
+      if (!item.stream) {
+        throw new Error("SHARED_FILE_DOWNLOAD_SOURCE_INVALID");
+      }
+
       item.stream.on("error", next);
       item.stream.pipe(res);
     } catch (error) { next(error); }
@@ -195,6 +256,13 @@ function createSharedFileRoutes({
 
   router.delete("/shared-files/:id", async (req, res, next) => {
     try {
+      if (!req.sharedFileActor || req.sharedFileActor.role !== "owner") {
+        return res.status(403).json({
+          success: false,
+          error: "SHARED_FILE_DELETE_OWNER_ONLY"
+        });
+      }
+
       const result = await fileEngine.remove(
         req.params.id, req.sharedFileActor
       );
@@ -210,10 +278,24 @@ function createSharedFileRoutes({
 
   router.use((error, req, res, next) => {
     if (res.headersSent) return next(error);
-    const status = error.code === "LIMIT_FILE_SIZE" ? 413 : error.message === "SHARED_FILE_TYPE_NOT_ALLOWED" ? 415 : error.message === "SHARED_FILE_NAME_REQUIRED" ? 400 : 500;
+    const status =
+      error.code === "LIMIT_FILE_SIZE" ||
+      error.message === "SHARED_FILE_SIZE_INVALID" ? 413 :
+      error.message === "SHARED_FILE_TYPE_NOT_ALLOWED" ? 415 :
+      [
+        "SHARED_FILE_NAME_REQUIRED",
+        "SHARED_FILE_UPLOAD_INVALID",
+        "SHARED_FILE_UPLOAD_NOT_FOUND",
+        "SHARED_FILE_UPLOAD_EXPIRED",
+        "SHARED_FILE_UPLOAD_NOT_COMPLETE"
+      ].includes(error.message) ? 400 :
+      error.message === "SHARED_FILE_UPLOAD_ACCESS_DENIED" ? 403 :
+      500;
     res.status(status).json({
       success: false,
-      error: error.message || "SHARED_FILE_OPERATION_FAILED"
+      error: error.code === "LIMIT_FILE_SIZE"
+        ? "SHARED_FILE_SIZE_INVALID"
+        : error.message || "SHARED_FILE_OPERATION_FAILED"
     });
   });
 

@@ -126,6 +126,8 @@ const { createNotificationRoutes } = require("./notification-routes");
 const { createSharedReminderEngine } = require("./shared-reminder-engine");
 const { createSharedReminderRoutes } = require("./shared-reminder-routes");
 const { createSharedFileEngine } = require("./shared-file-engine");
+const { createSupabaseFileStorage } = require("./supabase-file-storage");
+const { createSupabaseStorageMonitor } = require("./supabase-storage-monitor");
 const { createSharedFileRoutes } = require("./shared-file-routes");
 
 const notificationPushService = createNotificationPushService({
@@ -173,9 +175,37 @@ const sharedReminderRoutes = createSharedReminderRoutes({
   activityAudit
 });
 
+const supabaseFileStorage = createSupabaseFileStorage();
+
+const supabaseStorageLimitBytes = Number(
+  process.env.SUPABASE_STORAGE_LIMIT_BYTES || 0
+);
+
+let supabaseStorageMonitor = null;
+
+if (
+  Number.isSafeInteger(supabaseStorageLimitBytes) &&
+  supabaseStorageLimitBytes > 0
+) {
+  supabaseStorageMonitor = createSupabaseStorageMonitor({
+    db,
+    supabaseFileStorage,
+    notificationEngine,
+    ownerUid: String(process.env.YAM_OWNER_UID || "").trim(),
+    resolveManager: resolveReminderManager,
+    limitBytes: supabaseStorageLimitBytes,
+    serverTimestamp: () => FieldValue.serverTimestamp()
+  });
+} else {
+  console.warn(
+    "[supabase-storage-monitor] disabled: SUPABASE_STORAGE_LIMIT_BYTES is not configured"
+  );
+}
+
 const sharedFileEngine = createSharedFileEngine({
   db,
   storageBucket,
+  supabaseFileStorage,
   serverTimestamp: () => FieldValue.serverTimestamp()
 });
 
@@ -195,7 +225,9 @@ const communicationFeatureService = createCommunicationFeatureService({
 const communicationRoutes = createCommunicationRoutes({
   adminAuth,
   ownerUid: process.env.YAM_OWNER_UID,
-  featureService: communicationFeatureService
+  featureService: communicationFeatureService,
+  db,
+  supabaseFileStorage
 });
 const { createManagerLocationRouter } = require("./manager-location-routes");
 const { createCommunicationHistoryRouter } = require("./communication-history-routes");
@@ -860,7 +892,7 @@ const sharedFilePolicyOverrides = [
   { method: "POST", path: "/api/shared-files", permissions: [{ role: "owner", action: "create" }, { role: "manager", action: "create" }] },
   { method: "GET", path: "/api/shared-files/:id/download", permissions: [{ role: "owner", action: "view" }, { role: "manager", action: "view" }] },
   { method: "PATCH", path: "/api/shared-files/:id/rename", permissions: [{ role: "owner", action: "edit" }, { role: "manager", action: "edit" }] },
-  { method: "DELETE", path: "/api/shared-files/:id", permissions: [{ role: "owner", action: "delete" }, { role: "manager", action: "delete" }] }
+  { method: "DELETE", path: "/api/shared-files/:id", permissions: [{ role: "owner", action: "delete" }] }
 ];
 
 for (const [moduleName, router] of centralSecurityRouters) {
@@ -1004,10 +1036,18 @@ registerModule("server-inline", [
     method: "DELETE",
     path: "/api/security/alerts/:id",
     permissions: [{ role: "owner", action: "delete" }]
+  },
+  {
+    method: "GET",
+    path: "/api/storage-monitor/status",
+    permissions: ["owner", "manager"].map(role => ({
+      role,
+      action: "view"
+    }))
   }
 ]);
 
-centralSecurityRouteCount += 8;
+centralSecurityRouteCount += 9;
 console.log("Central Security registered routes:", centralSecurityRouteCount);
 
 const recordAssignment = createRecordAssignment({
@@ -1196,6 +1236,93 @@ app.get("/api/security/dashboard-access", (req, res) => {
     pricingConfig: routeAllowed("GET", "/api/pricing-config") &&
       routeAllowed("PUT", "/api/pricing-config", "edit")
   });
+});
+
+app.get("/api/storage-monitor/status", async (req, res) => {
+  if (!["owner", "manager"].includes(req.user?.role)) {
+    return res.status(403).json({
+      success: false,
+      error: "STORAGE_MONITOR_ACCESS_DENIED"
+    });
+  }
+
+  const configuredLimit = Number(process.env.SUPABASE_STORAGE_LIMIT_BYTES || 0);
+  if (!Number.isSafeInteger(configuredLimit) || configuredLimit <= 0) {
+    return res.json({
+      success: true,
+      enabled: false,
+      reason: "not_configured"
+    });
+  }
+
+  try {
+    const snapshot = await db.collection("systemStorageMonitor")
+      .doc("supabase-yamgiftet-files")
+      .get();
+
+    if (!snapshot.exists) {
+      return res.json({
+        success: true,
+        enabled: true,
+        ready: false,
+        reason: "waiting_for_first_scan",
+        bucket: "yamgiftet-files",
+        limitBytes: configuredLimit
+      });
+    }
+
+    const state = snapshot.data() || {};
+    const checkedAt = state.checkedAt;
+    let checkedAtISO = null;
+
+    if (checkedAt && typeof checkedAt.toDate === "function") {
+      const date = checkedAt.toDate();
+      if (!Number.isNaN(date.getTime())) checkedAtISO = date.toISOString();
+    } else if (checkedAt instanceof Date && !Number.isNaN(checkedAt.getTime())) {
+      checkedAtISO = checkedAt.toISOString();
+    }
+
+    const totalBytes = Number(state.totalBytes);
+    const fileCount = Number(state.fileCount);
+    const limitBytes = Number(state.limitBytes || configuredLimit);
+    const usagePercent = Number(state.usagePercent);
+
+    if (
+      !Number.isSafeInteger(totalBytes) || totalBytes < 0 ||
+      !Number.isSafeInteger(fileCount) || fileCount < 0 ||
+      !Number.isSafeInteger(limitBytes) || limitBytes <= 0 ||
+      !Number.isFinite(usagePercent) || usagePercent < 0
+    ) {
+      return res.status(503).json({
+        success: false,
+        error: "STORAGE_MONITOR_STATE_INVALID"
+      });
+    }
+
+    return res.json({
+      success: true,
+      enabled: true,
+      ready: true,
+      bucket: state.bucket === "yamgiftet-files"
+        ? state.bucket
+        : "yamgiftet-files",
+      totalBytes,
+      fileCount,
+      limitBytes,
+      remainingBytes: Math.max(0, limitBytes - totalBytes),
+      usagePercent: Math.min(100, usagePercent),
+      level: ["normal", "warning", "critical", "full"].includes(state.level)
+        ? state.level
+        : "normal",
+      checkedAt: checkedAtISO
+    });
+  } catch (error) {
+    console.error("[supabase-storage-monitor] status API failed:", error?.message || error);
+    return res.status(500).json({
+      success: false,
+      error: "STORAGE_MONITOR_STATUS_FAILED"
+    });
+  }
 });
 
 app.get("/api/security/alerts", async (_req, res) => {
@@ -1899,6 +2026,14 @@ async function runSharedReminderNotifications() {
 cron.schedule("* * * * *", runSharedReminderNotifications, {
   timezone: "Africa/Addis_Ababa"
 });
+
+if (supabaseStorageMonitor) {
+  cron.schedule("*/5 * * * *", () => {
+    supabaseStorageMonitor.run().catch(error => {
+      console.error("[supabase-storage-monitor] scheduler error:", error.message);
+    });
+  }, { timezone: "Africa/Addis_Ababa" });
+}
 
 cron.schedule("0 0 * * *", () => {
   runFinancialReportClose("daily-cron").catch(() => {});

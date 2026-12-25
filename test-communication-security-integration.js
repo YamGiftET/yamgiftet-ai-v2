@@ -263,7 +263,7 @@ test("Owner and Manager can mark messages as read and view read receipts", async
 test("Manager cannot create shared rooms", async () => {
   const result = await request("POST", "/api/communication/rooms", "manager");
   assert.equal(result.statusCode, 403);
-  assert.equal(result.body.error, "SECURITY_POLICY_NOT_REGISTERED");
+  assert.equal(result.body.error, "PERMISSION_DENIED");
 });
 
 test("Owner can create shared rooms", async () => {

@@ -1,0 +1,312 @@
+const Module = require('module');
+const http = require('http');
+
+const registrations = [];
+const originalLoad = Module._load;
+
+// Audit-only identity. Does not modify .env or Firebase.
+process.env.YAM_OWNER_UID =
+  process.env.YAM_OWNER_UID || '__SECURITY_AUDIT_OWNER__';
+
+function snapshot() {
+  return {
+    exists: false,
+    empty: true,
+    size: 0,
+    docs: [],
+    data: () => ({}),
+    forEach: () => {}
+  };
+}
+
+function firestoreRef() {
+  const methods = {
+    get: async () => snapshot(),
+    set: async () => ({}),
+    update: async () => ({}),
+    delete: async () => ({}),
+    add: async () => firestoreRef(),
+    collection: () => firestoreRef(),
+    doc: () => firestoreRef(),
+    where: () => firestoreRef(),
+    orderBy: () => firestoreRef(),
+    limit: () => firestoreRef(),
+    offset: () => firestoreRef(),
+    select: () => firestoreRef(),
+    count: () => ({
+      get: async () => ({ data: () => ({ count: 0 }) })
+    }),
+    onSnapshot: () => () => {},
+    isEqual: () => false
+  };
+
+  return new Proxy({}, {
+    get(_target, key) {
+      if (key === 'then') return undefined;
+      if (key === 'id') return 'audit-stub';
+      if (key === 'path') return 'audit/stub';
+      if (key === 'parent') return firestoreRef();
+      if (key === 'batch') return () => firestoreRef();
+      if (key === 'runTransaction') {
+        return async callback => callback(firestoreRef());
+      }
+      if (methods[key]) return methods[key];
+      return undefined;
+    }
+  });
+}
+
+const fakeDb = firestoreRef();
+
+const fakeAuth = new Proxy({}, {
+  get(_target, key) {
+    if (key === 'then') return undefined;
+    if (key === 'verifyIdToken') {
+      return async () => ({
+        uid: '__SECURITY_AUDIT_OWNER__',
+        role: 'owner'
+      });
+    }
+    if (key === 'getUser') {
+      return async () => ({
+        uid: '__SECURITY_AUDIT_OWNER__',
+        customClaims: { role: 'owner' }
+      });
+    }
+    if (key === 'listUsers') {
+      return async () => ({ users: [] });
+    }
+    return async () => ({});
+  }
+});
+
+let FieldValue = {
+  serverTimestamp: () => null,
+  increment: n => n,
+  arrayUnion: (...v) => v,
+  arrayRemove: (...v) => v,
+  delete: () => null
+};
+
+let Timestamp = {
+  now: () => new Date(),
+  fromDate: d => d,
+  fromMillis: n => new Date(n)
+};
+
+try {
+  const firestore = originalLoad.call(
+    Module,
+    'firebase-admin/firestore',
+    module,
+    false
+  );
+  if (firestore.FieldValue) FieldValue = firestore.FieldValue;
+  if (firestore.Timestamp) Timestamp = firestore.Timestamp;
+} catch (_) {}
+
+const fakeFirebase = {
+  db: fakeDb,
+  adminAuth: fakeAuth,
+  FieldValue,
+  Timestamp,
+  firebaseApp: {},
+  storageBucket: {
+    file: () => ({
+      save: async () => ({}),
+      delete: async () => ({}),
+      getSignedUrl: async () => ['']
+    })
+  }
+};
+
+const firebasePath = require.resolve('./firebase');
+
+require.cache[firebasePath] = {
+  id: firebasePath,
+  filename: firebasePath,
+  loaded: true,
+  exports: fakeFirebase
+};
+
+Module._load = function(request, parent, isMain) {
+  if (request === 'firebase-admin/messaging') {
+    return {
+      getMessaging: () => ({
+        send: async () => 'audit-stub',
+        sendEach: async () => ({
+          successCount: 0,
+          failureCount: 0
+        }),
+        sendEachForMulticast: async () => ({
+          successCount: 0,
+          failureCount: 0
+        })
+      })
+    };
+  }
+
+  return originalLoad.call(this, request, parent, isMain);
+};
+
+const security = require('./security-engine');
+
+if (typeof security.registerExpressRouter !== 'function') {
+  console.error('AUDIT STOP: registerExpressRouter export not found.');
+  process.exit(1);
+}
+
+const originalRegister = security.registerExpressRouter;
+
+security.registerExpressRouter = function(
+  name,
+  router,
+  mountPath,
+  overrides
+) {
+  const result = originalRegister.apply(this, arguments);
+
+  registrations.push({
+    name,
+    router,
+    mountPath: mountPath || '/api',
+    registeredCount: result
+  });
+
+  return result;
+};
+
+// Prevent opening a real HTTP port.
+http.Server.prototype.listen = function() {
+  console.log('[AUDIT] HTTP listen intercepted; no port opened.');
+  return this;
+};
+
+console.log('===== STARTING ISOLATED SECURITY AUDIT =====');
+
+try {
+  require('./server');
+} catch (error) {
+  console.error('\n===== SERVER LOAD FAILED =====');
+  console.error(error.stack || error);
+  console.error(
+    '\nRegistrations captured before failure:',
+    registrations.length
+  );
+  process.exit(2);
+}
+
+console.log('\n===== ROUTER REGISTRATION AUDIT =====');
+
+let totalRoutes = 0;
+let checkedRoutes = 0;
+let missingRoutes = 0;
+let unsupportedLayers = 0;
+
+function normalizePath(value) {
+  let p = String(value || '/');
+
+  if (!p.startsWith('/')) p = '/' + p;
+
+  p = p.replace(/\/+/g, '/');
+
+  if (p.length > 1) p = p.replace(/\/$/, '');
+
+  return p;
+}
+
+for (const item of registrations) {
+  const stack = item.router && item.router.stack;
+
+  if (!Array.isArray(stack)) {
+    console.log('\n[NO ROUTER STACK]', item.name);
+    unsupportedLayers++;
+    continue;
+  }
+
+  const routeLayers = stack.filter(layer => layer && layer.route);
+
+  console.log(
+    '\nMODULE ' + item.name +
+    ' | mount=' + item.mountPath +
+    ' | routerRoutes=' + routeLayers.length +
+    ' | registryCount=' + item.registeredCount
+  );
+
+  for (const layer of routeLayers) {
+    const route = layer.route;
+    const paths = Array.isArray(route.path)
+      ? route.path
+      : [route.path];
+
+    const methods = Object.keys(route.methods || {})
+      .filter(method =>
+        route.methods[method] &&
+        method !== '_all' &&
+        method !== 'head'
+      )
+      .map(method => method.toUpperCase());
+
+    for (const routePath of paths) {
+      if (typeof routePath !== 'string') {
+        console.log('[NON-STRING PATH]', String(routePath));
+        unsupportedLayers++;
+        continue;
+      }
+
+      for (const method of methods) {
+        totalRoutes++;
+
+        const fullPath = normalizePath(
+          normalizePath(item.mountPath) + '/' + routePath
+        );
+
+        let found = null;
+
+        try {
+          found = security.resolveRegisteredRoute(method, fullPath);
+        } catch (error) {
+          console.log(
+            '[RESOLVE ERROR]',
+            method,
+            fullPath,
+            error.message
+          );
+          unsupportedLayers++;
+          continue;
+        }
+
+        checkedRoutes++;
+
+        if (!found) {
+          missingRoutes++;
+          console.log('[MISSING REGISTRY]', method, fullPath);
+        } else {
+          console.log(
+            '[REGISTERED]',
+            method,
+            fullPath,
+            '| module=' + (found.module || found.moduleName || 'registered')
+          );
+        }
+      }
+    }
+  }
+}
+
+console.log('\n===== AUDIT SUMMARY =====');
+console.log('Router modules captured:', registrations.length);
+console.log('Express routes discovered:', totalRoutes);
+console.log('Routes checked:', checkedRoutes);
+console.log('Routes missing from registry:', missingRoutes);
+console.log('Unsupported/uninspected layers:', unsupportedLayers);
+
+console.log(
+  missingRoutes > 0 || unsupportedLayers > 0
+    ? '\nAUDIT RESULT: REVIEW REQUIRED'
+    : '\nAUDIT RESULT: DIRECT ROUTE CHECK PASSED'
+);
+
+console.log('\nFirebase was stubbed. No real Firebase access was performed.');
+process.exit(0);
+y

@@ -10,8 +10,9 @@ const {
     MAX_PAGE_SIZE
 } = require("./communication-message-service");
 
-function createCommunicationRoutes({ adminAuth, ownerUid, featureService } = {}) {
+function createCommunicationRoutes({ adminAuth, ownerUid, featureService, db, supabaseFileStorage } = {}) {
 const router = express.Router();
+const pendingUploads = db ? db.collection("pendingCommunicationUploads") : null;
 
 async function resolveTrustedManager() {
     if (!adminAuth || typeof adminAuth.listUsers !== "function") {
@@ -44,7 +45,7 @@ async function resolveTrustedManager() {
     return activeManager;
 }
 
-const COMMUNICATION_FILE_LIMIT = 20 * 1024 * 1024;
+const COMMUNICATION_FILE_LIMIT = 50 * 1024 * 1024;
 
 const allowedFileTypes = {
     ".jpg": ["image/jpeg"],
@@ -137,6 +138,11 @@ function handleMessageError(res, error, fallbackCode) {
         COMMUNICATION_MESSAGE_LIMIT_INVALID: 400,
         COMMUNICATION_MESSAGE_CURSOR_INVALID: 400,
         COMMUNICATION_ATTACHMENT_INVALID: 400,
+        COMMUNICATION_UPLOAD_INVALID: 400,
+        COMMUNICATION_UPLOAD_NOT_FOUND: 404,
+        COMMUNICATION_UPLOAD_NOT_COMPLETE: 400,
+        COMMUNICATION_UPLOAD_ACCESS_DENIED: 403,
+        COMMUNICATION_STORAGE_UNAVAILABLE: 503,
         COMMUNICATION_FILE_TYPE_NOT_ALLOWED: 400,
         COMMUNICATION_REACTION_INVALID: 400,
         COMMUNICATION_PIN_STATE_INVALID: 400,
@@ -385,6 +391,64 @@ try {
     }
 });
 
+router.post("/communication/rooms/:roomId/upload-url", async (req, res) => {
+    if (!isCommunicationActor(req, res)) return;
+
+    try {
+        const roomId = req.params.roomId;
+        if (!/^(private|sales|stock|finance|orders|delivery|management|custom_[a-f0-9]{64})$/.test(roomId)) {
+            return res.status(404).json({ success: false, error: "COMMUNICATION_ROOM_NOT_FOUND" });
+        }
+
+        if (!db || !pendingUploads || !supabaseFileStorage) {
+            return res.status(503).json({ success: false, error: "COMMUNICATION_STORAGE_UNAVAILABLE" });
+        }
+
+        const originalName = safeOriginalName(req.body?.name);
+        const mimeType = String(req.body?.mimeType || "").toLowerCase().split(";")[0].trim();
+        const size = Number(req.body?.size);
+        const ext = require("node:path").extname(originalName.toLowerCase());
+
+        if (!allowedFileTypes[ext] || !allowedFileTypes[ext].includes(mimeType)) {
+            return res.status(400).json({ success: false, error: "COMMUNICATION_FILE_TYPE_NOT_ALLOWED" });
+        }
+        if (!Number.isSafeInteger(size) || size < 1 || size > COMMUNICATION_FILE_LIMIT) {
+            return res.status(400).json({ success: false, error: "COMMUNICATION_FILE_INVALID" });
+        }
+
+        const upload = await supabaseFileStorage.createUploadUrl({
+            folder: "communication/" + roomId,
+            mimeType,
+            originalName
+        });
+
+        const now = Date.now();
+        await pendingUploads.doc(upload.uploadId).create({
+            uploadId: upload.uploadId,
+            roomId,
+            storageProvider: "supabase",
+            storagePath: upload.storagePath,
+            originalName,
+            mimeType,
+            size,
+            actorUid: req.user.uid,
+            actorRole: req.user.role,
+            createdAtMs: now,
+            expiresAtMs: now + 30 * 60 * 1000
+        });
+
+        return res.status(201).json({
+            success: true,
+            uploadId: upload.uploadId,
+            storagePath: upload.storagePath,
+            signedUrl: upload.signedUrl,
+            token: upload.token
+        });
+    } catch (error) {
+        return handleMessageError(res, error, "COMMUNICATION_UPLOAD_URL_FAILED");
+    }
+});
+
 router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, async (req, res) => {
     if (!isCommunicationActor(req, res)) return;
 
@@ -400,8 +464,47 @@ router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, as
         }
 
         let attachment = null;
+        let pendingUploadRef = null;
 
-        if (req.file) {
+        if (req.body?.uploadId) {
+            const uploadId = String(req.body.uploadId);
+            if (!/^[0-9a-f-]{36}$/i.test(uploadId) ||
+                !db || !pendingUploads || !supabaseFileStorage) {
+                return res.status(400).json({ success: false, error: "COMMUNICATION_UPLOAD_INVALID" });
+            }
+
+            pendingUploadRef = pendingUploads.doc(uploadId);
+            const pendingSnap = await pendingUploadRef.get();
+            if (!pendingSnap.exists) {
+                return res.status(404).json({ success: false, error: "COMMUNICATION_UPLOAD_NOT_FOUND" });
+            }
+
+            const pending = pendingSnap.data() || {};
+            if (pending.actorUid !== req.user.uid ||
+                pending.actorRole !== req.user.role ||
+                pending.roomId !== roomId ||
+                pending.storageProvider !== "supabase" ||
+                !Number.isFinite(pending.expiresAtMs) ||
+                pending.expiresAtMs < Date.now() ||
+                typeof pending.storagePath !== "string" ||
+                !pending.storagePath.startsWith("communication/" + roomId + "/") ||
+                pending.storagePath.includes("..")) {
+                return res.status(403).json({ success: false, error: "COMMUNICATION_UPLOAD_ACCESS_DENIED" });
+            }
+
+            const uploaded = await supabaseFileStorage.verifyUploadedFile(pending.storagePath);
+            if (!uploaded) {
+                return res.status(400).json({ success: false, error: "COMMUNICATION_UPLOAD_NOT_COMPLETE" });
+            }
+
+            attachment = {
+                storageProvider: "supabase",
+                storagePath: pending.storagePath,
+                originalName: safeOriginalName(pending.originalName),
+                mimeType: pending.mimeType,
+                size: pending.size
+            };
+        } else if (req.file) {
             const { storageBucket } = require("./firebase");
             const ext = require("node:path").extname(
                 String(req.file.originalname || "").toLowerCase()
@@ -427,6 +530,7 @@ router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, as
             });
 
             attachment = {
+                storageProvider: "firebase",
                 storagePath: uploadedStoragePath,
                 originalName: safeOriginalName(req.file.originalname),
                 mimeType,
@@ -441,6 +545,10 @@ router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, as
             attachment,
             replyTo: req.body?.replyTo ?? null
         });
+
+        if (pendingUploadRef) {
+            await pendingUploadRef.delete();
+        }
 
         const createdAt = message.createdAt &&
             typeof message.createdAt.toDate === "function"
@@ -742,6 +850,25 @@ const { roomId, messageId } = req.params;
             "; filename*=UTF-8''" + encodeURIComponent(filename));
         res.setHeader("X-Content-Type-Options", "nosniff");
         res.setHeader("Cache-Control", "private, no-store");
+
+        const provider = attachment.storageProvider || "firebase";
+
+        if (provider === "supabase") {
+            if (!supabaseFileStorage ||
+                !/^communication\/(private|sales|stock|finance|orders|delivery|management|custom_[a-f0-9]{64})\/[0-9a-f-]{36}$/i.test(attachment.storagePath)) {
+                return res.status(404).json({ success: false, error: "COMMUNICATION_MEDIA_NOT_FOUND" });
+            }
+
+            const signedUrl = await supabaseFileStorage.createDownloadUrl(
+                attachment.storagePath,
+                120
+            );
+            return res.redirect(302, signedUrl);
+        }
+
+        if (provider !== "firebase") {
+            return res.status(404).json({ success: false, error: "COMMUNICATION_MEDIA_NOT_FOUND" });
+        }
 
         const stream = storageBucket.file(attachment.storagePath).createReadStream();
         stream.on("error", () => {

@@ -688,7 +688,9 @@
     COMMUNICATION_REACTION_INVALID: "የመረጡት ምላሽ ትክክል አይደለም።",
     COMMUNICATION_MESSAGE_NOT_FOUND: "ይህ መልዕክት አልተገኘም።",
     COMMUNICATION_FEATURE_UNAVAILABLE: "ይህ ባህሪ አሁን አይገኝም።",
-    COMMUNICATION_PIN_STATE_INVALID: "የልጥፍ ሁኔታው ትክክል አይደለም።"
+    COMMUNICATION_PIN_STATE_INVALID: "የልጥፍ ሁኔታው ትክክል አይደለም።",
+    COMMUNICATION_FILE_TOO_LARGE: "ፋይሉ አልተቀበለም። የመረጡት ፋይል ከ50 MB በላይ ነው። እባክዎ ከ50 MB ያልበለጠ ፋይል ይምረጡ።",
+    SHARED_FILE_TOO_LARGE: "ፋይሉ አልተቀበለም። የመረጡት ፋይል ከ50 MB በላይ ነው። እባክዎ ከ50 MB ያልበለጠ ፋይል ይምረጡ።"
   };
 
   function setStatus(message, isError) {
@@ -728,6 +730,43 @@
     }
 
     return data;
+  }
+
+  async function uploadCommunicationAttachment(roomId, file) {
+    if (!file || !Number.isSafeInteger(file.size) || file.size < 1) {
+      throw new Error("COMMUNICATION_FILE_INVALID");
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      throw new Error("COMMUNICATION_FILE_TOO_LARGE");
+    }
+
+    const intent = await apiRequest(
+      "/rooms/" + encodeURIComponent(roomId) + "/upload-url",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          name: file.name,
+          mimeType: file.type,
+          size: file.size
+        })
+      }
+    );
+
+    if (!intent.signedUrl || !intent.uploadId) {
+      throw new Error("COMMUNICATION_UPLOAD_URL_INVALID");
+    }
+
+    const response = await fetch(intent.signedUrl, {
+      method: "PUT",
+      headers: { "Content-Type": file.type },
+      body: file
+    });
+
+    if (!response.ok) {
+      throw new Error("SUPABASE_FILE_UPLOAD_FAILED");
+    }
+
+    return intent.uploadId;
   }
 
   function renderReadReceiptStatus(article, receipts) {
@@ -2430,8 +2469,8 @@
       return;
     }
 
-    if (selectedFile && selectedFile.size > 20 * 1024 * 1024) {
-      setStatus("ፋይሉ ከ20MB መብለጥ የለበትም።", true);
+    if (selectedFile && selectedFile.size > 50 * 1024 * 1024) {
+      setStatus("ፋይሉ አልተቀበለም። የመረጡት ፋይል ከ50 MB በላይ ነው። እባክዎ ከ50 MB ያልበለጠ ፋይል ይምረጡ።", true);
       return;
     }
 
@@ -2441,24 +2480,19 @@
     setStatus("መልዕክቱ/ፋይሉ በመላክ ላይ…");
 
     try {
-      let body;
+      let uploadId = null;
       if (selectedFile) {
-        body = new FormData();
-        body.append("text", text);
-        body.append("file", selectedFile);
-        if (sendingReplyTo) {
-          body.append("replyTo", sendingReplyTo);
-        }
-      } else {
-        body = JSON.stringify({
-          text,
-          ...(sendingReplyTo ? { replyTo: sendingReplyTo } : {})
-        });
+        setStatus("ፋይሉ ወደ Supabase በመጫን ላይ…");
+        uploadId = await uploadCommunicationAttachment(sendingRoomId, selectedFile);
       }
 
       await apiRequest("/rooms/" + encodeURIComponent(sendingRoomId) + "/messages", {
         method: "POST",
-        body
+        body: JSON.stringify({
+          text,
+          ...(uploadId ? { uploadId } : {}),
+          ...(sendingReplyTo ? { replyTo: sendingReplyTo } : {})
+        })
       });
 
       if (sendingRoomVersion !== roomRequestVersion ||
@@ -3026,29 +3060,28 @@
           setStatus("የተቀረጸው ድምፅ ባዶ ነው።", true);
           return;
         }
-        if (blob.size > 20 * 1024 * 1024) {
-          setStatus("የድምፅ ፋይሉ ከ20MB በልጧል።", true);
+        if (blob.size > 50 * 1024 * 1024) {
+          setStatus("የድምፅ ፋይሉ አልተቀበለም። መጠኑ ከ50 MB በላይ ነው። እባክዎ ከ50 MB ያልበለጠ ድምፅ ይምረጡ ወይም ይቅረጹ።", true);
           return;
         }
 
         const roomId = activeRoom && activeRoom.id;
         if (!roomId) return;
 
-        const form = new FormData();
-        form.append("text", "");
-        form.append("file", new File(
-          [blob],
-          "voice-" + Date.now() + "." + ext,
-          { type: mimeType }
-        ));
+        const voiceFile = new File(
+      [blob],
+      "voice-" + Date.now() + "." + ext,
+      { type: mimeType }
+    );
 
-        voiceRecordButton.disabled = true;
-        setStatus("የተቀረጸው ድምፅ በመላክ ላይ…");
-        try {
-          await apiRequest("/rooms/" + encodeURIComponent(roomId) + "/messages", {
-            method: "POST",
-            body: form
-          });
+    voiceRecordButton.disabled = true;
+    setStatus("የተቀረጸው ድምፅ ወደ Supabase በመጫን ላይ…");
+    try {
+      const uploadId = await uploadCommunicationAttachment(roomId, voiceFile);
+      await apiRequest("/rooms/" + encodeURIComponent(roomId) + "/messages", {
+        method: "POST",
+        body: JSON.stringify({ text: "", uploadId })
+      });
           if (activeRoom && activeRoom.id === roomId) {
             await loadMessages();
             if (currentRole === "owner") await loadMessageHistory();
@@ -3166,7 +3199,11 @@
     });
     const data = await response.json().catch(() => null);
     if (!response.ok || !data || data.success !== true) {
-      throw new Error(data?.error || "SHARED_FILE_REQUEST_FAILED");
+      const errorCode = data?.error || "SHARED_FILE_REQUEST_FAILED";
+      if (errorCode === "SHARED_FILE_SIZE_INVALID" || errorCode === "LIMIT_FILE_SIZE") {
+        throw new Error("SHARED_FILE_TOO_LARGE");
+      }
+      throw new Error(errorCode);
     }
     return data;
   }
@@ -3237,11 +3274,14 @@
       rename.type = "button";
       rename.addEventListener("click", () => renameSharedFile(item));
 
-      const remove = sharedFilesElement("button", "comm-btn comm-btn-light", "🗑️ ሰርዝ");
-      remove.type = "button";
-      remove.addEventListener("click", () => deleteSharedFile(item));
+      actions.append(download, rename);
 
-      actions.append(download, rename, remove);
+      if (currentRole === "owner") {
+        const remove = sharedFilesElement("button", "comm-btn comm-btn-light", "🗑️ ሰርዝ");
+        remove.type = "button";
+        remove.addEventListener("click", () => deleteSharedFile(item));
+        actions.append(remove);
+      }
       card.append(info, actions);
       sharedFilesList.append(card);
     });
@@ -3396,33 +3436,70 @@
     $("commSharedFilesHistoryRefresh")?.addEventListener("click", loadSharedFilesHistory);
 
     sharedFilesUpload?.addEventListener("click", async () => {
-      const file = sharedFilesInput?.files?.[0];
-      if (!file) {
-        sharedFilesMessage("እባክዎ መጀመሪያ ፋይል ይምረጡ።", true);
-        return;
-      }
-      if (file.size > 20 * 1024 * 1024) {
-        sharedFilesMessage("ፋይሉ ከ20 MB በላይ ነው።", true);
-        return;
-      }
-      const form = new FormData();
-      form.append("file", file);
-      sharedFilesUpload.disabled = true;
-      sharedFilesMessage("ፋይሉ በመጫን ላይ…");
-      try {
-        await sharedFilesRequest("", { method: "POST", body: form });
-        sharedFilesInput.value = "";
-        sharedFilesMessage("ፋይሉ በተሳካ ሁኔታ ተጭኗል።");
-        await loadSharedFiles();
-        await loadSharedFilesHistory();
-      } catch (error) {
-        sharedFilesMessage("ፋይሉን መጫን አልተቻለም። " + error.message, true);
-      } finally {
-        sharedFilesUpload.disabled = false;
-      }
-    });
+    const file = sharedFilesInput?.files?.[0];
+    if (!file) {
+      sharedFilesMessage("እባክዎ መጀመሪያ ፋይል ይምረጡ።", true);
+      return;
+    }
+    if (file.size < 1) {
+      sharedFilesMessage("የመረጡት ፋይል ባዶ ነው። እባክዎ ይዘት ያለው ፋይል ይምረጡ።", true);
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      sharedFilesMessage("ፋይሉ አልተቀበለም። የመረጡት ፋይል ከ50 MB በላይ ነው። እባክዎ ከ50 MB ያልበለጠ ፋይል ይምረጡ።", true);
+      return;
+    }
 
-    void loadSharedFiles();
+    sharedFilesUpload.disabled = true;
+    sharedFilesMessage("የፋይል መጫኛ ፈቃድ በማዘጋጀት ላይ…");
+
+    try {
+      const intentData = await sharedFilesRequest("/upload-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: file.name,
+          mimeType: file.type,
+          size: file.size
+        })
+      });
+
+      const upload = intentData.upload;
+      if (!upload?.signedUrl || !upload?.uploadId) {
+        throw new Error("SHARED_FILE_UPLOAD_URL_INVALID");
+      }
+
+      sharedFilesMessage("ፋይሉ በSupabase ላይ በቀጥታ በመጫን ላይ…");
+
+      const uploadResponse = await fetch(upload.signedUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file
+      });
+
+      if (!uploadResponse.ok) {
+        throw new Error("SUPABASE_FILE_UPLOAD_FAILED");
+      }
+
+      sharedFilesMessage("ፋይሉ ተጭኗል፤ በስርዓቱ ላይ በመመዝገብ ላይ…");
+
+      await sharedFilesRequest(
+        "/" + encodeURIComponent(upload.uploadId) + "/finalize",
+        { method: "POST" }
+      );
+
+      sharedFilesInput.value = "";
+      sharedFilesMessage("ፋይሉ በተሳካ ሁኔታ ተጭኗል።");
+      await loadSharedFiles();
+      await loadSharedFilesHistory();
+    } catch (error) {
+      sharedFilesMessage("ፋይሉን መጫን አልተቻለም። " + error.message, true);
+    } finally {
+      sharedFilesUpload.disabled = false;
+    }
+  });
+
+  void loadSharedFiles();
     void loadSharedFilesHistory();
   }
 

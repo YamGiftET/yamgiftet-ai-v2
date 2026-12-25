@@ -59,7 +59,8 @@ async function applyDashboardSecurityAccess() {
             userManagement: false,
             pricingConfig: false,
             notifications: false,
-            sharedReminders: false
+            sharedReminders: false,
+            storageMonitor: false
         };
     };
 
@@ -131,7 +132,8 @@ async function applyDashboardSecurityAccess() {
             pricingConfig: data.pricingConfig === true,
             communication: data.modules.communication === true,
             notifications: data.modules.notifications === true,
-            sharedReminders: data.modules.sharedReminders === true
+            sharedReminders: data.modules.sharedReminders === true,
+            storageMonitor: ["owner", "manager"].includes(data.role)
         };
     } catch (error) {
         console.error("Dashboard Security access error:", error);
@@ -916,7 +918,8 @@ document.addEventListener(
                 detail: {
                     overview: dashboardAccess.overview === true,
                     notifications: dashboardAccess.notifications === true,
-                    sharedReminders: dashboardAccess.sharedReminders === true
+                    sharedReminders: dashboardAccess.sharedReminders === true,
+                    storageMonitor: dashboardAccess.storageMonitor === true
                 }
             }
         ));

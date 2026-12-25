@@ -153,45 +153,76 @@ function createCentralSecurityMiddleware({ activityAudit, permissionService } = 
 
       const action = actionByMethod[method];
       const resolvedRoute = resolveRegisteredRoute(method, pathname);
-    let allowed = false;
+      let allowed = false;
+      let permissionCheckFailed = false;
 
-    if (req.user.role === "employee") {
-      const routeAllowsEmployee = Boolean(
-        action &&
-        resolvedRoute &&
-        Array.isArray(resolvedRoute.route.permissions) &&
-        resolvedRoute.route.permissions.some(permission =>
-          permission.role === "employee" && permission.action === action
-        )
-      );
+      if (req.user.role === "employee") {
+        const routeAllowsEmployee = Boolean(
+          action &&
+          resolvedRoute &&
+          Array.isArray(resolvedRoute.route.permissions) &&
+          resolvedRoute.route.permissions.some(permission =>
+            permission.role === "employee" && permission.action === action
+          )
+        );
 
-      if (
-        routeAllowsEmployee &&
-        method === "GET" &&
-        pathname === "/api/security/dashboard-access"
-      ) {
-        // Authenticated role bootstrap endpoint; module grants are checked
-        // by the individual business API routes, not by this access lookup.
-        allowed = true;
-      } else if (routeAllowsEmployee && permissionService &&
-          typeof permissionService.hasEmployeePermission === "function") {
-        try {
-          allowed = await permissionService.hasEmployeePermission({
-            employeeUid: req.user.uid,
-            module: resolvedRoute.moduleName,
-            action
-          });
-        } catch {
-          allowed = false;
+        if (
+          routeAllowsEmployee &&
+          method === "GET" &&
+          pathname === "/api/security/dashboard-access"
+        ) {
+          // Preserve the authenticated Employee bootstrap exception.
+          allowed = true;
+        } else if (
+          routeAllowsEmployee &&
+          permissionService &&
+          typeof permissionService.hasEmployeePermission === "function"
+        ) {
+          try {
+            allowed = await permissionService.hasEmployeePermission({
+              employeeUid: req.user.uid,
+              module: resolvedRoute.moduleName,
+              action
+            });
+          } catch {
+            allowed = false;
+            permissionCheckFailed = true;
+          }
         }
+      } else {
+        allowed =
+          (action && authorizeRegisteredRoute(method, pathname, req.user, action)) ||
+          (method === "POST" &&
+            authorizeRegisteredRoute(method, pathname, req.user, "manage"));
       }
-    } else {
-      allowed =
-        (action && authorizeRegisteredRoute(method, pathname, req.user, action)) ||
-        (method === "POST" &&
-          authorizeRegisteredRoute(method, pathname, req.user, "manage"));
-    }
-if (allowed) return next();
+
+      if (allowed) return next();
+
+      let denialReason;
+      if (!action) {
+        denialReason = "unsupported_http_method";
+      } else if (!resolvedRoute) {
+        denialReason = "route_not_registered";
+      } else if (req.user.role === "employee") {
+        const employeeRouteAllowed =
+          Array.isArray(resolvedRoute.route.permissions) &&
+          resolvedRoute.route.permissions.some(permission =>
+            permission.role === "employee" && permission.action === action
+          );
+
+        if (!employeeRouteAllowed) {
+          denialReason = "employee_route_permission_missing";
+        } else if (!permissionService ||
+            typeof permissionService.hasEmployeePermission !== "function") {
+          denialReason = "employee_permission_service_unavailable";
+        } else if (permissionCheckFailed) {
+          denialReason = "employee_permission_check_failed";
+        } else {
+          denialReason = "employee_permission_denied";
+        }
+      } else {
+        denialReason = "role_permission_missing";
+      }
 
       if (activityAudit && req.user) {
         try {
@@ -202,7 +233,11 @@ if (allowed) return next();
             result: "denied",
             metadata: {
               method,
-              reason: "route_authorization_denied"
+              reason: denialReason,
+              pathname,
+              role: req.user.role,
+              action: action || "",
+              routeModule: resolvedRoute ? resolvedRoute.moduleName : ""
             }
           });
         } catch (error) {
@@ -215,7 +250,9 @@ if (allowed) return next();
 
       return res.status(403).json({
         success: false,
-        error: "SECURITY_POLICY_NOT_REGISTERED"
+        error: resolvedRoute && action
+          ? "PERMISSION_DENIED"
+          : "SECURITY_POLICY_NOT_REGISTERED"
       });
     });
   };

@@ -118,7 +118,7 @@ function createCommunicationMessageService(options = {}) {
                 typeof attachment.mimeType !== "string" ||
                 !/^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(attachment.mimeType) ||
                 !Number.isSafeInteger(attachment.size) ||
-                attachment.size < 1 || attachment.size > 20 * 1024 * 1024) {
+                attachment.size < 1 || attachment.size > 50 * 1024 * 1024) {
                 throw new Error("COMMUNICATION_ATTACHMENT_INVALID");
             }
         }

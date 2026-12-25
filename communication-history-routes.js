@@ -313,7 +313,7 @@ function createCommunicationHistoryRouter({
           !attachment.originalName.trim() ||
           !Number.isSafeInteger(attachment.size) ||
           attachment.size < 1 ||
-          attachment.size > 20 * 1024 * 1024 ||
+          attachment.size > 50 * 1024 * 1024 ||
           typeof attachment.mimeType !== "string"
         ) continue;
 

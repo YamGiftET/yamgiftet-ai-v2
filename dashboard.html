@@ -833,6 +833,290 @@ body.yam-dashboard-overview-visible #yamManagementAI {
   .yam-communication-card strong { font-size: 16px !important; }
 }
 
+
+
+/* ===== Premium YamGiftET Storage Monitor ===== */
+.yam-storage-monitor {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin: 24px 0 !important;
+  padding: clamp(18px, 3vw, 28px) !important;
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgba(103,232,249,.55) !important;
+  border-radius: 24px !important;
+  color: #f8fbff !important;
+  background: linear-gradient(125deg,#172554 0%,#43308b 52%,#087e8b 100%) !important;
+  box-shadow: 0 14px 34px rgba(23,37,84,.27) !important;
+}
+.yam-storage-monitor::before {
+  content: "";
+  position: absolute;
+  width: 230px;
+  height: 230px;
+  right: -85px;
+  top: -115px;
+  border-radius: 50%;
+  background: rgba(255,255,255,.09);
+  z-index: -1;
+}
+.yam-storage-monitor::after {
+  content: "";
+  position: absolute;
+  width: 150px;
+  height: 150px;
+  left: -75px;
+  bottom: -95px;
+  border-radius: 50%;
+  background: rgba(34,211,238,.10);
+  z-index: -1;
+}
+.yam-storage-monitor[hidden] { display: none !important; }
+
+.yam-storage-top {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  flex-wrap: wrap;
+  position: relative;
+}
+.yam-storage-icon {
+  width: 66px;
+  height: 66px;
+  flex: 0 0 66px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.3);
+  border-radius: 20px;
+  font-size: 35px;
+  color: #fff;
+  background: rgba(255,255,255,.15);
+  box-shadow: 0 8px 22px rgba(0,0,0,.16);
+  backdrop-filter: blur(8px);
+}
+.yam-storage-heading { flex: 1 1 220px; min-width: 0; }
+.yam-storage-eyebrow {
+  color: #a5f3fc !important;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.3px;
+}
+.yam-storage-heading h2 {
+  margin: 5px 0;
+  color: #fff !important;
+  font-size: clamp(19px,3vw,25px);
+  font-weight: 900;
+  line-height: 1.45;
+}
+.yam-storage-heading p {
+  margin: 3px 0 0;
+  color: #dbeafe !important;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.yam-storage-refresh {
+  min-height: 48px;
+  padding: 11px 18px;
+  border: 1px solid rgba(255,255,255,.3);
+  border-radius: 15px;
+  color: #fff !important;
+  font-weight: 900;
+  font-size: 14px;
+  cursor: pointer;
+  background: linear-gradient(135deg,#0e7490,#0891b2);
+  box-shadow: 0 7px 18px rgba(0,0,0,.18);
+  transition: transform .2s ease, filter .2s ease;
+}
+.yam-storage-refresh:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
+}
+.yam-storage-refresh:focus-visible {
+  outline: 3px solid #67e8f9;
+  outline-offset: 3px;
+}
+.yam-storage-refresh:disabled { opacity: .6; cursor: wait; }
+
+.yam-storage-bucket {
+  margin-top: 21px;
+  padding: 14px 17px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 16px;
+  background: rgba(255,255,255,.12);
+  color: #e0f2fe !important;
+  font-size: 13px;
+  backdrop-filter: blur(8px);
+}
+.yam-storage-bucket strong {
+  color: #fff !important;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.yam-storage-message {
+  margin-top: 15px;
+  padding: 14px 16px;
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 15px;
+  background: rgba(255,255,255,.94);
+  color: #26345c !important;
+  font-weight: 800;
+  line-height: 1.7;
+}
+.yam-storage-metrics {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 13px;
+}
+.yam-storage-metrics[hidden] { display: none !important; }
+.yam-storage-metric {
+  min-width: 0;
+  padding: 19px;
+  border-radius: 18px;
+  display: grid;
+  gap: 9px;
+  background: linear-gradient(145deg,#fff,#f1f5f9);
+  border: 1px solid rgba(255,255,255,.75);
+  box-shadow: 0 7px 18px rgba(15,23,42,.10);
+}
+.yam-storage-metric span {
+  color: #475569 !important;
+  font-size: 13px;
+  font-weight: 800;
+}
+.yam-storage-metric strong {
+  color: #172554 !important;
+  font-size: clamp(21px,4vw,28px);
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.yam-storage-used { border-left: 5px solid #6366f1; }
+.yam-storage-remaining { border-left: 5px solid #10b981; }
+
+.yam-storage-meter-wrap {
+  grid-column: 1 / -1;
+  padding: 20px;
+  border: 1px solid #bfdbfe;
+  border-radius: 19px;
+  background: linear-gradient(145deg,#eff6ff,#ecfeff);
+  box-shadow: 0 7px 18px rgba(15,23,42,.09);
+}
+.yam-storage-meter-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 13px;
+  color: #334155 !important;
+  font-size: 14px;
+  font-weight: 900;
+}
+.yam-storage-meter-label strong {
+  color: #4338ca !important;
+  font-size: 20px;
+}
+.yam-storage-meter {
+  height: 19px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #dbeafe;
+  box-shadow: inset 0 2px 4px rgba(15,23,42,.13);
+}
+.yam-storage-meter span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg,#10b981,#06b6d4,#6366f1);
+  transition: width .5s ease, background .3s ease;
+}
+.yam-storage-bottom {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 12px;
+  color: #334155 !important;
+}
+.yam-storage-bottom > div:not(.yam-storage-level) {
+  min-width: 0;
+  padding: 15px;
+  display: grid;
+  gap: 7px;
+  border: 1px solid rgba(255,255,255,.75);
+  border-radius: 16px;
+  background: rgba(255,255,255,.94);
+  box-shadow: 0 6px 16px rgba(15,23,42,.08);
+}
+.yam-storage-bottom span {
+  color: #64748b !important;
+  font-size: 12px;
+  font-weight: 800;
+}
+.yam-storage-bottom strong {
+  color: #172554 !important;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.yam-storage-level {
+  grid-column: 1 / -1;
+  padding: 15px 17px;
+  border: 1px solid #6ee7b7;
+  border-radius: 16px;
+  text-align: center;
+  font-weight: 900;
+  color: #065f46 !important;
+  background: linear-gradient(135deg,#d1fae5,#ecfdf5);
+}
+.yam-storage-level[data-level="warning"] {
+  color:#92400e !important;
+  border-color:#fcd34d;
+  background:linear-gradient(135deg,#fef3c7,#fffbeb);
+}
+.yam-storage-level[data-level="critical"] {
+  color:#9a3412 !important;
+  border-color:#fdba74;
+  background:linear-gradient(135deg,#ffedd5,#fff7ed);
+}
+.yam-storage-level[data-level="full"] {
+  color:#991b1b !important;
+  border-color:#fca5a5;
+  background:linear-gradient(135deg,#fee2e2,#fff1f2);
+}
+.yam-storage-footnote {
+  margin: 15px 2px 0;
+  color: #dbeafe !important;
+  font-size: 11px;
+  line-height: 1.8;
+}
+@media (max-width: 560px) {
+  .yam-storage-monitor {
+    padding: 17px 14px !important;
+    border-radius: 20px !important;
+  }
+  .yam-storage-top { align-items: flex-start; gap: 13px; }
+  .yam-storage-icon {
+    width: 54px;
+    height: 54px;
+    flex-basis: 54px;
+    border-radius: 16px;
+    font-size: 29px;
+  }
+  .yam-storage-heading { flex-basis: calc(100% - 70px); }
+  .yam-storage-refresh { width: 100%; min-height: 49px; }
+  .yam-storage-metrics { grid-template-columns: 1fr; }
+  .yam-storage-meter-wrap,
+  .yam-storage-bottom,
+  .yam-storage-level { grid-column: 1; }
+  .yam-storage-bottom { grid-template-columns: 1fr; }
+  .yam-storage-meter-wrap { padding: 15px; }
+}
 </style>
 
 <style id="yam-notification-badge-style">
@@ -1250,6 +1534,72 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 <!-- =========================================
 
      ========================================= -->
+
+<section id="yamStorageMonitorCard" class="yam-storage-monitor" hidden aria-labelledby="yamStorageMonitorTitle">
+  <div class="yam-storage-top">
+    <div class="yam-storage-icon" aria-hidden="true">☁️</div>
+    <div class="yam-storage-heading">
+      <span class="yam-storage-eyebrow">YAM GIFT • STORAGE CONTROL</span>
+      <h2 id="yamStorageMonitorTitle">የፋይል ማከማቻ አቅም ቁጥጥር</h2>
+      <p>የSupabase ፋይል ማከማቻ አጠቃቀምና ቀሪ አቅም</p>
+    </div>
+    <button id="yamStorageMonitorRefresh" class="yam-storage-refresh" type="button">
+      ↻ መረጃውን አድስ
+    </button>
+  </div>
+
+  <div class="yam-storage-bucket">
+    <span>የማከማቻ ስም</span>
+    <strong>yamgiftet-files</strong>
+  </div>
+
+  <p id="yamStorageMonitorMessage" class="yam-storage-message" role="status" aria-live="polite">
+    የማከማቻ መረጃን በማምጣት ላይ...
+  </p>
+
+  <div id="yamStorageMonitorMetrics" class="yam-storage-metrics" hidden>
+    <div class="yam-storage-metric yam-storage-used">
+      <span>ያገለገለ ማከማቻ</span>
+      <strong id="yamStorageUsed">—</strong>
+    </div>
+    <div class="yam-storage-metric yam-storage-remaining">
+      <span>ቀሪ ማከማቻ</span>
+      <strong id="yamStorageRemaining">—</strong>
+    </div>
+
+    <div class="yam-storage-meter-wrap">
+      <div class="yam-storage-meter-label">
+        <span>የአጠቃቀም መጠን</span>
+        <strong id="yamStoragePercent">—</strong>
+      </div>
+      <div id="yamStorageProgress" class="yam-storage-meter"
+           role="progressbar" aria-label="የማከማቻ አጠቃቀም"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span id="yamStorageProgressFill"></span>
+      </div>
+    </div>
+
+    <div class="yam-storage-bottom">
+      <div>
+        <span>ጠቅላላ የፋይል ብዛት</span>
+        <strong id="yamStorageFileCount">—</strong>
+      </div>
+      <div>
+        <span>የመጨረሻ ምርመራ</span>
+        <strong id="yamStorageCheckedAt">—</strong>
+      </div>
+      <div id="yamStorageLevel" class="yam-storage-level" data-level="normal">
+        ሁኔታው በመፈተሽ ላይ
+      </div>
+    </div>
+  </div>
+
+  <p class="yam-storage-footnote">
+    ይህ ማሳያ የyamgiftet-files Bucket አጠቃቀምን ብቻ ይከታተላል።
+    የማከማቻ ማስጠንቀቂያዎች በ80%፣ 95% እና 100% ደረጃዎች ይሰራሉ።
+  </p>
+</section>
+
 <section class="dashboard-main-card">
 
   <h3>📊 Dashboard</h3>
@@ -1471,6 +1821,7 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 <script src="js/products.js"></script>
 <script src="js/dashboard-notifications.js"></script>
 <script src="js/dashboard.js?v=20261122-delivery-visible-1"></script>
+<script src="js/dashboard-storage-monitor.js"></script>
 <script src="js/notification-push.js"></script>
 <script src="js/dashboard-reports.js"></script>
 <script src="js/security-user-management.js"></script>
