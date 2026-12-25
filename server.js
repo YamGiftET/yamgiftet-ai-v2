@@ -837,22 +837,21 @@ const sharedReminderPolicyOverrides = [
   ] }
 ];
 
+const notificationRoles = ["owner", "manager", "employee", "customer"];
 const notificationPolicyOverrides = [
-  ...["owner", "manager", "employee", "customer"].flatMap(role => [
-    { method: "GET", path: "/api/notifications", permissions: [{ role, action: "view" }] },
-    { method: "GET", path: "/api/notifications/unread-count", permissions: [{ role, action: "view" }] },
-    { method: "GET", path: "/api/notifications/settings", permissions: [{ role, action: "view" }] },
-    { method: "PATCH", path: "/api/notifications/settings", permissions: [{ role, action: "edit" }] },
-    { method: "PATCH", path: "/api/notifications/:id/read", permissions: [{ role, action: "edit" }] },
-    { method: "PATCH", path: "/api/notifications/read-all", permissions: [{ role, action: "edit" }] },
-    { method: "GET", path: "/api/notifications/trash", permissions: [{ role, action: "view" }] },
-    { method: "PATCH", path: "/api/notifications/:id/trash", permissions: [{ role, action: "edit" }] },
-    { method: "PATCH", path: "/api/notifications/:id/restore", permissions: [{ role, action: "edit" }] },
-    { method: "DELETE", path: "/api/notifications/:id/permanent", permissions: [{ role, action: "delete" }] },
-    { method: "POST", path: "/api/notifications/push/register", permissions: [{ role, action: "create" }] },
-    { method: "DELETE", path: "/api/notifications/push/device/:deviceId", permissions: [{ role, action: "delete" }] },
-    { method: "DELETE", path: "/api/notifications/push/devices", permissions: [{ role, action: "delete" }] }
-  ])
+  { method: "GET", path: "/api/notifications", permissions: notificationRoles.map(role => ({ role, action: "view" })) },
+  { method: "GET", path: "/api/notifications/unread-count", permissions: notificationRoles.map(role => ({ role, action: "view" })) },
+  { method: "GET", path: "/api/notifications/settings", permissions: notificationRoles.map(role => ({ role, action: "view" })) },
+  { method: "PATCH", path: "/api/notifications/settings", permissions: notificationRoles.map(role => ({ role, action: "edit" })) },
+  { method: "PATCH", path: "/api/notifications/:id/read", permissions: notificationRoles.map(role => ({ role, action: "edit" })) },
+  { method: "PATCH", path: "/api/notifications/read-all", permissions: notificationRoles.map(role => ({ role, action: "edit" })) },
+  { method: "GET", path: "/api/notifications/trash", permissions: notificationRoles.map(role => ({ role, action: "view" })) },
+  { method: "PATCH", path: "/api/notifications/:id/trash", permissions: notificationRoles.map(role => ({ role, action: "edit" })) },
+  { method: "PATCH", path: "/api/notifications/:id/restore", permissions: notificationRoles.map(role => ({ role, action: "edit" })) },
+  { method: "DELETE", path: "/api/notifications/:id/permanent", permissions: notificationRoles.map(role => ({ role, action: "delete" })) },
+  { method: "POST", path: "/api/notifications/push/register", permissions: notificationRoles.map(role => ({ role, action: "create" })) },
+  { method: "DELETE", path: "/api/notifications/push/device/:deviceId", permissions: notificationRoles.map(role => ({ role, action: "delete" })) },
+  { method: "DELETE", path: "/api/notifications/push/devices", permissions: notificationRoles.map(role => ({ role, action: "delete" })) }
 ];
 
 const sharedFilePolicyOverrides = [
