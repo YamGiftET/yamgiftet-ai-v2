@@ -1,8 +1,9 @@
 (function () {
   "use strict";
 
-  const card = document.getElementById("yamStorageMonitorCard");
-  if (!card) return;
+  const card = document.getElementById("yamStorageMonitorPanel");
+  const launcherCard = document.getElementById("yamStorageMonitorLauncherCard");
+  if (!card || !launcherCard) return;
 
   const message = document.getElementById("yamStorageMonitorMessage");
   const metrics = document.getElementById("yamStorageMonitorMetrics");
@@ -103,6 +104,8 @@
       if (response.status === 403) {
         permitted = false;
         card.hidden = true;
+        launcherCard.classList.add("yam-security-hidden");
+        launcherCard.setAttribute("aria-expanded", "false");
         return;
       }
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -120,14 +123,41 @@
 
   refreshButton.addEventListener("click", loadStatus);
 
+  launcherCard.addEventListener("click", function () {
+    if (!permitted) return;
+
+    const open = card.hidden;
+    card.hidden = !open;
+    launcherCard.setAttribute("aria-expanded", String(open));
+
+    if (open) {
+      card.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest"
+      });
+      loadStatus();
+    }
+  });
+
   window.addEventListener("yam:dashboard-access-ready", function (event) {
-    permitted = event.detail && event.detail.storageMonitor === true;
+    permitted = Boolean(
+      event.detail && event.detail.storageMonitor === true
+    );
+
     if (!permitted) {
       card.hidden = true;
+      launcherCard.classList.add("yam-security-hidden");
+      launcherCard.setAttribute("aria-expanded", "false");
       return;
     }
-    card.hidden = false;
-    loadStatus();
-    window.setInterval(loadStatus, 5 * 60 * 1000);
+
+    launcherCard.classList.remove("yam-security-hidden");
+    card.hidden = true;
+
+    window.setInterval(function () {
+      if (permitted && !card.hidden) {
+        loadStatus();
+      }
+    }, 5 * 60 * 1000);
   }, { once: true });
 })();

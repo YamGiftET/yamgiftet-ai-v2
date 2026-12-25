@@ -38,7 +38,7 @@ async function applyDashboardSecurityAccess() {
     };
 
     const cards = Array.from(document.querySelectorAll(
-        ".yam-launcher-grid .yam-app-card:not(.yam-card-main):not(.yam-permission-card):not(.yam-security-alerts-card):not(.yam-pricing-config-card)"
+        ".yam-launcher-grid .yam-app-card:not(.yam-card-main):not(.yam-permission-card):not(.yam-security-alerts-card):not(.yam-pricing-config-card):not(.yam-storage-monitor-launcher-card)"
     ));
 
     const failClosed = () => {
@@ -53,6 +53,8 @@ async function applyDashboardSecurityAccess() {
         if (alertsCard) alertsCard.classList.add("yam-security-hidden");
         const pricingCard = document.getElementById("yamPricingConfigCard");
         if (pricingCard) pricingCard.classList.add("yam-security-hidden");
+        const storageLauncherCard = document.getElementById("yamStorageMonitorLauncherCard");
+        if (storageLauncherCard) storageLauncherCard.classList.add("yam-security-hidden");
         return {
             overview: false,
             securityAlerts: false,
@@ -123,6 +125,14 @@ async function applyDashboardSecurityAccess() {
         const alertsCard = document.getElementById("yamSecurityAlertsCard");
         if (alertsCard) {
             alertsCard.classList.toggle("yam-security-hidden", data.securityAlerts !== true);
+        }
+
+        const storageLauncherCard = document.getElementById("yamStorageMonitorLauncherCard");
+        if (storageLauncherCard) {
+            storageLauncherCard.classList.toggle(
+                "yam-security-hidden",
+                !["owner", "manager"].includes(data.role)
+            );
         }
 
         return {
