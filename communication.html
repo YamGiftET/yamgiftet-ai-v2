@@ -2122,11 +2122,8 @@ audio.comm-selected-file-preview {
 <style>
 /* YAMGIFTET PHOTO BACKGROUND AND HIGH CONTRAST TEXT 20261225 */
 .comm-chat {
-  background-color: #102b35 !important;
-  background-image: url("assets/communication-yam-gift-bg.png") !important;
-  background-repeat: no-repeat !important;
-  background-position: center top !important;
-  background-size: 100% auto !important;
+  background-color: #fff !important;
+  background-image: none !important;
 }
 .comm-chat-head {
   background: rgba(255,255,255,.88) !important;
@@ -2134,7 +2131,11 @@ audio.comm-selected-file-preview {
   -webkit-backdrop-filter: blur(5px);
 }
 .comm-messages {
-  background: transparent !important;
+  background-color: #102b35 !important;
+  background-image: url("assets/communication-yam-gift-bg.png") !important;
+  background-repeat: no-repeat !important;
+  background-position: center top !important;
+  background-size: 100% auto !important;
 }
 .comm-message {
   background: rgba(255,255,255,.96) !important;
@@ -2161,6 +2162,99 @@ audio.comm-selected-file-preview {
 }
 .comm-composer {
   background: rgba(255,255,255,.96) !important;
+}
+
+
+<style>
+/* YAMGIFTET FINAL GOLD GLASS DESIGN 20261225 */
+
+/* Shining gold outer chat panel */
+.comm-chat {
+  background: linear-gradient(
+    135deg,
+    #fff4c2 0%,
+    #d9b34e 18%,
+    #fff0ad 34%,
+    #bd9130 52%,
+    #f9e49a 72%,
+    #c49a3b 100%
+  ) !important;
+  border: 2px solid #c49a3b !important;
+  box-shadow:
+    0 0 0 2px rgba(255,220,130,.35),
+    0 12px 35px rgba(126,91,20,.25),
+    inset 0 1px 3px rgba(255,255,255,.9) !important;
+}
+
+/* Dark teal conversation history */
+.comm-rooms {
+  background: #102b35 !important;
+  border-color: #244b52 !important;
+  color: #fff !important;
+}
+.comm-rooms .comm-section-title {
+  color: #fff !important;
+  border-color: rgba(255,255,255,.18) !important;
+}
+.comm-rooms .comm-room {
+  background: linear-gradient(120deg,#173b43,#102b35) !important;
+  color: #fff !important;
+  border-color: rgba(255,255,255,.12) !important;
+}
+.comm-rooms .comm-room.active {
+  background: linear-gradient(110deg,#286052,#17463f) !important;
+  border-color: #c6a34c !important;
+  box-shadow: inset 4px 0 0 #e5c46c, 0 4px 12px rgba(0,0,0,.2) !important;
+}
+
+/* Gold chat header */
+.comm-chat-head {
+  background: linear-gradient(
+    115deg,
+    rgba(255,246,210,.96),
+    rgba(218,181,91,.92),
+    rgba(255,250,225,.96)
+  ) !important;
+  border-bottom: 1px solid #c49a3b !important;
+}
+
+/* Photo reading area: original photo ratio 3:4 */
+.comm-messages {
+  width: 100% !important;
+  aspect-ratio: 3 / 4 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  height: auto !important;
+  flex: 0 0 auto !important;
+  background-color: #102b35 !important;
+  background-image: url("assets/communication-yam-gift-bg.png") !important;
+  background-repeat: no-repeat !important;
+  background-position: center top !important;
+  background-size: 100% 100% !important;
+}
+
+/* Translucent frosted-glass message cards */
+.comm-message {
+  background: rgba(255,255,255,.48) !important;
+  border: 1px solid rgba(255,255,255,.72) !important;
+  box-shadow: 0 4px 18px rgba(0,0,0,.18) !important;
+  backdrop-filter: blur(6px) saturate(125%) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(125%) !important;
+}
+.comm-message.mine {
+  background: rgba(226,245,220,.48) !important;
+  border-color: rgba(220,255,220,.75) !important;
+}
+.comm-message-text,
+.comm-message-meta {
+  color: #080d0a !important;
+  font-weight: 800 !important;
+}
+
+/* Composer remains readable */
+.comm-composer {
+  background: linear-gradient(120deg,#fff8df,#f1dfad) !important;
+  border-top: 1px solid #c49a3b !important;
 }
 </style>
 
