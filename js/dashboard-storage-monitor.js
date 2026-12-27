@@ -91,11 +91,38 @@
     metrics.hidden = false;
   }
 
-  async function loadStatus() {
+  async function loadStatus(options) {
     if (!permitted || loading) return;
+    const shouldScan = Boolean(options && options.scan);
     loading = true;
     refreshButton.disabled = true;
     try {
+      if (shouldScan) {
+        showMessage("🔄 አዲስ የStorage ምርመራ በመካሄድ ላይ ነው...");
+        const scanResponse = await fetch("/api/storage-monitor/scan", {
+          method: "POST",
+          headers: { "Accept": "application/json" },
+          cache: "no-store"
+        });
+
+        if (scanResponse.status === 403) {
+          permitted = false;
+          card.hidden = true;
+          launcherCard.classList.add("yam-security-hidden");
+          launcherCard.setAttribute("aria-expanded", "false");
+          return;
+        }
+
+        if (!scanResponse.ok) {
+          throw new Error("Storage scan HTTP " + scanResponse.status);
+        }
+
+        const scanData = await scanResponse.json();
+        if (!scanData || scanData.success !== true) {
+          throw new Error("Storage scan failed");
+        }
+      }
+
       const response = await fetch("/api/storage-monitor/status", {
         method: "GET",
         headers: { "Accept": "application/json" },
@@ -121,7 +148,7 @@
     }
   }
 
-  refreshButton.addEventListener("click", loadStatus);
+  refreshButton.addEventListener("click", function () { loadStatus({ scan: true }); });
 
   launcherCard.addEventListener("click", function () {
     if (!permitted) return;

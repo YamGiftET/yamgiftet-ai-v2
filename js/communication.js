@@ -700,6 +700,16 @@
 
   function displayError(error) {
     const code = error && error.message;
+
+    if (typeof code === "string" &&
+        code.startsWith("SUPABASE_FILE_UPLOAD_FAILED:")) {
+      const parts = code.split(":");
+      const status = parts[1] || "unknown";
+      const detail = parts.slice(2).join(":").slice(0, 240);
+      return "የፋይል መጫን አልተሳካም። HTTP " +
+        status + (detail ? " — " + detail : "");
+    }
+
     return errorMessages[code] || "ጥያቄውን ማከናወን አልተቻለም። እባክዎ እንደገና ይሞክሩ።";
   }
 
@@ -763,7 +773,21 @@
     });
 
     if (!response.ok) {
-      throw new Error("SUPABASE_FILE_UPLOAD_FAILED");
+      const responseText = await response.text().catch(() => "");
+      let detail = responseText;
+
+      try {
+        const parsed = JSON.parse(responseText);
+        detail = parsed.message || parsed.error || parsed.error_description || responseText;
+      } catch (_) {}
+
+      detail = String(detail || "No error details returned")
+        .replace(/[\\r\\n\\t]+/g, " ")
+        .slice(0, 240);
+
+      throw new Error(
+        "SUPABASE_FILE_UPLOAD_FAILED:" + response.status + ":" + detail
+      );
     }
 
     return intent.uploadId;
@@ -1675,40 +1699,32 @@
         const isDirectMedia =
           preview.tagName === "AUDIO" || preview.tagName === "VIDEO";
 
-        if (isDirectMedia) {
-          preview.src = mediaUrl;
-          preview.load();
-        }
-
         const loadMedia = async () => {
           try {
             const response = await fetch(mediaUrl, { credentials: "same-origin" });
             if (!response.ok) throw new Error("COMMUNICATION_MEDIA_READ_FAILED");
             audioBlob = await response.blob();
 
-            if (preview.tagName === "AUDIO") {
-              if (waveform) {
-                void buildAudioWaveform(audioBlob, preview, waveform);
-              }
-              return;
-            }
-
-            if (isDirectMedia) return;
-
             const objectUrl = URL.createObjectURL(audioBlob);
             mediaObjectUrls.add(objectUrl);
             preview.src = objectUrl;
+
+            if (isDirectMedia) {
+              preview.load();
+            }
+
+            if (preview.tagName === "AUDIO" && waveform) {
+              void buildAudioWaveform(audioBlob, preview, waveform);
+            }
           } catch (error) {
             if (!isDirectMedia) {
               preview.remove();
-              setStatus(displayError(error), true);
             }
+            setStatus(displayError(error), true);
           }
         };
 
-        if (!isDirectMedia) {
-          void loadMedia();
-        }
+        void loadMedia();
 
         if (preview.tagName === "IMG") {
           preview.tabIndex = 0;

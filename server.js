@@ -1045,10 +1045,18 @@ registerModule("server-inline", [
       role,
       action: "view"
     }))
+  },
+  {
+    method: "POST",
+    path: "/api/storage-monitor/scan",
+    permissions: ["owner", "manager"].map(role => ({
+      role,
+      action: "manage"
+    }))
   }
 ]);
 
-centralSecurityRouteCount += 9;
+centralSecurityRouteCount += 10;
 console.log("Central Security registered routes:", centralSecurityRouteCount);
 
 const recordAssignment = createRecordAssignment({
@@ -1322,6 +1330,48 @@ app.get("/api/storage-monitor/status", async (req, res) => {
     return res.status(500).json({
       success: false,
       error: "STORAGE_MONITOR_STATUS_FAILED"
+    });
+  }
+});
+
+app.post("/api/storage-monitor/scan", async (req, res) => {
+  if (!["owner", "manager"].includes(req.user?.role)) {
+    return res.status(403).json({
+      success: false,
+      error: "STORAGE_MONITOR_ACCESS_DENIED"
+    });
+  }
+
+  if (!supabaseStorageMonitor) {
+    return res.status(503).json({
+      success: false,
+      error: "STORAGE_MONITOR_NOT_CONFIGURED"
+    });
+  }
+
+  try {
+    const result = await supabaseStorageMonitor.run();
+
+    if (result?.skipped === "already-running") {
+      return res.status(409).json({
+        success: false,
+        error: "STORAGE_MONITOR_SCAN_IN_PROGRESS"
+      });
+    }
+
+    return res.json({
+      success: true,
+      scanned: true,
+      result
+    });
+  } catch (error) {
+    console.error(
+      "[supabase-storage-monitor] manual scan API failed:",
+      error?.message || error
+    );
+    return res.status(500).json({
+      success: false,
+      error: "STORAGE_MONITOR_SCAN_FAILED"
     });
   }
 });

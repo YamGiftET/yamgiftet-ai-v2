@@ -38,7 +38,7 @@ async function applyDashboardSecurityAccess() {
     };
 
     const cards = Array.from(document.querySelectorAll(
-        ".yam-launcher-grid .yam-app-card:not(.yam-card-main):not(.yam-permission-card):not(.yam-security-alerts-card):not(.yam-pricing-config-card):not(.yam-storage-monitor-launcher-card)"
+        ".yam-launcher-grid .yam-app-card:not(.yam-card-main):not(.yam-overview-card):not(.yam-permission-card):not(.yam-security-alerts-card):not(.yam-pricing-config-card):not(.yam-storage-monitor-launcher-card)"
     ));
 
     const failClosed = () => {
@@ -48,6 +48,13 @@ async function applyDashboardSecurityAccess() {
         const userManagementCard = document.getElementById("yamUserManagementCard");
         if (userManagementCard) userManagementCard.classList.add("yam-security-hidden");
         document.body.classList.remove("yam-dashboard-overview-visible");
+        const overviewCard = document.getElementById("yamOverviewCard");
+        const overviewPanel = document.getElementById("yamDashboardOverviewPanel");
+        if (overviewCard) {
+            overviewCard.classList.add("yam-security-hidden");
+            overviewCard.setAttribute("aria-expanded", "false");
+        }
+        if (overviewPanel) overviewPanel.hidden = true;
         document.body.classList.add("yam-dashboard-access-ready");
         const alertsCard = document.getElementById("yamSecurityAlertsCard");
         if (alertsCard) alertsCard.classList.add("yam-security-hidden");
@@ -119,6 +126,15 @@ async function applyDashboardSecurityAccess() {
         }
 
         const overview = data.overview === true;
+        const overviewCard = document.getElementById("yamOverviewCard");
+        const overviewPanel = document.getElementById("yamDashboardOverviewPanel");
+
+        if (overviewCard) {
+            overviewCard.classList.toggle("yam-security-hidden", !overview);
+            if (!overview) overviewCard.setAttribute("aria-expanded", "false");
+        }
+        if (overviewPanel && !overview) overviewPanel.hidden = true;
+
         document.body.classList.toggle("yam-dashboard-overview-visible", overview);
         document.body.classList.add("yam-dashboard-access-ready");
 
@@ -876,6 +892,35 @@ document.addEventListener(
 
         const dashboardAccess = await applyDashboardSecurityAccess();
         dashboard.overviewAllowed = dashboardAccess.overview === true;
+
+        // Overview opens only through its own permission-gated card.
+        const overviewCard = document.getElementById("yamOverviewCard");
+        const overviewPanel = document.getElementById("yamDashboardOverviewPanel");
+
+        if (overviewCard && overviewPanel) {
+            overviewPanel.hidden = true;
+            overviewCard.setAttribute("aria-expanded", "false");
+
+            overviewCard.addEventListener("click", () => {
+                if (dashboardAccess.overview !== true) return;
+
+                const opening = overviewPanel.hidden;
+                overviewPanel.hidden = !opening;
+                overviewCard.setAttribute("aria-expanded", String(opening));
+
+                if (opening) {
+                    overviewPanel.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start"
+                    });
+                } else {
+                    overviewCard.scrollIntoView({
+                        behavior: "smooth",
+                        block: "nearest"
+                    });
+                }
+            });
+        }
 
         const communicationBadge = document.getElementById(
             "yamCommunicationUnreadBadge"

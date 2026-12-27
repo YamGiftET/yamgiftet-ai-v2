@@ -12,16 +12,16 @@ body.yam-dashboard-closed main > section:not(#yamDashboardLauncher):not(#yamMana
 }
 
 body.yam-dashboard-closed #yamManagementAI {
-    display: block !important;
+    display: none !important;
 }
 
     /* Allow delivered orders section to show when opened */
     body.yam-dashboard-closed #yamDeliveredDashboardSection:not([hidden]) {
-        display: block !important;
+        display: none !important;
     }
 
 body.yam-dashboard-closed .yam-launcher-grid .yam-app-card:not(.yam-card-main) {
-    display: grid !important;
+    display: none !important;
 }
 
 body.yam-dashboard-open main > section:not(#yamDashboardLauncher) {
@@ -182,7 +182,7 @@ body.yam-dashboard-open .yam-launcher-grid .yam-app-card:not(.yam-card-main) {
 
 /* Dashboard content: hidden until Business Overview is opened */
 body.yam-dashboard-closed #yamDashboardLauncher .dashboard-main-card {
-    display: block !important;
+    display: none !important;
 }
 body.yam-dashboard-open #yamDashboardLauncher .dashboard-main-card {
     display: block !important;
@@ -427,13 +427,87 @@ body.yam-dashboard-access-ready .yam-launcher-grid .yam-app-card:not(.yam-card-m
 body.yam-dashboard-access-ready .yam-launcher-grid .yam-app-card.yam-security-hidden {
     display: none !important;
 }
+
+/* Keep ONLY the clock and quote card visible before dashboard opens */
+body.yam-dashboard-closed.yam-dashboard-access-ready .yam-launcher-grid .yam-app-card:not(.yam-card-main) {
+    display: none !important;
+}
+/* Overview panel: controlled by its own card. */
 .dashboard-main-card,
+.dashboard-main-card[hidden] {
+    display: none !important;
+}
+.dashboard-main-card:not([hidden]) {
+    display: block !important;
+}
+
+/* Management AI keeps its previous visibility behavior. */
 #yamManagementAI {
     display: none !important;
 }
-body.yam-dashboard-overview-visible .dashboard-main-card,
 body.yam-dashboard-overview-visible #yamManagementAI {
     display: block !important;
+}
+
+/* Premium Overview card styling. */
+.yam-overview-card {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 126px;
+    padding: 20px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    text-align: left;
+    color: #fff;
+    border: 1px solid rgba(191,219,254,.55);
+    border-radius: 22px;
+    background: linear-gradient(125deg,#102a43,#1d4ed8 58%,#0f766e);
+    box-shadow: 0 12px 30px rgba(30,64,175,.22);
+    cursor: pointer;
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+.yam-overview-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 17px 36px rgba(30,64,175,.3);
+}
+.yam-overview-card .yam-app-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 62px;
+    width: 62px;
+    height: 62px;
+    border: 1px solid rgba(255,255,255,.24);
+    border-radius: 18px;
+    background: rgba(255,255,255,.15);
+    color: #fff;
+    font-size: 32px;
+}
+.yam-overview-card strong {
+    color: #fff;
+    font-size: 19px;
+    font-weight: 900;
+    line-height: 1.6;
+}
+.yam-overview-card small {
+    color: #dbeafe;
+    font-size: 13px;
+    line-height: 1.8;
+}
+@media (max-width: 480px) {
+    .yam-overview-card {
+        min-height: 116px;
+        padding: 16px 13px;
+        gap: 12px;
+    }
+    .yam-overview-card .yam-app-icon {
+        flex-basis: 51px;
+        width: 51px;
+        height: 51px;
+        font-size: 27px;
+    }
+    .yam-overview-card strong { font-size: 16px; }
+    .yam-overview-card small { font-size: 11px; }
 }
 
 
@@ -834,6 +908,69 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 }
 
 
+
+/* ===== Premium Storage Launcher Card ===== */
+.yam-storage-monitor-launcher-card {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  min-height: 142px !important;
+  box-sizing: border-box !important;
+  padding: 22px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 18px !important;
+  text-align: left !important;
+  color: #f8fbff !important;
+  border: 1px solid rgba(103,232,249,.55) !important;
+  border-radius: 22px !important;
+  background: linear-gradient(125deg,#172554,#43308b 52%,#087e8b) !important;
+  box-shadow: 0 12px 30px rgba(23,37,84,.24) !important;
+  cursor: pointer;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.yam-storage-monitor-launcher-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 17px 36px rgba(23,37,84,.32) !important;
+}
+.yam-storage-monitor-launcher-card .yam-app-icon {
+  display: grid !important;
+  place-items: center !important;
+  flex: 0 0 64px !important;
+  width: 64px !important;
+  height: 64px !important;
+  border: 1px solid rgba(255,255,255,.25) !important;
+  border-radius: 18px !important;
+  background: rgba(255,255,255,.15) !important;
+  color: #fff !important;
+  font-size: 34px !important;
+}
+.yam-storage-monitor-launcher-card strong {
+  color: #fff !important;
+  font-size: 19px !important;
+  font-weight: 900 !important;
+  line-height: 1.5 !important;
+}
+.yam-storage-monitor-launcher-card small {
+  color: #dbeafe !important;
+  font-size: 13px !important;
+  line-height: 1.7 !important;
+}
+@media(max-width:480px) {
+  .yam-storage-monitor-launcher-card {
+    min-height: 120px !important;
+    padding: 17px 14px !important;
+    gap: 13px !important;
+  }
+  .yam-storage-monitor-launcher-card .yam-app-icon {
+    flex-basis: 52px !important;
+    width: 52px !important;
+    height: 52px !important;
+    font-size: 29px !important;
+  }
+  .yam-storage-monitor-launcher-card strong {
+    font-size: 16px !important;
+  }
+}
 
 /* ===== Premium YamGiftET Storage Monitor ===== */
 .yam-storage-monitor {
@@ -1355,6 +1492,18 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 </button>
 
 
+    <button id="yamOverviewCard"
+      class="yam-app-card yam-overview-card yam-security-hidden"
+      type="button"
+      aria-controls="yamDashboardOverviewPanel"
+      aria-expanded="false">
+      <span class="yam-app-icon">📊</span>
+      <span>
+        <strong>የንግድ ማጠቃለያ</strong><br>
+        <small>ትዕዛዞች • ደንበኞች • ገቢ • ወጪ • ትርፍ • ሪፖርት</small>
+      </span>
+    </button>
+
     <button class="yam-app-card yam-notifications-card" type="button"
       onclick="window.location.href='notifications.html'">
       <span class="yam-app-icon">🔔</span>
@@ -1417,6 +1566,71 @@ body.yam-dashboard-overview-visible #yamManagementAI {
   <small>የSupabase አጠቃቀም • ቀሪ አቅም • ማስጠንቀቂያ</small>
  </span>
 </button>
+
+    <section id="yamStorageMonitorPanel" class="yam-storage-monitor" hidden aria-labelledby="yamStorageMonitorTitle">
+  <div class="yam-storage-top">
+    <div class="yam-storage-icon" aria-hidden="true">☁️</div>
+    <div class="yam-storage-heading">
+      <span class="yam-storage-eyebrow">YAM GIFT • STORAGE CONTROL</span>
+      <h2 id="yamStorageMonitorTitle">የፋይል ማከማቻ አቅም ቁጥጥር</h2>
+      <p>የSupabase ፋይል ማከማቻ አጠቃቀምና ቀሪ አቅም</p>
+    </div>
+    <button id="yamStorageMonitorRefresh" class="yam-storage-refresh" type="button">
+      ↻ መረጃውን አድስ
+    </button>
+  </div>
+
+  <div class="yam-storage-bucket">
+    <span>የማከማቻ ስም</span>
+    <strong>yamgiftet-files</strong>
+  </div>
+
+  <p id="yamStorageMonitorMessage" class="yam-storage-message" role="status" aria-live="polite">
+    የማከማቻ መረጃን በማምጣት ላይ...
+  </p>
+
+  <div id="yamStorageMonitorMetrics" class="yam-storage-metrics" hidden>
+    <div class="yam-storage-metric yam-storage-used">
+      <span>ያገለገለ ማከማቻ</span>
+      <strong id="yamStorageUsed">—</strong>
+    </div>
+    <div class="yam-storage-metric yam-storage-remaining">
+      <span>ቀሪ ማከማቻ</span>
+      <strong id="yamStorageRemaining">—</strong>
+    </div>
+
+    <div class="yam-storage-meter-wrap">
+      <div class="yam-storage-meter-label">
+        <span>የአጠቃቀም መጠን</span>
+        <strong id="yamStoragePercent">—</strong>
+      </div>
+      <div id="yamStorageProgress" class="yam-storage-meter"
+           role="progressbar" aria-label="የማከማቻ አጠቃቀም"
+           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span id="yamStorageProgressFill"></span>
+      </div>
+    </div>
+
+    <div class="yam-storage-bottom">
+      <div>
+        <span>ጠቅላላ የፋይል ብዛት</span>
+        <strong id="yamStorageFileCount">—</strong>
+      </div>
+      <div>
+        <span>የመጨረሻ ምርመራ</span>
+        <strong id="yamStorageCheckedAt">—</strong>
+      </div>
+      <div id="yamStorageLevel" class="yam-storage-level" data-level="normal">
+        ሁኔታው በመፈተሽ ላይ
+      </div>
+    </div>
+  </div>
+
+  <p class="yam-storage-footnote">
+    ይህ ማሳያ የyamgiftet-files Bucket አጠቃቀምን ብቻ ይከታተላል።
+    የማከማቻ ማስጠንቀቂያዎች በ80%፣ 95% እና 100% ደረጃዎች ይሰራሉ።
+  </p>
+</section>
 
     <button id="yamPermissionCard"
       class="yam-app-card yam-permission-card yam-security-hidden"
@@ -1537,70 +1751,7 @@ body.yam-dashboard-overview-visible #yamManagementAI {
       <p>የBackend ማረጋገጫ እስኪጠናቀቅ ድረስ የፈቃድ ለውጥ አይፈጸምም።</p>
     </section>
 
-<section id="yamStorageMonitorPanel" class="yam-storage-monitor" hidden aria-labelledby="yamStorageMonitorTitle">
-  <div class="yam-storage-top">
-    <div class="yam-storage-icon" aria-hidden="true">☁️</div>
-    <div class="yam-storage-heading">
-      <span class="yam-storage-eyebrow">YAM GIFT • STORAGE CONTROL</span>
-      <h2 id="yamStorageMonitorTitle">የፋይል ማከማቻ አቅም ቁጥጥር</h2>
-      <p>የSupabase ፋይል ማከማቻ አጠቃቀምና ቀሪ አቅም</p>
-    </div>
-    <button id="yamStorageMonitorRefresh" class="yam-storage-refresh" type="button">
-      ↻ መረጃውን አድስ
-    </button>
-  </div>
 
-  <div class="yam-storage-bucket">
-    <span>የማከማቻ ስም</span>
-    <strong>yamgiftet-files</strong>
-  </div>
-
-  <p id="yamStorageMonitorMessage" class="yam-storage-message" role="status" aria-live="polite">
-    የማከማቻ መረጃን በማምጣት ላይ...
-  </p>
-
-  <div id="yamStorageMonitorMetrics" class="yam-storage-metrics" hidden>
-    <div class="yam-storage-metric yam-storage-used">
-      <span>ያገለገለ ማከማቻ</span>
-      <strong id="yamStorageUsed">—</strong>
-    </div>
-    <div class="yam-storage-metric yam-storage-remaining">
-      <span>ቀሪ ማከማቻ</span>
-      <strong id="yamStorageRemaining">—</strong>
-    </div>
-
-    <div class="yam-storage-meter-wrap">
-      <div class="yam-storage-meter-label">
-        <span>የአጠቃቀም መጠን</span>
-        <strong id="yamStoragePercent">—</strong>
-      </div>
-      <div id="yamStorageProgress" class="yam-storage-meter"
-           role="progressbar" aria-label="የማከማቻ አጠቃቀም"
-           aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <span id="yamStorageProgressFill"></span>
-      </div>
-    </div>
-
-    <div class="yam-storage-bottom">
-      <div>
-        <span>ጠቅላላ የፋይል ብዛት</span>
-        <strong id="yamStorageFileCount">—</strong>
-      </div>
-      <div>
-        <span>የመጨረሻ ምርመራ</span>
-        <strong id="yamStorageCheckedAt">—</strong>
-      </div>
-      <div id="yamStorageLevel" class="yam-storage-level" data-level="normal">
-        ሁኔታው በመፈተሽ ላይ
-      </div>
-    </div>
-  </div>
-
-  <p class="yam-storage-footnote">
-    ይህ ማሳያ የyamgiftet-files Bucket አጠቃቀምን ብቻ ይከታተላል።
-    የማከማቻ ማስጠንቀቂያዎች በ80%፣ 95% እና 100% ደረጃዎች ይሰራሉ።
-  </p>
-</section>
 
 
   </div>
@@ -1612,7 +1763,7 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 
 
 
-<section class="dashboard-main-card">
+<section id="yamDashboardOverviewPanel" class="dashboard-main-card" hidden>
 
   <h3>📊 Dashboard</h3>
   <p>የYamGiftET AI የቢዝነስ ማጠቃለያ</p>

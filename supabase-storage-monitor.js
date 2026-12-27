@@ -31,6 +31,7 @@ function createSupabaseStorageMonitor({
   }
 
   let running = false;
+  let runningPromise = null;
 
   function getLevel(percent) {
     if (percent >= 100) return "full";
@@ -95,10 +96,11 @@ function createSupabaseStorageMonitor({
     });
   }
 
-  async function run() {
-    if (running) return { skipped: "already-running" };
-    running = true;
+  function run() {
+    if (runningPromise) return runningPromise;
 
+    running = true;
+    runningPromise = (async () => {
     try {
       const stateRef = db.collection(MONITOR_COLLECTION).doc(MONITOR_ID);
 
@@ -209,7 +211,11 @@ function createSupabaseStorageMonitor({
       throw error;
     } finally {
       running = false;
+      runningPromise = null;
     }
+    })();
+
+    return runningPromise;
   }
 
   return Object.freeze({ run });
