@@ -109,7 +109,8 @@ function createNotificationPushService({
 
   async function sendToUser({
     uid,
-    notification
+    notification,
+    soundEnabled = true
   } = {}) {
     uid = cleanUid(uid);
 
@@ -182,7 +183,8 @@ function createNotificationPushService({
             title: notification.title,
             body: notification.body,
             tag: String(notification.id || ""),
-            renotify: false
+            renotify: false,
+            silent: soundEnabled === false
           }
         }
       });

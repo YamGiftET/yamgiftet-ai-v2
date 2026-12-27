@@ -155,7 +155,7 @@ function createNotificationEngine({
       pushSkippedReason = "PUSH_UNAVAILABLE";
     } else {
       try {
-        await sendPush({
+        const pushResult = await sendPush({
           uid,
           notification: {
             id: docId,
@@ -167,7 +167,13 @@ function createNotificationEngine({
           settings: settingsData,
           soundEnabled: settingsData.soundEnabled !== false
         });
-        pushSent = true;
+
+        if (pushResult && Number(pushResult.sent) > 0) {
+          pushSent = true;
+        } else {
+          pushSkippedReason =
+            pushResult?.skipped || "NO_PUSH_DELIVERED";
+        }
       } catch (_) {
         // Push failure must never undo a saved notification.
         pushSkippedReason = "PUSH_FAILED";

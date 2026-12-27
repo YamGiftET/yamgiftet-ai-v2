@@ -11,6 +11,7 @@ const routesPath = require.resolve("./communication-routes");
 const calls = {
     list: [],
     send: [],
+    notifications: [],
     listPinned: [],
     setPinned: [],
     searchMessages: []
@@ -82,6 +83,12 @@ try {
             })
         },
         ownerUid: "trusted-owner",
+        notificationEngine: {
+            createForRecipients: async args => {
+                calls.notifications.push(args);
+                return [];
+            }
+        },
         featureService: {
             searchMessages: async args => {
                 calls.searchMessages.push(args);
@@ -142,7 +149,14 @@ async function requestRoute({
     if (io) app.set("io", io);
     app.use((req, res, next) => {
         if (role !== null) {
-            req.user = { uid: "test-user", role };
+            req.user = {
+                uid: role === "owner"
+                    ? "trusted-owner"
+                    : role === "manager"
+                        ? "trusted-manager"
+                        : "test-user",
+                role
+            };
         }
         next();
     });
@@ -299,6 +313,48 @@ test("Manager can send a message", async () => {
     assert.equal(calls.send[0].actor.role, "manager");
 });
 
+test("Owner message creates a push notification for Manager", async () => {
+    calls.notifications.length = 0;
+
+    const result = await requestRoute({
+        role: "owner",
+        method: "POST",
+        path: "/communication/rooms/sales/messages",
+        body: { text: "Owner notification test" }
+    });
+
+    assert.equal(result.status, 201);
+    assert.equal(calls.notifications.length, 1);
+    assert.deepEqual(calls.notifications[0].recipientUids, [
+        "trusted-owner",
+        "trusted-manager"
+    ]);
+    assert.equal(calls.notifications[0].excludeUid, "trusted-owner");
+    assert.equal(calls.notifications[0].type, "communication");
+    assert.equal(calls.notifications[0].title, "አዲስ መልዕክት");
+});
+
+test("Manager message creates a push notification for Owner", async () => {
+    calls.notifications.length = 0;
+
+    const result = await requestRoute({
+        role: "manager",
+        method: "POST",
+        path: "/communication/rooms/sales/messages",
+        body: { text: "Manager notification test" }
+    });
+
+    assert.equal(result.status, 201);
+    assert.equal(calls.notifications.length, 1);
+    assert.deepEqual(calls.notifications[0].recipientUids, [
+        "trusted-owner",
+        "trusted-manager"
+    ]);
+    assert.equal(calls.notifications[0].excludeUid, "trusted-manager");
+    assert.equal(calls.notifications[0].type, "communication");
+});
+
+
 test("Owner message is broadcast only to its room after persistence", async () => {
     const emissions = [];
     const io = {
@@ -363,7 +419,7 @@ test("Manager message is broadcast to the same room event", async () => {
     assert.equal(emissions.length, 1);
     assert.equal(emissions[0].room, "communication:room:sales");
     assert.equal(emissions[0].payload.senderRole, "manager");
-    assert.equal(emissions[0].payload.senderUid, "test-user");
+    assert.equal(emissions[0].payload.senderUid, "trusted-manager");
 
     sendBehavior = previousBehavior;
 });

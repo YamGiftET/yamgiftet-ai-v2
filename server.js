@@ -139,8 +139,8 @@ const notificationPushService = createNotificationPushService({
 const notificationEngine = createNotificationEngine({
   db,
   serverTimestamp: () => FieldValue.serverTimestamp(),
-  sendPush: ({ uid, notification }) =>
-    notificationPushService.sendToUser({ uid, notification })
+  sendPush: ({ uid, notification, soundEnabled }) =>
+    notificationPushService.sendToUser({ uid, notification, soundEnabled })
 });
 
 const notificationRoutes = createNotificationRoutes({
@@ -225,6 +225,7 @@ const communicationFeatureService = createCommunicationFeatureService({
 const communicationRoutes = createCommunicationRoutes({
   adminAuth,
   ownerUid: process.env.YAM_OWNER_UID,
+  notificationEngine,
   featureService: communicationFeatureService,
   db,
   supabaseFileStorage

@@ -1288,34 +1288,69 @@
 }
 .comm-message-media-video { max-height: 320px; background: #111; }
 .comm-message-media-audio { min-width: 240px; }
-.comm-audio-waveform {
+.comm-audio-player {
+  width: 100%;
+  min-width: 240px;
+  max-width: 420px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid #dce4dc;
+  border-radius: 12px;
+  background: #f8faf8;
+  box-sizing: border-box;
+}
+.comm-audio-player-top,
+.comm-audio-player-bottom {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 3px;
-  width: 100%;
-  min-height: 36px;
-  margin-top: 10px;
-  padding: 5px 2px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.comm-audio-player-top { justify-content: space-between; }
+.comm-audio-player-bottom { margin-top: 10px; }
+.comm-audio-player button {
+  border: 1px solid #d7e1d7;
+  border-radius: 8px;
+  background: #fff;
+  padding: 8px 11px;
+  font-size: 13px;
   cursor: pointer;
-  touch-action: manipulation;
 }
-.comm-audio-waveform[hidden] { display: none; }
-.comm-audio-waveform:focus-visible {
-  outline: 2px solid #3985d6;
-  outline-offset: 3px;
-  border-radius: 6px;
+.comm-audio-player button:disabled { opacity: .5; cursor: not-allowed; }
+.comm-audio-play {
+  min-width: 100px;
+  font-weight: 600;
 }
-.comm-waveform-bar {
+.comm-audio-time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #465448;
+}
+.comm-audio-progress {
   display: block;
-  flex: 1 1 0;
-  min-width: 2px;
-  max-width: 5px;
-  border-radius: 4px;
-  background: #aab7ad;
-  transition: background-color 120ms linear;
+  width: 100%;
+  margin: 12px 0 4px;
+  accent-color: #269b65;
+  cursor: pointer;
 }
-.comm-waveform-bar.is-played { background: #269b65; }
+.comm-audio-volume-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+}
+.comm-audio-volume {
+  width: 85px;
+  accent-color: #269b65;
+}
+.comm-audio-status {
+  min-height: 16px;
+  margin-top: 7px;
+  font-size: 11px;
+  color: #657267;
+}
+.comm-audio-status.has-error { color: #c0392b; }
+
 .comm-message-media-pdf {
   height: 360px;
   border: 1px solid #dce4dc;
@@ -1978,11 +2013,6 @@ audio.comm-selected-file-preview {
           </div>
           <div id="commSharedFilesStatus" class="comm-call-history-status" role="status" aria-live="polite"></div>
           <div id="commSharedFilesList" class="comm-call-history-list"></div>
-          <div class="comm-call-history-head">
-            <strong>🕘 የፋይሎች እንቅስቃሴ ታሪክ</strong>
-            <button id="commSharedFilesHistoryRefresh" class="comm-btn comm-btn-light" type="button">↻ ታሪክ አድስ</button>
-          </div>
-          <div id="commSharedFilesHistory" class="comm-call-history-list"></div>
         </section>
         <div id="commStatus" class="comm-status" role="status" aria-live="polite">ስርዓቱ በመጫን ላይ…</div>
         <section id="commSearchPanel" class="comm-search-panel" aria-label="መልዕክት ፍለጋ">
@@ -2048,10 +2078,12 @@ audio.comm-selected-file-preview {
           </div>
           <div id="commEmojiPicker" class="comm-emoji-picker" hidden></div>
           <div id="commReplyPreview" class="comm-reply-preview" hidden aria-live="polite"></div>
-          <div id="commSelectedFile" class="comm-selected-file" hidden aria-live="polite"></div>
-          <textarea id="commMessageInput" maxlength="4000" rows="3"
-            placeholder="መልዕክትዎን እዚህ ይጻፉ…"
-            aria-label="መልዕክት" disabled></textarea>
+          <div class="comm-composer-input-area">
+            <div id="commSelectedFile" class="comm-selected-file" hidden aria-live="polite"></div>
+            <textarea id="commMessageInput" maxlength="4000" rows="3"
+              placeholder="መልዕክትዎን እዚህ ይጻፉ…"
+              aria-label="መልዕክት" disabled></textarea>
+          </div>
           <button id="commSend" class="comm-btn comm-btn-primary"
             type="submit" disabled>ላክ ➤</button>
         </form>
@@ -2255,6 +2287,36 @@ audio.comm-selected-file-preview {
 .comm-composer {
   background: linear-gradient(120deg,#fff8df,#f1dfad) !important;
   border-top: 1px solid #c49a3b !important;
+}
+</style>
+
+
+<style>
+.comm-composer-input-area {
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid #d8e1d9;
+  border-radius: 13px;
+  background: #fbfcfa;
+}
+.comm-composer-input-area .comm-selected-file {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.comm-composer-input-area textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border: 0 !important;
+  background: transparent !important;
+  outline: none !important;
 }
 </style>
 

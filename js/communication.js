@@ -1706,7 +1706,7 @@
           }
         };
 
-        if (preview.tagName === "AUDIO" || !isDirectMedia) {
+        if (!isDirectMedia) {
           void loadMedia();
         }
 
@@ -1731,95 +1731,170 @@
 
 
         if (preview.tagName === "AUDIO") {
-          waveform = document.createElement("div");
-          waveform.className = "comm-audio-waveform";
-          waveform.hidden = true;
-          waveform.setAttribute("role", "slider");
-          waveform.setAttribute("aria-label", "የድምፅ ክፍል ምረጥ");
-          waveform.setAttribute("aria-valuemin", "0");
-          waveform.setAttribute("aria-valuemax", "100");
-          waveform.tabIndex = 0;
+          preview.controls = false;
+          preview.preload = "metadata";
+          preview.classList.add("comm-message-media-audio");
+          preview.style.display = "none";
 
-          async function buildAudioWaveform(blob, audio, container) {
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextClass || !blob) return;
-            let context;
-            try {
-              context = new AudioContextClass();
-              const decoded = await context.decodeAudioData(await blob.arrayBuffer());
-              const samples = decoded.getChannelData(0);
-              const count = 48;
-              const bars = [];
-              for (let i = 0; i < count; i++) {
-                const start = Math.floor(i * samples.length / count);
-                const end = Math.max(start + 1, Math.floor((i + 1) * samples.length / count));
-                let peak = 0;
-                for (let j = start; j < end; j++) peak = Math.max(peak, Math.abs(samples[j]));
-                const bar = document.createElement("span");
-                bar.className = "comm-waveform-bar";
-                bar.style.height = Math.max(4, Math.round(4 + peak * 26)) + "px";
-                container.append(bar);
-                bars.push(bar);
-              }
-              const updateProgress = () => {
-                const duration = audio.duration;
-                if (!Number.isFinite(duration) || duration <= 0) return;
-                const ratio = Math.max(0, Math.min(1, audio.currentTime / duration));
-                const played = Math.floor(ratio * bars.length);
-                bars.forEach((bar, index) => bar.classList.toggle("is-played", index < played));
-                container.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
-              };
-              audio.addEventListener("timeupdate", updateProgress);
-              container.addEventListener("click", event => {
-                const rect = container.getBoundingClientRect();
-                if (rect.width && Number.isFinite(audio.duration)) {
-                  audio.currentTime = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * audio.duration;
-                }
-              });
-              container.addEventListener("keydown", event => {
-                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-                event.preventDefault();
-                audio.currentTime = Math.max(0, Math.min(audio.duration || 0,
-                  audio.currentTime + (event.key === "ArrowRight" ? 5 : -5)));
-              });
-              container.hidden = false;
-              updateProgress();
-            } catch (error) {
-              container.remove();
-            } finally {
-              if (context) void context.close().catch(() => {});
-            }
-          }
+          const player = document.createElement("div");
+          player.className = "comm-audio-player";
 
-          const controls = document.createElement("div");
-          controls.className = "comm-media-controls";
-          const addControl = (label, action) => {
-            const button = document.createElement("button");
-            button.type = "button";
-            button.textContent = label;
-            button.addEventListener("click", action);
-            controls.append(button);
+          const top = document.createElement("div");
+          top.className = "comm-audio-player-top";
+
+          const playButton = document.createElement("button");
+          playButton.type = "button";
+          playButton.className = "comm-audio-play";
+          playButton.textContent = "▶ አጫውት";
+          playButton.setAttribute("aria-label", "ድምፅ አጫውት");
+
+          const time = document.createElement("span");
+          time.className = "comm-audio-time";
+          time.textContent = "0:00 / 0:00";
+
+          top.append(playButton, time);
+
+          const progress = document.createElement("input");
+          progress.type = "range";
+          progress.className = "comm-audio-progress";
+          progress.min = "0";
+          progress.max = "1000";
+          progress.value = "0";
+          progress.step = "1";
+          progress.setAttribute("aria-label", "የድምፅ ሂደት");
+
+          const bottom = document.createElement("div");
+          bottom.className = "comm-audio-player-bottom";
+
+          const backButton = document.createElement("button");
+          backButton.type = "button";
+          backButton.textContent = "⏪ 10s";
+          backButton.setAttribute("aria-label", "10 ሰከንድ ወደኋላ");
+
+          const forwardButton = document.createElement("button");
+          forwardButton.type = "button";
+          forwardButton.textContent = "10s ⏩";
+          forwardButton.setAttribute("aria-label", "10 ሰከንድ ወደፊት");
+
+          const volumeLabel = document.createElement("label");
+          volumeLabel.className = "comm-audio-volume-label";
+          volumeLabel.textContent = "ድምፅ";
+
+          const volume = document.createElement("input");
+          volume.type = "range";
+          volume.className = "comm-audio-volume";
+          volume.min = "0";
+          volume.max = "1";
+          volume.step = "0.05";
+          volume.value = String(preview.volume);
+          volume.setAttribute("aria-label", "የድምፅ መጠን");
+
+          volumeLabel.append(volume);
+          bottom.append(backButton, forwardButton, volumeLabel);
+
+          const status = document.createElement("div");
+          status.className = "comm-audio-status";
+          status.setAttribute("role", "status");
+          status.setAttribute("aria-live", "polite");
+          status.textContent = "ድምፅ በመጫን ላይ...";
+
+          player.append(top, progress, bottom, status);
+          attachment.append(preview, player);
+
+          const formatTime = seconds => {
+            if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+            const value = Math.floor(seconds);
+            const minutes = Math.floor(value / 60);
+            const remainder = String(value % 60).padStart(2, "0");
+            return `${minutes}:${remainder}`;
           };
-          addControl("⏪ 10s", () => {
-            preview.currentTime = Math.max(0, (preview.currentTime || 0) - 10);
+
+          const updatePlayer = () => {
+            const duration = preview.duration;
+            const current = preview.currentTime || 0;
+            const validDuration = Number.isFinite(duration) && duration > 0;
+
+            time.textContent =
+              `${formatTime(current)} / ${formatTime(duration)}`;
+
+            progress.value = validDuration
+              ? String(Math.round((current / duration) * 1000))
+              : "0";
+
+            progress.disabled = !validDuration;
+          };
+
+          playButton.addEventListener("click", async () => {
+            if (preview.paused) {
+              try {
+                await preview.play();
+                status.textContent = "";
+              } catch (error) {
+                status.textContent = "ድምፁን ማጫወት አልተቻለም። እንደገና ይሞክሩ።";
+                status.classList.add("has-error");
+              }
+            } else {
+              preview.pause();
+            }
           });
-          addControl("10s ⏩", () => {
-            preview.currentTime = Math.min(
-              Number.isFinite(preview.duration) ? preview.duration : Infinity,
-              (preview.currentTime || 0) + 10
-            );
+
+          progress.addEventListener("input", () => {
+            const duration = preview.duration;
+            if (!Number.isFinite(duration) || duration <= 0) return;
+            preview.currentTime =
+              (Number(progress.value) / 1000) * duration;
           });
-          addControl("🔉 −", () => {
-            preview.volume = Math.max(0, preview.volume - 0.1);
+
+          backButton.addEventListener("click", () => {
+            preview.currentTime = Math.max(0, preview.currentTime - 10);
           });
-          addControl("🔊 +", () => {
-            preview.volume = Math.min(1, preview.volume + 0.1);
+
+          forwardButton.addEventListener("click", () => {
+            const duration = preview.duration;
+            const next = preview.currentTime + 10;
+            preview.currentTime = Number.isFinite(duration)
+              ? Math.min(duration, next)
+              : next;
           });
-          addControl("⏹ አቁም", () => {
-            preview.pause();
-            preview.currentTime = 0;
+
+          volume.addEventListener("input", () => {
+            preview.volume = Number(volume.value);
+            preview.muted = preview.volume === 0;
           });
-          attachment.append(waveform, preview, controls);
+
+          preview.addEventListener("play", () => {
+            playButton.textContent = "⏸ አቁም";
+            playButton.setAttribute("aria-label", "ድምፅ አቁም");
+            status.textContent = "";
+            status.classList.remove("has-error");
+          });
+
+          preview.addEventListener("pause", () => {
+            playButton.textContent = "▶ አጫውት";
+            playButton.setAttribute("aria-label", "ድምፅ አጫውት");
+          });
+
+          preview.addEventListener("ended", () => {
+            playButton.textContent = "▶ እንደገና";
+            playButton.setAttribute("aria-label", "እንደገና አጫውት");
+            updatePlayer();
+          });
+
+          ["timeupdate", "loadedmetadata", "durationchange", "canplay"].forEach(eventName => {
+            preview.addEventListener(eventName, updatePlayer);
+          });
+
+          preview.addEventListener("loadedmetadata", () => {
+            status.textContent = "";
+          });
+
+          preview.addEventListener("error", () => {
+            status.textContent = "የድምፅ ፋይሉን መክፈት አልተቻለም።";
+            status.classList.add("has-error");
+            playButton.disabled = true;
+          });
+
+          updatePlayer();
         } else if (preview.tagName === "VIDEO") {
           const controls = document.createElement("div");
           controls.className = "comm-media-controls";
@@ -3204,7 +3279,6 @@
   const sharedFilesUpload = $("commSharedFilesUpload");
   const sharedFilesList = $("commSharedFilesList");
   const sharedFilesStatus = $("commSharedFilesStatus");
-  const sharedFilesHistory = $("commSharedFilesHistory");
 
   function sharedFilesMessage(message, isError = false) {
     if (!sharedFilesStatus) return;
@@ -3307,36 +3381,6 @@
     });
   }
 
-  function renderSharedFilesHistory(items) {
-    if (!sharedFilesHistory) return;
-    sharedFilesHistory.replaceChildren();
-
-    if (!Array.isArray(items) || !items.length) {
-      sharedFilesHistory.append(
-        sharedFilesElement("p", "comm-empty", "የፋይል እንቅስቃሴ ታሪክ የለም።")
-      );
-      return;
-    }
-
-    items.forEach(item => {
-      const details = item.details || {};
-      const name = details.name || details.newName || details.oldName || item.fileId || "ፋይል";
-      const events = {
-        uploaded: "ፋይል ተጭኗል",
-        renamed: "የፋይል ስም ተቀይሯል",
-        downloaded: "ፋይል ወርዷል",
-        deleted: "ፋይል ተሰርዟል"
-      };
-      const row = sharedFilesElement("div", "comm-shared-file-history-item");
-      row.append(
-        sharedFilesElement("strong", "", events[item.eventType] || item.eventType || "እንቅስቃሴ"),
-        sharedFilesElement("span", "", name),
-        sharedFilesElement("small", "", `${item.actorRole || ""} · ${sharedFilesDate(item.createdAt)}`)
-      );
-      sharedFilesHistory.append(row);
-    });
-  }
-
   async function loadSharedFiles() {
     if (!sharedFilesPanel || !["owner", "manager"].includes(currentRole)) return;
     sharedFilesMessage("ፋይሎች በመጫን ላይ…");
@@ -3346,19 +3390,6 @@
       sharedFilesMessage("የፋይል ዝርዝር ተዘምኗል።");
     } catch (error) {
       sharedFilesMessage("ፋይሎችን ማምጣት አልተቻለም። " + error.message, true);
-    }
-  }
-
-  async function loadSharedFilesHistory() {
-    if (!sharedFilesHistory || !["owner", "manager"].includes(currentRole)) return;
-    try {
-      const data = await sharedFilesRequest("/history");
-      renderSharedFilesHistory(data.items);
-    } catch (error) {
-      sharedFilesHistory.replaceChildren(
-        sharedFilesElement("p", "comm-call-history-status error",
-          "ታሪክን ማምጣት አልተቻለም። " + error.message)
-      );
     }
   }
 
@@ -3380,7 +3411,6 @@
         throw new Error("UNSUPPORTED_MEDIA_PREVIEW");
       }
       openCommunicationMediaViewer(url, mime, item.name || "Media", true);
-      await loadSharedFilesHistory();
     } catch (error) {
       sharedFilesMessage("ፋይሉን ማሳየት/ማጫወት አልተቻለም። " + error.message, true);
     }
@@ -3405,7 +3435,6 @@
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      await loadSharedFilesHistory();
     } catch (error) {
       sharedFilesMessage("ፋይሉን ማውረድ አልተቻለም። " + error.message, true);
     }
@@ -3422,7 +3451,6 @@
       });
       sharedFilesMessage("የፋይሉ ስም ተቀይሯል።");
       await loadSharedFiles();
-      await loadSharedFilesHistory();
     } catch (error) {
       sharedFilesMessage("ስሙን መቀየር አልተቻለም። " + error.message, true);
     }
@@ -3436,7 +3464,6 @@
       });
       sharedFilesMessage("ፋይሉ ተሰርዟል።");
       await loadSharedFiles();
-      await loadSharedFilesHistory();
     } catch (error) {
       sharedFilesMessage("ፋይሉን መሰረዝ አልተቻለም። " + error.message, true);
     }
@@ -3450,10 +3477,8 @@
 
     $("commSharedFilesRefresh")?.addEventListener("click", async () => {
       await loadSharedFiles();
-      await loadSharedFilesHistory();
     });
 
-    $("commSharedFilesHistoryRefresh")?.addEventListener("click", loadSharedFilesHistory);
 
     sharedFilesUpload?.addEventListener("click", async () => {
     const file = sharedFilesInput?.files?.[0];
@@ -3511,7 +3536,6 @@
       sharedFilesInput.value = "";
       sharedFilesMessage("ፋይሉ በተሳካ ሁኔታ ተጭኗል።");
       await loadSharedFiles();
-      await loadSharedFilesHistory();
     } catch (error) {
       sharedFilesMessage("ፋይሉን መጫን አልተቻለም። " + error.message, true);
     } finally {
@@ -3520,7 +3544,6 @@
   });
 
   void loadSharedFiles();
-    void loadSharedFilesHistory();
   }
 
   initialize();

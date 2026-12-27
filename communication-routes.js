@@ -10,7 +10,7 @@ const {
     MAX_PAGE_SIZE
 } = require("./communication-message-service");
 
-function createCommunicationRoutes({ adminAuth, ownerUid, featureService, db, supabaseFileStorage } = {}) {
+function createCommunicationRoutes({ adminAuth, ownerUid, featureService, db, supabaseFileStorage, notificationEngine } = {}) {
 const router = express.Router();
 const pendingUploads = db ? db.collection("pendingCommunicationUploads") : null;
 
@@ -549,6 +549,53 @@ router.post("/communication/rooms/:roomId/messages", uploadCommunicationFile, as
         if (pendingUploadRef) {
             await pendingUploadRef.delete();
         }
+
+        // Push notification is sent only after the message is persisted.
+        // A push failure must never fail or undo the message.
+        try {
+            if (notificationEngine &&
+                typeof notificationEngine.createForRecipients === "function") {
+                const trustedOwnerUid = String(ownerUid || "").trim();
+                const trustedManager = await resolveTrustedManager();
+
+                let recipientUids = [];
+
+                if (roomId === "private") {
+                    if (req.user.role === "owner" && trustedManager?.uid) {
+                        recipientUids = [trustedManager.uid];
+                    } else if (req.user.role === "manager" && trustedOwnerUid) {
+                        recipientUids = [trustedOwnerUid];
+                    }
+                } else {
+                    recipientUids = [
+                        trustedOwnerUid,
+                        trustedManager?.uid
+                    ].filter(Boolean);
+                }
+
+                if (recipientUids.length) {
+                    await notificationEngine.createForRecipients({
+                        recipientUids,
+                        excludeUid: req.user.uid,
+                        type: "communication",
+                        title: "አዲስ መልዕክት",
+                        body: roomId === "private"
+                            ? "በግል ውይይት አዲስ መልዕክት ደርሷል።"
+                            : "በጋራ ውይይት አዲስ መልዕክት ደርሷል።",
+                        route: "/yamgiftet-ai-v2/communication.html",
+                        sourceId: message.id,
+                        idempotencyKey: "communication:" + message.id,
+                        metadata: { roomId }
+                    });
+                }
+            }
+        } catch (notificationError) {
+            console.error(
+                "[COMMUNICATION_PUSH_NOTIFICATION_FAILED]",
+                notificationError && notificationError.message
+            );
+        }
+
 
         const createdAt = message.createdAt &&
             typeof message.createdAt.toDate === "function"
