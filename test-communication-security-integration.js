@@ -43,6 +43,7 @@ const routeDefinitions = [
   ["POST", "/communication/rooms"],
   ["GET", "/communication/rooms/:roomId/messages"],
   ["POST", "/communication/rooms/:roomId/messages"],
+  ["POST", "/communication/rooms/:roomId/upload-url"],
   ["GET", "/communication/rooms/:roomId/search"],
   ["GET", "/communication/rooms/:roomId/pins"],
   ["POST", "/communication/rooms/:roomId/messages/:messageId/pin"],
@@ -95,6 +96,14 @@ const overrides = [
   {
     method: "POST",
     path: "/api/communication/rooms/:roomId/messages",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
+    method: "POST",
+    path: "/api/communication/rooms/:roomId/upload-url",
     permissions: [
       { role: "owner", action: "create" },
       { role: "manager", action: "create" }
@@ -189,6 +198,28 @@ async function request(method, path, token) {
 
   return { statusCode, body, nextCalled };
 }
+
+test("Owner and Manager can request voice upload URLs", async () => {
+  for (const role of ["owner", "manager"]) {
+    const result = await request(
+      "POST",
+      "/api/communication/rooms/sales/upload-url",
+      role
+    );
+    assert.equal(result.nextCalled, true, `${role} should be allowed`);
+  }
+});
+
+test("Employee and Customer cannot request voice upload URLs", async () => {
+  for (const role of ["employee", "customer"]) {
+    const result = await request(
+      "POST",
+      "/api/communication/rooms/sales/upload-url",
+      role
+    );
+    assert.equal(result.nextCalled, false, `${role} should be denied`);
+  }
+});
 
 test("Owner can view and send messages", async () => {
   assert.equal(

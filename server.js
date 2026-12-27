@@ -693,6 +693,14 @@ const communicationPolicyOverrides = [
     ]
   },
   {
+    method: "POST",
+    path: "/api/communication/rooms/:roomId/upload-url",
+    permissions: [
+      { role: "owner", action: "create" },
+      { role: "manager", action: "create" }
+    ]
+  },
+  {
     method: "GET",
     path: "/api/communication/rooms/:roomId/messages",
     permissions: [
