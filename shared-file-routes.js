@@ -12,18 +12,30 @@ const ALLOWED = {
   ".webp": ["image/webp"],
   ".gif": ["image/gif"],
   ".mp4": ["video/mp4"],
+  ".mov": ["video/quicktime"],
+  ".mkv": ["video/x-matroska", "video/matroska"],
+  ".3gp": ["video/3gpp", "audio/3gpp"],
   ".webm": ["video/webm", "audio/webm"],
   ".mp3": ["audio/mpeg"],
   ".m4a": ["audio/mp4", "audio/x-m4a"],
-  ".ogg": ["audio/ogg"],
+  ".aac": ["audio/aac", "audio/aacp"],
+  ".amr": ["audio/amr"],
+  ".ogg": ["audio/ogg", "video/ogg"],
   ".wav": ["audio/wav", "audio/x-wav"],
   ".pdf": ["application/pdf"],
   ".txt": ["text/plain"],
-  ".csv": ["text/csv", "application/vnd.ms-excel"],
+  ".csv": ["text/csv", "application/csv", "application/vnd.ms-excel"],
+  ".doc": ["application/msword"],
   ".docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  ".xls": ["application/vnd.ms-excel", "application/msexcel"],
   ".xlsx": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  ".ppt": ["application/vnd.ms-powerpoint"],
   ".pptx": ["application/vnd.openxmlformats-officedocument.presentationml.presentation"]
 };
+
+function normalizeMime(value) {
+  return String(value || "").toLowerCase().split(";")[0].trim();
+}
 
 function safeName(value) {
   return path.basename(String(value || "file"))
@@ -56,7 +68,7 @@ function createSharedFileRoutes({
     fileFilter(req, file, callback) {
       const ext = path.extname(file.originalname || "").toLowerCase();
       const types = ALLOWED[ext];
-      if (!types || !types.includes(file.mimetype)) {
+      if (!types || !types.includes(normalizeMime(file.mimetype))) {
         return callback(new Error("SHARED_FILE_TYPE_NOT_ALLOWED"));
       }
       callback(null, true);
@@ -125,7 +137,7 @@ function createSharedFileRoutes({
   router.post("/shared-files/upload-url", async (req, res, next) => {
     try {
       const originalName = safeName(req.body?.name);
-      const mimeType = String(req.body?.mimeType || "").trim().toLowerCase();
+      const mimeType = normalizeMime(req.body?.mimeType);
       const size = Number(req.body?.size);
       const ext = path.extname(originalName).toLowerCase();
       const types = ALLOWED[ext];

@@ -3,7 +3,8 @@
 
   const card = document.getElementById("yamStorageMonitorPanel");
   const launcherCard = document.getElementById("yamStorageMonitorLauncherCard");
-  if (!card || !launcherCard) return;
+  const wrapper = launcherCard?.closest(".yam-dashboard-expandable-card");
+  if (!card || !launcherCard || !wrapper) return;
 
   const message = document.getElementById("yamStorageMonitorMessage");
   const metrics = document.getElementById("yamStorageMonitorMetrics");
@@ -108,7 +109,8 @@
         if (scanResponse.status === 403) {
           permitted = false;
           card.hidden = true;
-          launcherCard.classList.add("yam-security-hidden");
+          wrapper.classList.add("yam-security-hidden");
+          wrapper.classList.remove("is-expanded");
           launcherCard.setAttribute("aria-expanded", "false");
           return;
         }
@@ -131,7 +133,8 @@
       if (response.status === 403) {
         permitted = false;
         card.hidden = true;
-        launcherCard.classList.add("yam-security-hidden");
+        wrapper.classList.add("yam-security-hidden");
+        wrapper.classList.remove("is-expanded");
         launcherCard.setAttribute("aria-expanded", "false");
         return;
       }
@@ -156,6 +159,7 @@
     const open = card.hidden;
     card.hidden = !open;
     launcherCard.setAttribute("aria-expanded", String(open));
+    wrapper.classList.toggle("is-expanded", open);
 
     if (open) {
       card.scrollIntoView({
@@ -173,12 +177,15 @@
 
     if (!permitted) {
       card.hidden = true;
-      launcherCard.classList.add("yam-security-hidden");
+      wrapper.classList.add("yam-security-hidden");
+      wrapper.classList.remove("is-expanded");
       launcherCard.setAttribute("aria-expanded", "false");
       return;
     }
 
-    launcherCard.classList.remove("yam-security-hidden");
+    wrapper.classList.remove("yam-security-hidden");
+    wrapper.classList.remove("is-expanded");
+    launcherCard.setAttribute("aria-expanded", "false");
     card.hidden = true;
 
     window.setInterval(function () {

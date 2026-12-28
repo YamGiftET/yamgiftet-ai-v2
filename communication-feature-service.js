@@ -68,6 +68,19 @@ function createCommunicationFeatureService(options = {}) {
         throw new Error("COMMUNICATION_AUDIT_REQUIRED");
     }
 
+    // Per-user unread count cache. This is process-local and intentionally short-lived.
+    const unreadCountCache = new Map();
+    const unreadCountInFlight = new Map();
+    const unreadCountVersions = new Map();
+    const unreadCacheTtlMs = Number.isFinite(options.unreadCacheTtlMs)
+        ? Math.max(0, Math.min(options.unreadCacheTtlMs, 120000))
+        : 30000;
+
+    function invalidateUnreadCountCache(uid) {
+        unreadCountVersions.set(uid, (unreadCountVersions.get(uid) || 0) + 1);
+        unreadCountCache.delete(uid);
+    }
+
     function roomRef(roomId) {
         return database.collection(COLLECTION).doc(roomId);
     }
@@ -295,7 +308,7 @@ function createCommunicationFeatureService(options = {}) {
         const targetRef = messageRef(roomId, messageId);
         const receiptRef = targetRef.collection("readReceipts").doc(actor.uid);
 
-        return database.runTransaction(async transaction => {
+        const result = await database.runTransaction(async transaction => {
             await verifyRoom(transaction, roomId);
 
             const messageSnapshot = await transaction.get(targetRef);
@@ -319,6 +332,12 @@ function createCommunicationFeatureService(options = {}) {
 
             return { messageId, alreadyRead: false };
         });
+
+        if (!result.alreadyRead) {
+            invalidateUnreadCountCache(actor.uid);
+        }
+
+        return result;
     }
 
     async function listReadReceipts({ actor, roomId, messageId } = {}) {
@@ -353,40 +372,85 @@ function createCommunicationFeatureService(options = {}) {
     async function countUnreadMessages({ actor } = {}) {
         validateActor(actor);
 
-        const roomIds = new Set(DEFAULT_ROOMS.map(room => room.id));
-        const customRooms = await database.collection(COLLECTION).get();
+        const uid = actor.uid;
+        const now = Date.now();
+        const cached = unreadCountCache.get(uid);
 
-        for (const doc of customRooms.docs || []) {
-            const data = doc.data() || {};
-            if (data.type === "shared" && data.status === "active") {
-                roomIds.add(doc.id);
-            }
+        if (cached && cached.expiresAt > now) {
+            return { ...cached.result, cached: true };
         }
 
-        let count = 0;
-        await Promise.all(Array.from(roomIds).map(async roomId => {
-            const snapshot = await roomRef(roomId)
-                .collection("messages")
-                .orderBy("createdAt", "desc")
-                .limit(50)
-                .get();
+        const existingRequest = unreadCountInFlight.get(uid);
+        if (existingRequest) {
+            return existingRequest;
+        }
 
-            const checks = await Promise.all((snapshot.docs || []).map(async doc => {
+        const version = unreadCountVersions.get(uid) || 0;
+
+        const request = (async () => {
+            const roomIds = new Set(DEFAULT_ROOMS.map(room => room.id));
+            const customRooms = await database.collection(COLLECTION).get();
+
+            for (const doc of customRooms.docs || []) {
                 const data = doc.data() || {};
-                if (data.senderUid === actor.uid) return 0;
+                if (data.type === "shared" && data.status === "active") {
+                    roomIds.add(doc.id);
+                }
+            }
 
-                const receipt = await doc.ref
-                    .collection("readReceipts")
-                    .doc(actor.uid)
+            let count = 0;
+            await Promise.all(Array.from(roomIds).map(async roomId => {
+                const snapshot = await roomRef(roomId)
+                    .collection("messages")
+                    .orderBy("createdAt", "desc")
+                    .limit(50)
                     .get();
 
-                return receipt.exists ? 0 : 1;
+                const checks = await Promise.all((snapshot.docs || []).map(async doc => {
+                    const data = doc.data() || {};
+                    if (data.senderUid === uid) return 0;
+
+                    const receipt = await doc.ref
+                        .collection("readReceipts")
+                        .doc(uid)
+                        .get();
+
+                    return receipt.exists ? 0 : 1;
+                }));
+
+                count += checks.reduce((sum, value) => sum + value, 0);
             }));
 
-            count += checks.reduce((sum, value) => sum + value, 0);
-        }));
+            const result = { count, scanLimitPerRoom: 50 };
 
-        return { count, scanLimitPerRoom: 50 };
+            // Do not cache a result if a read receipt invalidated this request while it ran.
+            if (
+                unreadCacheTtlMs > 0 &&
+                (unreadCountVersions.get(uid) || 0) === version
+            ) {
+                if (unreadCountCache.size >= 1000) {
+                    const oldestUid = unreadCountCache.keys().next().value;
+                    if (oldestUid !== undefined) unreadCountCache.delete(oldestUid);
+                }
+
+                unreadCountCache.set(uid, {
+                    result,
+                    expiresAt: Date.now() + unreadCacheTtlMs
+                });
+            }
+
+            return result;
+        })();
+
+        unreadCountInFlight.set(uid, request);
+
+        try {
+            return await request;
+        } finally {
+            if (unreadCountInFlight.get(uid) === request) {
+                unreadCountInFlight.delete(uid);
+            }
+        }
     }
 
     async function searchMessages({

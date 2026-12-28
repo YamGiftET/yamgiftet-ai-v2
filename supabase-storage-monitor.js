@@ -161,7 +161,8 @@ function createSupabaseStorageMonitor({
               `${usagePercent.toFixed(1)}% ` +
               `(${formatBytes(totalBytes)} / ${formatBytes(quotaBytes)}).`,
             metadata: {
-              bucket: usage.bucket || "yamgiftet-files",
+              bucket: usage.bucket || "all-buckets",
+              bucketCount: Number(usage.bucketCount) || 0,
               totalBytes,
               fileCount,
               limitBytes: quotaBytes,
@@ -180,7 +181,8 @@ function createSupabaseStorageMonitor({
         }
 
         transaction.set(stateRef, {
-          bucket: usage.bucket || "yamgiftet-files",
+          bucket: usage.bucket || "all-buckets",
+          bucketCount: Number(usage.bucketCount) || 0,
           level: nextLevel,
           cycle,
           totalBytes,
@@ -200,6 +202,7 @@ function createSupabaseStorageMonitor({
         level: nextLevel,
         totalBytes,
         fileCount,
+        bucketCount: Number(usage.bucketCount) || 0,
         limitBytes: quotaBytes,
         usagePercent: Number(usagePercent.toFixed(2))
       };

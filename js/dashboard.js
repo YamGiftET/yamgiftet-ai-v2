@@ -55,13 +55,26 @@ async function applyDashboardSecurityAccess() {
             overviewCard.setAttribute("aria-expanded", "false");
         }
         if (overviewPanel) overviewPanel.hidden = true;
+        const overviewWrapper = overviewCard?.closest(".yam-dashboard-expandable-card");
+        if (overviewWrapper) overviewWrapper.classList.add("yam-security-hidden");
+        const notificationsCard = document.getElementById("yamNotificationsCard");
+        const notificationsPanel = document.getElementById("yamDashboardNotifications");
+        const notificationsWrapper = notificationsCard?.closest(".yam-dashboard-expandable-card");
+        if (notificationsCard) notificationsCard.setAttribute("aria-expanded", "false");
+        if (notificationsPanel) notificationsPanel.hidden = true;
+        if (notificationsWrapper) notificationsWrapper.classList.add("yam-security-hidden");
         document.body.classList.add("yam-dashboard-access-ready");
         const alertsCard = document.getElementById("yamSecurityAlertsCard");
         if (alertsCard) alertsCard.classList.add("yam-security-hidden");
         const pricingCard = document.getElementById("yamPricingConfigCard");
         if (pricingCard) pricingCard.classList.add("yam-security-hidden");
         const storageLauncherCard = document.getElementById("yamStorageMonitorLauncherCard");
-        if (storageLauncherCard) storageLauncherCard.classList.add("yam-security-hidden");
+        const storageWrapper = storageLauncherCard?.closest(".yam-dashboard-expandable-card");
+        if (storageLauncherCard) storageLauncherCard.setAttribute("aria-expanded", "false");
+        if (storageWrapper) {
+            storageWrapper.classList.add("yam-security-hidden");
+            storageWrapper.classList.remove("is-expanded");
+        }
         return {
             overview: false,
             securityAlerts: false,
@@ -100,9 +113,11 @@ async function applyDashboardSecurityAccess() {
             const onclick = card.getAttribute("onclick") || "";
             const match = onclick.match(/window\.location\.href\s*=\s*['"]([^'"]+)['"]/);
             const page = match ? match[1].split("/").pop() : "";
-            const moduleName = pageModules[page];
+            const moduleName = card.dataset.securityModule || pageModules[page];
             const allowed = Boolean(moduleName) && data.modules[moduleName] === true;
             card.classList.toggle("yam-security-hidden", !allowed);
+            const wrapper = card.closest(".yam-dashboard-expandable-card");
+            if (wrapper) wrapper.classList.toggle("yam-security-hidden", !allowed);
         });
 
         const permissionCard = document.getElementById("yamPermissionCard");
@@ -134,6 +149,8 @@ async function applyDashboardSecurityAccess() {
             if (!overview) overviewCard.setAttribute("aria-expanded", "false");
         }
         if (overviewPanel && !overview) overviewPanel.hidden = true;
+        const overviewWrapper = overviewCard?.closest(".yam-dashboard-expandable-card");
+        if (overviewWrapper) overviewWrapper.classList.toggle("yam-security-hidden", !overview);
 
         document.body.classList.toggle("yam-dashboard-overview-visible", overview);
         document.body.classList.add("yam-dashboard-access-ready");
@@ -144,11 +161,16 @@ async function applyDashboardSecurityAccess() {
         }
 
         const storageLauncherCard = document.getElementById("yamStorageMonitorLauncherCard");
+        const storageWrapper = storageLauncherCard?.closest(".yam-dashboard-expandable-card");
         if (storageLauncherCard) {
-            storageLauncherCard.classList.toggle(
+            storageLauncherCard.setAttribute("aria-expanded", "false");
+        }
+        if (storageWrapper) {
+            storageWrapper.classList.toggle(
                 "yam-security-hidden",
                 !["owner", "manager"].includes(data.role)
             );
+            storageWrapper.classList.remove("is-expanded");
         }
 
         return {
@@ -907,6 +929,8 @@ document.addEventListener(
                 const opening = overviewPanel.hidden;
                 overviewPanel.hidden = !opening;
                 overviewCard.setAttribute("aria-expanded", String(opening));
+                const overviewWrapper = overviewCard.closest(".yam-dashboard-expandable-card");
+                if (overviewWrapper) overviewWrapper.classList.toggle("is-expanded", opening);
 
                 if (opening) {
                     overviewPanel.scrollIntoView({
@@ -915,6 +939,40 @@ document.addEventListener(
                     });
                 } else {
                     overviewCard.scrollIntoView({
+                        behavior: "smooth",
+                        block: "nearest"
+                    });
+                }
+            });
+        }
+
+        // Notifications expand inside their own dashboard card.
+        const notificationsCard = document.getElementById("yamNotificationsCard");
+        const notificationsPanel = document.getElementById("yamDashboardNotifications");
+        const notificationsWrapper = notificationsCard?.closest(".yam-dashboard-expandable-card");
+
+        if (notificationsCard && notificationsPanel) {
+            notificationsPanel.hidden = true;
+            notificationsCard.setAttribute("aria-expanded", "false");
+
+            notificationsCard.addEventListener("click", () => {
+                if (dashboardAccess.notifications !== true) return;
+
+                const opening = notificationsPanel.hidden;
+                notificationsPanel.hidden = !opening;
+                notificationsCard.setAttribute("aria-expanded", String(opening));
+
+                if (notificationsWrapper) {
+                    notificationsWrapper.classList.toggle("is-expanded", opening);
+                }
+
+                if (opening) {
+                    notificationsPanel.scrollIntoView({
+                        behavior: "smooth",
+                        block: "nearest"
+                    });
+                } else {
+                    notificationsCard.scrollIntoView({
                         behavior: "smooth",
                         block: "nearest"
                     });

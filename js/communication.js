@@ -281,6 +281,10 @@
   const createForm = $("commCreateForm");
   const createInput = $("commNewRoomName");
 
+  const historyControls = $("commHistoryControls");
+  const callHistoryToggle = $("commCallHistoryToggle");
+  const messageHistoryToggle = $("commMessageHistoryToggle");
+  const mediaHistoryToggle = $("commMediaFileHistoryToggle");
   const callHistoryPanel = $("commCallHistoryPanel");
   const callHistoryList = $("commCallHistoryList");
   const callHistoryStatus = $("commCallHistoryStatus");
@@ -416,8 +420,13 @@
 
   let previousCommunicationUnreadCount = null;
   let communicationUnreadPollingStarted = false;
+  let communicationUnreadRefreshInFlight = false;
 
   async function refreshCommunicationUnreadCount() {
+    if (communicationUnreadRefreshInFlight ||
+        document.visibilityState === "hidden") return;
+
+    communicationUnreadRefreshInFlight = true;
     try {
       const response = await fetch(API + "/unread-count", {
         method: "GET",
@@ -425,7 +434,10 @@
         headers: { "Accept": "application/json" },
         cache: "no-store"
       });
-      if (!response.ok) throw new Error("Unread count HTTP " + response.status);
+
+      if (!response.ok) {
+        throw new Error("Unread count HTTP " + response.status);
+      }
 
       const data = await response.json();
       if (!data || data.success !== true ||
@@ -450,16 +462,28 @@
       }
     } catch (error) {
       console.warn("[COMMUNICATION_UNREAD_REFRESH_FAILED]", error);
+    } finally {
+      communicationUnreadRefreshInFlight = false;
     }
   }
 
   function startCommunicationUnreadPolling() {
     if (communicationUnreadPollingStarted) return;
     communicationUnreadPollingStarted = true;
+
     void refreshCommunicationUnreadCount();
+
     window.setInterval(() => {
-      void refreshCommunicationUnreadCount();
-    }, 15000);
+      if (document.visibilityState !== "hidden") {
+        void refreshCommunicationUnreadCount();
+      }
+    }, 60000);
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        void refreshCommunicationUnreadCount();
+      }
+    });
   }
 
   function appendRealtimeMessage(message) {
@@ -500,7 +524,7 @@
     }
 
     // Keep the Owner's 50-message History view current.
-    if (currentRole === "owner") {
+    if (currentRole === "owner" && !messageHistoryPanel.hidden) {
       void loadMessageHistory();
     }
   }
@@ -742,6 +766,25 @@
     return data;
   }
 
+  function communicationFileMimeType(file) {
+    const ext = String(file?.name || "").toLowerCase().match(/\.[^.]+$/)?.[0] || "";
+    const fallback = {
+      ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+      ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4",
+      ".mov": "video/quicktime", ".mkv": "video/x-matroska",
+      ".3gp": "video/3gpp", ".webm": "video/webm", ".mp3": "audio/mpeg",
+      ".m4a": "audio/mp4", ".aac": "audio/aac", ".amr": "audio/amr",
+      ".ogg": "audio/ogg", ".wav": "audio/wav", ".pdf": "application/pdf",
+      ".txt": "text/plain", ".csv": "text/csv", ".doc": "application/msword",
+      ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      ".xls": "application/vnd.ms-excel",
+      ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      ".ppt": "application/vnd.ms-powerpoint",
+      ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    };
+    return String(file?.type || fallback[ext] || "").toLowerCase().split(";")[0].trim();
+  }
+
   async function uploadCommunicationAttachment(roomId, file) {
     if (!file || !Number.isSafeInteger(file.size) || file.size < 1) {
       throw new Error("COMMUNICATION_FILE_INVALID");
@@ -756,7 +799,7 @@
         method: "POST",
         body: JSON.stringify({
           name: file.name,
-          mimeType: file.type,
+          mimeType: communicationFileMimeType(file),
           size: file.size
         })
       }
@@ -768,7 +811,7 @@
 
     const response = await fetch(intent.signedUrl, {
       method: "PUT",
-      headers: { "Content-Type": file.type },
+      headers: { "Content-Type": communicationFileMimeType(file) },
       body: file
     });
 
@@ -1410,7 +1453,7 @@
 
       closeMessageActionMenu(false);
       await loadMessages(true);
-      await loadMessageHistory();
+      if (!messageHistoryPanel.hidden) await loadMessageHistory();
       setStatus("መልዕክቱ ወደ Universal Trash ተልኳል።");
     } catch (error) {
       if (button) button.disabled = false;
@@ -2524,10 +2567,9 @@
       setupSharedFileCenter();
       $("commRoleLabel").textContent = roleLabel(currentRole);
       if (currentRole === "owner") {
-        await loadCallHistory();
-        await loadMessageHistory();
-        await loadMediaFileHistory();
+        historyControls.hidden = false;
       } else {
+        historyControls.hidden = true;
         callHistoryPanel.hidden = true;
         messageHistoryPanel.hidden = true;
         mediaFileHistoryPanel.hidden = true;
@@ -2559,6 +2601,22 @@
       showEmpty("የግንኙነት ማዕከሉን መክፈት አልተቻለም።");
     }
   }
+
+  function toggleHistoryPanel(panel, loader) {
+    if (currentRole !== "owner") return;
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) void loader();
+  }
+
+  callHistoryToggle.addEventListener("click", () => {
+    toggleHistoryPanel(callHistoryPanel, loadCallHistory);
+  });
+  messageHistoryToggle.addEventListener("click", () => {
+    toggleHistoryPanel(messageHistoryPanel, loadMessageHistory);
+  });
+  mediaHistoryToggle.addEventListener("click", () => {
+    toggleHistoryPanel(mediaFileHistoryPanel, loadMediaFileHistory);
+  });
 
   callHistoryRefresh.addEventListener("click", loadCallHistory);
   callHistoryFilter.addEventListener("change", loadCallHistory);
@@ -2613,7 +2671,7 @@
       setReplyTarget(null);
       clearSelectedFileSelection();
       await loadMessages();
-      if (currentRole === "owner") {
+      if (currentRole === "owner" && !messageHistoryPanel.hidden) {
         await loadMessageHistory();
       }
 
@@ -3195,7 +3253,9 @@
       });
           if (activeRoom && activeRoom.id === roomId) {
             await loadMessages();
-            if (currentRole === "owner") await loadMessageHistory();
+            if (currentRole === "owner" && !messageHistoryPanel.hidden) {
+              await loadMessageHistory();
+            }
             setStatus("የድምፅ መልዕክቱ ተልኳል።");
           }
         } catch (error) {
@@ -3520,7 +3580,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: file.name,
-          mimeType: file.type,
+          mimeType: communicationFileMimeType(file),
           size: file.size
         })
       });
@@ -3534,7 +3594,7 @@
 
       const uploadResponse = await fetch(upload.signedUrl, {
         method: "PUT",
-        headers: { "Content-Type": file.type },
+        headers: { "Content-Type": communicationFileMimeType(file) },
         body: file
       });
 

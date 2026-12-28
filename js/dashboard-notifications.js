@@ -375,7 +375,7 @@
 
   window.addEventListener("yam:dashboard-access-ready", event => {
     permitted = event.detail?.notifications === true;
-    root.hidden = !permitted;
+    root.hidden = true;
 
     if (permitted) {
       loadData();

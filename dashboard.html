@@ -445,7 +445,7 @@ body.yam-dashboard-closed.yam-dashboard-access-ready .yam-launcher-grid .yam-app
 #yamManagementAI {
     display: none !important;
 }
-body.yam-dashboard-overview-visible #yamManagementAI {
+body.yam-dashboard-open.yam-dashboard-overview-visible #yamManagementAI {
     display: block !important;
 }
 
@@ -1492,7 +1492,8 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 </button>
 
 
-    <button id="yamOverviewCard"
+    <div class="yam-dashboard-expandable-card yam-overview-expandable">
+<button id="yamOverviewCard"
       class="yam-app-card yam-overview-card yam-security-hidden"
       type="button"
       aria-controls="yamDashboardOverviewPanel"
@@ -1503,9 +1504,69 @@ body.yam-dashboard-overview-visible #yamManagementAI {
         <small>ትዕዛዞች • ደንበኞች • ገቢ • ወጪ • ትርፍ • ሪፖርት</small>
       </span>
     </button>
+<section id="yamDashboardOverviewPanel" class="dashboard-main-card" hidden>
 
-    <button class="yam-app-card yam-notifications-card" type="button"
-      onclick="window.location.href='notifications.html'">
+  <h3>📊 Dashboard</h3>
+  <p>የYamGiftET AI የቢዝነስ ማጠቃለያ</p>
+
+  <div class="dashboard-stats">
+
+    <div class="dashboard-stat">
+      <span>📦</span>
+      <strong id="dashboardOrders">0</strong>
+      <small>ጠቅላላ ትዕዛዞች</small>
+    </div>
+
+    <div class="dashboard-stat">
+      <span>👥</span>
+      <strong id="dashboardCustomers">0</strong>
+      <small>ደንበኞች</small>
+    </div>
+
+    <div class="dashboard-stat">
+      <span>💰</span>
+      <strong id="dashboardIncome">0</strong>
+      <small>ጠቅላላ ገቢ</small>
+    </div>
+
+    <div class="dashboard-stat">
+      <span>💵</span>
+      <strong id="dashboardDeposit">0</strong>
+      <small>የተከፈለ ቀብድ</small>
+    </div>
+
+    <div class="dashboard-stat">
+      <span>⏳</span>
+      <strong id="dashboardRemaining">0</strong>
+      <small>ቀሪ ክፍያ</small>
+    </div>
+
+    <div class="dashboard-stat">
+      <span>🛠️</span>
+      <strong id="dashboardWorkCost">0</strong>
+      <small>የስራ ወጪ</small>
+    </div>
+
+    <div class="dashboard-stat">
+      <span>📈</span>
+      <strong id="dashboardProfit">0</strong>
+      <small>ትርፍ</small>
+    </div>
+
+    <div class="dashboard-stat">
+      <span>🚚</span>
+      <strong id="dashboardDelivered">0</strong>
+      <small>የተረከቡ ስራዎች</small>
+    </div>
+      <div id="yamFinancialReports" class="yam-financial-reports" aria-live="polite"></div>
+  </div>
+
+
+</section>
+</div>
+
+    <div class="yam-dashboard-expandable-card yam-notifications-expandable">
+<button id="yamNotificationsCard" aria-controls="yamDashboardNotifications" aria-expanded="false" class="yam-app-card yam-notifications-card" data-security-module="notifications" type="button">
       <span class="yam-app-icon">🔔</span>
       <span>
         <strong>ማሳወቂያዎች
@@ -1516,6 +1577,91 @@ body.yam-dashboard-overview-visible #yamManagementAI {
         <small>አዲስ መልእክቶች • ቀጠሮዎች • ትዕዛዞች • የሥራ ሁኔታዎች</small>
       </span>
     </button>
+<section id="yamDashboardNotifications" class="yam-dashboard-notifications" hidden>
+  <div class="yam-dn-header">
+    <div>
+      <span class="yam-dn-eyebrow">YAMGIFTET • COMMUNICATION CENTER</span>
+      <h2>🔔 የማሳወቂያ ማዕከል</h2>
+      <p>ማሳወቂያዎችን፣ ታሪክን፣ ቅንብሮችን እና Push ሁኔታን ከአንድ ቦታ ይቆጣጠሩ።</p>
+    </div>
+    <button type="button" id="yamDNRefresh">↻ አድስ</button>
+  </div>
+
+  <div class="yam-dn-stats">
+    <div><span>📨</span><strong id="yamDNTotal">0</strong><small>ጠቅላላ</small></div>
+    <div><span>🔵</span><strong id="yamDNUnread">0</strong><small>ያልተነበቡ</small></div>
+    <div><span>🗑️</span><strong id="yamDNTrashCount">0</strong><small>Trash</small></div>
+  </div>
+
+  <div id="yamDNStatus" class="yam-dn-status" role="status" aria-live="polite" hidden></div>
+
+  <div class="yam-dn-toolbar">
+    <input id="yamDNSearch" type="search" placeholder="🔎 ማሳወቂያ ፈልግ..." aria-label="ማሳወቂያ ፈልግ">
+    <select id="yamDNType" aria-label="የማሳወቂያ ዓይነት">
+      <option value="">ሁሉም ዓይነቶች</option>
+      <option value="communication">ግንኙነት</option>
+      <option value="calls">ጥሪዎች</option>
+      <option value="appointments">ቀጠሮዎች</option>
+      <option value="tasks">ሥራዎች</option>
+      <option value="orders">ትዕዛዞች</option>
+      <option value="payments">ክፍያዎች</option>
+      <option value="inventory">እቃ ክምችት</option>
+      <option value="reminders">ማስታወሻዎች</option>
+      <option value="system">ስርዓት</option>
+    </select>
+  </div>
+
+  <div class="yam-dn-tabs" role="tablist" aria-label="የማሳወቂያ ምድቦች">
+    <button type="button" class="active" data-dn-tab="all">ሁሉም</button>
+    <button type="button" data-dn-tab="unread">ያልተነበቡ</button>
+    <button type="button" data-dn-tab="trash">🗑️ Trash</button>
+    <button type="button" id="yamDNMarkAll">✓ ሁሉንም አንብብ</button>
+  </div>
+
+  <div id="yamDNList" class="yam-dn-list" aria-live="polite">
+    <div class="yam-dn-empty">ማሳወቂያዎች እየተጫኑ ነው...</div>
+  </div>
+
+  <details class="yam-dn-settings">
+    <summary>⚙️ የማሳወቂያ ቅንብሮች እና Push</summary>
+
+    <div class="yam-dn-settings-grid">
+      <label><input type="checkbox" id="yamDNEnabled"> ማሳወቂያዎች ንቁ ይሁኑ</label>
+      <label><input type="checkbox" id="yamDNSound"> የድምፅ ማሳወቂያ</label>
+    </div>
+
+    <h3>የማሳወቂያ ዓይነቶች</h3>
+    <div class="yam-dn-type-settings">
+      <label><input type="checkbox" data-dn-type-setting="communication"> ግንኙነት</label>
+      <label><input type="checkbox" data-dn-type-setting="calls"> ጥሪዎች</label>
+      <label><input type="checkbox" data-dn-type-setting="appointments"> ቀጠሮዎች</label>
+      <label><input type="checkbox" data-dn-type-setting="tasks"> ሥራዎች</label>
+      <label><input type="checkbox" data-dn-type-setting="orders"> ትዕዛዞች</label>
+      <label><input type="checkbox" data-dn-type-setting="payments"> ክፍያዎች</label>
+      <label><input type="checkbox" data-dn-type-setting="inventory"> እቃ ክምችት</label>
+      <label><input type="checkbox" data-dn-type-setting="reminders"> ማስታወሻዎች</label>
+      <label><input type="checkbox" data-dn-type-setting="system"> ስርዓት</label>
+    </div>
+
+    <button type="button" id="yamDNSaveSettings">💾 Settings አስቀምጥ</button>
+
+    <h3>🔕 ለጊዜው ዝም አድርግ</h3>
+    <div class="yam-dn-mute-actions">
+      <button type="button" data-dn-mute="60">1 ሰዓት</button>
+      <button type="button" data-dn-mute="480">8 ሰዓት</button>
+      <button type="button" data-dn-mute="1440">24 ሰዓት</button>
+      <button type="button" data-dn-mute="0">Mute አንሳ</button>
+    </div>
+    <p id="yamDNMuteStatus" class="yam-dn-muted-status"></p>
+
+    <h3>📲 Push Notifications</h3>
+    <div class="yam-dn-push">
+      <button type="button" id="nhEnablePush">Push አንቃ</button>
+      <span id="nhPushStatus" aria-live="polite">የPush ሁኔታ እየተፈተሸ ነው...</span>
+    </div>
+  </details>
+</section>
+</div>
 
     <button class="yam-app-card yam-shared-reminders-card" type="button"
       onclick="window.location.href='shared-reminders.html'">
@@ -1557,6 +1703,7 @@ body.yam-dashboard-overview-visible #yamManagementAI {
       </span>
     </button>
 
+<div class="yam-dashboard-expandable-card yam-storage-expandable">
 <button id="yamStorageMonitorLauncherCard"
  class="yam-app-card yam-storage-monitor-launcher-card yam-security-hidden"
  type="button" aria-controls="yamStorageMonitorPanel" aria-expanded="false">
@@ -1581,8 +1728,8 @@ body.yam-dashboard-overview-visible #yamManagementAI {
   </div>
 
   <div class="yam-storage-bucket">
-    <span>የማከማቻ ስም</span>
-    <strong>yamgiftet-files</strong>
+    <span>የሚቆጣጠራቸው ማከማቻዎች</span>
+    <strong>ሁሉም Supabase Buckets</strong>
   </div>
 
   <p id="yamStorageMonitorMessage" class="yam-storage-message" role="status" aria-live="polite">
@@ -1627,10 +1774,11 @@ body.yam-dashboard-overview-visible #yamManagementAI {
   </div>
 
   <p class="yam-storage-footnote">
-    ይህ ማሳያ የyamgiftet-files Bucket አጠቃቀምን ብቻ ይከታተላል።
+    ይህ ማሳያ በዚህ Supabase Project ውስጥ ያሉትን ሁሉንም Buckets አጠቃቀም ይቆጥራል።
     የማከማቻ ማስጠንቀቂያዎች በ80%፣ 95% እና 100% ደረጃዎች ይሰራሉ።
   </p>
 </section>
+</div>
 
     <button id="yamPermissionCard"
       class="yam-app-card yam-permission-card yam-security-hidden"
@@ -1763,155 +1911,14 @@ body.yam-dashboard-overview-visible #yamManagementAI {
 
 
 
-<section id="yamDashboardOverviewPanel" class="dashboard-main-card" hidden>
-
-  <h3>📊 Dashboard</h3>
-  <p>የYamGiftET AI የቢዝነስ ማጠቃለያ</p>
-
-  <div class="dashboard-stats">
-
-    <div class="dashboard-stat">
-      <span>📦</span>
-      <strong id="dashboardOrders">0</strong>
-      <small>ጠቅላላ ትዕዛዞች</small>
-    </div>
-
-    <div class="dashboard-stat">
-      <span>👥</span>
-      <strong id="dashboardCustomers">0</strong>
-      <small>ደንበኞች</small>
-    </div>
-
-    <div class="dashboard-stat">
-      <span>💰</span>
-      <strong id="dashboardIncome">0</strong>
-      <small>ጠቅላላ ገቢ</small>
-    </div>
-
-    <div class="dashboard-stat">
-      <span>💵</span>
-      <strong id="dashboardDeposit">0</strong>
-      <small>የተከፈለ ቀብድ</small>
-    </div>
-
-    <div class="dashboard-stat">
-      <span>⏳</span>
-      <strong id="dashboardRemaining">0</strong>
-      <small>ቀሪ ክፍያ</small>
-    </div>
-
-    <div class="dashboard-stat">
-      <span>🛠️</span>
-      <strong id="dashboardWorkCost">0</strong>
-      <small>የስራ ወጪ</small>
-    </div>
-
-    <div class="dashboard-stat">
-      <span>📈</span>
-      <strong id="dashboardProfit">0</strong>
-      <small>ትርፍ</small>
-    </div>
-
-    <div class="dashboard-stat">
-      <span>🚚</span>
-      <strong id="dashboardDelivered">0</strong>
-      <small>የተረከቡ ስራዎች</small>
-    </div>
-      <div id="yamFinancialReports" class="yam-financial-reports" aria-live="polite"></div>
-  </div>
 
 
 </section>
 
-</section>
 
 
 
 
-<section id="yamDashboardNotifications" class="yam-dashboard-notifications" hidden>
-  <div class="yam-dn-header">
-    <div>
-      <span class="yam-dn-eyebrow">YAMGIFTET • COMMUNICATION CENTER</span>
-      <h2>🔔 የማሳወቂያ ማዕከል</h2>
-      <p>ማሳወቂያዎችን፣ ታሪክን፣ ቅንብሮችን እና Push ሁኔታን ከአንድ ቦታ ይቆጣጠሩ።</p>
-    </div>
-    <button type="button" id="yamDNRefresh">↻ አድስ</button>
-  </div>
-
-  <div class="yam-dn-stats">
-    <div><span>📨</span><strong id="yamDNTotal">0</strong><small>ጠቅላላ</small></div>
-    <div><span>🔵</span><strong id="yamDNUnread">0</strong><small>ያልተነበቡ</small></div>
-    <div><span>🗑️</span><strong id="yamDNTrashCount">0</strong><small>Trash</small></div>
-  </div>
-
-  <div id="yamDNStatus" class="yam-dn-status" role="status" aria-live="polite" hidden></div>
-
-  <div class="yam-dn-toolbar">
-    <input id="yamDNSearch" type="search" placeholder="🔎 ማሳወቂያ ፈልግ..." aria-label="ማሳወቂያ ፈልግ">
-    <select id="yamDNType" aria-label="የማሳወቂያ ዓይነት">
-      <option value="">ሁሉም ዓይነቶች</option>
-      <option value="communication">ግንኙነት</option>
-      <option value="calls">ጥሪዎች</option>
-      <option value="appointments">ቀጠሮዎች</option>
-      <option value="tasks">ሥራዎች</option>
-      <option value="orders">ትዕዛዞች</option>
-      <option value="payments">ክፍያዎች</option>
-      <option value="inventory">እቃ ክምችት</option>
-      <option value="reminders">ማስታወሻዎች</option>
-      <option value="system">ስርዓት</option>
-    </select>
-  </div>
-
-  <div class="yam-dn-tabs" role="tablist" aria-label="የማሳወቂያ ምድቦች">
-    <button type="button" class="active" data-dn-tab="all">ሁሉም</button>
-    <button type="button" data-dn-tab="unread">ያልተነበቡ</button>
-    <button type="button" data-dn-tab="trash">🗑️ Trash</button>
-    <button type="button" id="yamDNMarkAll">✓ ሁሉንም አንብብ</button>
-  </div>
-
-  <div id="yamDNList" class="yam-dn-list" aria-live="polite">
-    <div class="yam-dn-empty">ማሳወቂያዎች እየተጫኑ ነው...</div>
-  </div>
-
-  <details class="yam-dn-settings">
-    <summary>⚙️ የማሳወቂያ ቅንብሮች እና Push</summary>
-
-    <div class="yam-dn-settings-grid">
-      <label><input type="checkbox" id="yamDNEnabled"> ማሳወቂያዎች ንቁ ይሁኑ</label>
-      <label><input type="checkbox" id="yamDNSound"> የድምፅ ማሳወቂያ</label>
-    </div>
-
-    <h3>የማሳወቂያ ዓይነቶች</h3>
-    <div class="yam-dn-type-settings">
-      <label><input type="checkbox" data-dn-type-setting="communication"> ግንኙነት</label>
-      <label><input type="checkbox" data-dn-type-setting="calls"> ጥሪዎች</label>
-      <label><input type="checkbox" data-dn-type-setting="appointments"> ቀጠሮዎች</label>
-      <label><input type="checkbox" data-dn-type-setting="tasks"> ሥራዎች</label>
-      <label><input type="checkbox" data-dn-type-setting="orders"> ትዕዛዞች</label>
-      <label><input type="checkbox" data-dn-type-setting="payments"> ክፍያዎች</label>
-      <label><input type="checkbox" data-dn-type-setting="inventory"> እቃ ክምችት</label>
-      <label><input type="checkbox" data-dn-type-setting="reminders"> ማስታወሻዎች</label>
-      <label><input type="checkbox" data-dn-type-setting="system"> ስርዓት</label>
-    </div>
-
-    <button type="button" id="yamDNSaveSettings">💾 Settings አስቀምጥ</button>
-
-    <h3>🔕 ለጊዜው ዝም አድርግ</h3>
-    <div class="yam-dn-mute-actions">
-      <button type="button" data-dn-mute="60">1 ሰዓት</button>
-      <button type="button" data-dn-mute="480">8 ሰዓት</button>
-      <button type="button" data-dn-mute="1440">24 ሰዓት</button>
-      <button type="button" data-dn-mute="0">Mute አንሳ</button>
-    </div>
-    <p id="yamDNMuteStatus" class="yam-dn-muted-status"></p>
-
-    <h3>📲 Push Notifications</h3>
-    <div class="yam-dn-push">
-      <button type="button" id="nhEnablePush">Push አንቃ</button>
-      <span id="nhPushStatus" aria-live="polite">የPush ሁኔታ እየተፈተሸ ነው...</span>
-    </div>
-  </details>
-</section>
 
 <section id="yamManagementAI" class="yam-management-ai">
   <div class="yam-management-ai-header">

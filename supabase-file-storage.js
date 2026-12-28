@@ -61,8 +61,44 @@ function createSupabaseFileStorage() {
     });
 
     if (result.error) throw result.error;
-
     return (result.data || []).some(item => item.name === filename);
+  }
+
+  async function inspectUploadedFile(storagePath, maxBytes = 50 * 1024 * 1024) {
+    const safePath = validatePath(storagePath);
+    const bucket = getBucket();
+
+    const infoResult = await bucket.info(safePath);
+    if (infoResult.error) throw infoResult.error;
+
+    const expectedSize = Number(infoResult.data?.size);
+    if (!Number.isSafeInteger(expectedSize) ||
+        expectedSize < 1 || expectedSize > maxBytes) {
+      throw new Error("SUPABASE_STORAGE_FILE_SIZE_INVALID");
+    }
+
+    const downloadResult = await bucket.download(safePath);
+    if (downloadResult.error) throw downloadResult.error;
+
+    const blob = downloadResult.data;
+    if (!blob || typeof blob.arrayBuffer !== "function") {
+      throw new Error("SUPABASE_STORAGE_DOWNLOAD_INVALID");
+    }
+
+    if (blob.size !== expectedSize) {
+      throw new Error("SUPABASE_STORAGE_FILE_SIZE_MISMATCH");
+    }
+
+    const buffer = Buffer.from(await blob.arrayBuffer());
+    if (buffer.length !== expectedSize || buffer.length > maxBytes) {
+      throw new Error("SUPABASE_STORAGE_FILE_SIZE_MISMATCH");
+    }
+
+    return {
+      size: buffer.length,
+      mimeType: String(infoResult.data?.contentType || ""),
+      buffer
+    };
   }
 
   async function createDownloadUrl(storagePath, expiresIn = 60) {
@@ -77,49 +113,79 @@ function createSupabaseFileStorage() {
   }
 
   async function getUsage() {
-    const bucket = getBucket();
+    const supabase = requireSupabaseStorage();
+    const bucketResult = await supabase.storage.listBuckets();
+
+    if (bucketResult.error) throw bucketResult.error;
+
+    const listedBuckets = Array.isArray(bucketResult.data)
+      ? bucketResult.data
+      : [];
+
+    const bucketNames = listedBuckets
+      .map(item => String(item?.name || "").trim())
+      .filter(Boolean);
+
+    if (new Set(bucketNames).size !== bucketNames.length) {
+      throw new Error("SUPABASE_STORAGE_BUCKET_LIST_INVALID");
+    }
+
     let totalBytes = 0;
     let fileCount = 0;
-    let cursor;
 
-    do {
-      const options = {
-        limit: 1000,
-        with_delimiter: false,
-        noncurrentVersions: "exclude",
-        deleteMarkers: "exclude"
-      };
+    for (const bucketName of bucketNames) {
+      const bucket = supabase.storage.from(bucketName);
+      let cursor;
 
-      if (cursor) options.cursor = cursor;
+      do {
+        const options = {
+          limit: 1000,
+          with_delimiter: false,
+          noncurrentVersions: "exclude",
+          deleteMarkers: "exclude"
+        };
 
-      const result = await bucket.listV2(options);
-      if (result.error) throw result.error;
+        if (cursor) options.cursor = cursor;
 
-      const objects = result.data?.objects || [];
+        const result = await bucket.listV2(options);
+        if (result.error) throw result.error;
 
-      for (const file of objects) {
-        if (file.is_delete_marker === true) continue;
+        const objects = result.data?.objects || [];
 
-        const size = Number(file.metadata?.size);
-        if (!Number.isFinite(size) || size < 0) {
-          throw new Error("SUPABASE_STORAGE_FILE_SIZE_MISSING");
+        for (const file of objects) {
+          if (file.is_delete_marker === true) continue;
+
+          const size = Number(file.metadata?.size);
+
+          if (!Number.isSafeInteger(size) || size < 0) {
+            throw new Error("SUPABASE_STORAGE_FILE_SIZE_MISSING");
+          }
+
+          totalBytes += size;
+          fileCount += 1;
+
+          if (
+            !Number.isSafeInteger(totalBytes) ||
+            !Number.isSafeInteger(fileCount)
+          ) {
+            throw new Error("SUPABASE_STORAGE_USAGE_OVERFLOW");
+          }
         }
 
-        totalBytes += size;
-        fileCount += 1;
-      }
+        if (!result.data?.hasNext) break;
 
-      if (!result.data?.hasNext) break;
+        const nextCursor = result.data?.nextCursor;
+        if (!nextCursor || nextCursor === cursor) {
+          throw new Error("SUPABASE_STORAGE_PAGINATION_INVALID");
+        }
 
-      const nextCursor = result.data?.nextCursor;
-      if (!nextCursor || nextCursor === cursor) {
-        throw new Error("SUPABASE_STORAGE_PAGINATION_INVALID");
-      }
-      cursor = nextCursor;
-    } while (true);
+        cursor = nextCursor;
+      } while (true);
+    }
 
     return {
-      bucket: SUPABASE_BUCKET,
+      bucket: "all-buckets",
+      bucketCount: bucketNames.length,
       totalBytes,
       fileCount
     };
@@ -134,6 +200,7 @@ function createSupabaseFileStorage() {
 
   return {
     createUploadUrl,
+    inspectUploadedFile,
     verifyUploadedFile,
     createDownloadUrl,
     getUsage,

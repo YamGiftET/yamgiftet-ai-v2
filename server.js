@@ -1283,7 +1283,8 @@ app.get("/api/storage-monitor/status", async (req, res) => {
         enabled: true,
         ready: false,
         reason: "waiting_for_first_scan",
-        bucket: "yamgiftet-files",
+        bucket: "all-buckets",
+        bucketCount: 0,
         limitBytes: configuredLimit
       });
     }
@@ -1320,9 +1321,10 @@ app.get("/api/storage-monitor/status", async (req, res) => {
       success: true,
       enabled: true,
       ready: true,
-      bucket: state.bucket === "yamgiftet-files"
-        ? state.bucket
-        : "yamgiftet-files",
+      bucket: "all-buckets",
+      bucketCount: Number.isSafeInteger(Number(state.bucketCount))
+        ? Number(state.bucketCount)
+        : 0,
       totalBytes,
       fileCount,
       limitBytes,

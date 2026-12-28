@@ -45,6 +45,7 @@ const {
 function makeHarness(seed = {}) {
     const documents = new Map(Object.entries(seed));
     const auditEvents = [];
+    let collectionReads = 0;
     const timestampValue = new Date("2026-11-26T10:00:00.000Z");
 
     const database = {
@@ -56,6 +57,7 @@ function makeHarness(seed = {}) {
                     return { id, collection: name };
                 },
                 async get() {
+                    collectionReads += 1;
                     return {
                         docs: [...documents.entries()].map(([id, data]) => ({
                             id,
@@ -119,7 +121,13 @@ function makeHarness(seed = {}) {
         audit
     });
 
-    return { service, documents, auditEvents, timestampValue };
+    return {
+        service,
+        documents,
+        auditEvents,
+        timestampValue,
+        getCollectionReads: () => collectionReads
+    };
 }
 
 test("exports and seven default rooms are available", () => {
@@ -245,4 +253,46 @@ test("rejects an existing custom room without another audit event", async () => 
 
     assert.equal(auditEvents.length, 1);
     assert.equal(first.name, "Projects");
+});
+
+
+test("room list cache avoids repeated Firestore reads", async () => {
+    const { service, getCollectionReads } = makeHarness({
+        active: {
+            name: "Cached Room",
+            type: "shared",
+            status: "active"
+        }
+    });
+
+    const first = await service.listRooms();
+    assert.equal(getCollectionReads(), 1);
+
+    const second = await service.listRooms();
+    assert.equal(getCollectionReads(), 1);
+    assert.deepEqual(second, first);
+
+    second[0].name = "Mutated Room";
+    const third = await service.listRooms();
+
+    assert.equal(getCollectionReads(), 1);
+    assert.notEqual(third[0].name, "Mutated Room");
+});
+
+test("creating a room invalidates the room list cache", async () => {
+    const { service, getCollectionReads } = makeHarness();
+
+    const before = await service.listRooms();
+    assert.equal(getCollectionReads(), 1);
+    assert.ok(!before.some(room => room.name === "Cache Invalidation Room"));
+
+    await service.createRoom({
+        actor: { uid: "owner-1", role: "owner" },
+        name: "Cache Invalidation Room"
+    });
+
+    const after = await service.listRooms();
+
+    assert.equal(getCollectionReads(), 2);
+    assert.ok(after.some(room => room.name === "Cache Invalidation Room"));
 });

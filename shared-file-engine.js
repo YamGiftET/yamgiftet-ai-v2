@@ -2,11 +2,141 @@
 
 const { randomUUID } = require("crypto");
 
+const SHARED_FILE_MAX_SIZE = 50 * 1024 * 1024;
+const SHARED_FILE_ALLOWED_TYPES = {
+  ".jpg": ["image/jpeg"], ".jpeg": ["image/jpeg"],
+  ".png": ["image/png"], ".webp": ["image/webp"],
+  ".gif": ["image/gif"], ".mp4": ["video/mp4"],
+  ".mov": ["video/quicktime"],
+  ".mkv": ["video/x-matroska", "video/matroska"],
+  ".3gp": ["video/3gpp", "audio/3gpp"],
+  ".webm": ["video/webm", "audio/webm"],
+  ".mp3": ["audio/mpeg"], ".m4a": ["audio/mp4", "audio/x-m4a"],
+  ".aac": ["audio/aac", "audio/aacp"], ".amr": ["audio/amr"],
+  ".ogg": ["audio/ogg", "video/ogg"],
+  ".wav": ["audio/wav", "audio/x-wav"],
+  ".pdf": ["application/pdf"], ".txt": ["text/plain"],
+  ".csv": ["text/csv", "application/csv", "application/vnd.ms-excel"],
+  ".doc": ["application/msword"],
+  ".docx": ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+  ".xls": ["application/vnd.ms-excel", "application/msexcel"],
+  ".xlsx": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+  ".ppt": ["application/vnd.ms-powerpoint"],
+  ".pptx": ["application/vnd.openxmlformats-officedocument.presentationml.presentation"]
+};
+function normalizeSharedMime(value) {
+  return String(value || "").toLowerCase().split(";")[0].trim();
+}
+function sharedFileTypeAllowed(name, mimeType) {
+  const ext = require("path").extname(String(name || "").toLowerCase());
+  const types = SHARED_FILE_ALLOWED_TYPES[ext];
+  return !!types && types.includes(normalizeSharedMime(mimeType));
+}
+
+function sharedFileContentMatches(name, mimeType, buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 1) return false;
+
+  const ext = require("path").extname(String(name || "").toLowerCase());
+  const has = (offset, hex) =>
+    buffer.subarray(offset, offset + hex.length / 2).equals(Buffer.from(hex, "hex"));
+  const text = (start, length) =>
+    buffer.toString("ascii", start, Math.min(buffer.length, start + length));
+
+  switch (ext) {
+    case ".jpg":
+    case ".jpeg":
+      return has(0, "ffd8ff");
+
+    case ".png":
+      return has(0, "89504e470d0a1a0a");
+
+    case ".gif":
+      return text(0, 6) === "GIF87a" || text(0, 6) === "GIF89a";
+
+    case ".webp":
+      return text(0, 4) === "RIFF" && text(8, 4) === "WEBP";
+
+    case ".pdf":
+      return text(0, 5) === "%PDF-";
+
+    case ".mp4":
+    case ".mov":
+    case ".3gp":
+    case ".m4a": {
+      if (buffer.length < 12 || text(4, 4) !== "ftyp") return false;
+      const brand = text(8, 4);
+      if (ext === ".mov") return brand === "qt  ";
+      if (ext === ".3gp") return brand.startsWith("3gp");
+      if (ext === ".m4a") return brand === "M4A " || brand.startsWith("mp4");
+      return brand !== "qt  " && !brand.startsWith("3gp");
+    }
+
+    case ".mkv":
+    case ".webm":
+      return has(0, "1a45dfa3");
+
+    case ".mp3":
+      return text(0, 3) === "ID3" ||
+        (buffer.length > 1 && buffer[0] === 0xff &&
+         (buffer[1] & 0xe0) === 0xe0);
+
+    case ".aac":
+      return buffer.length > 2 && buffer[0] === 0xff &&
+        (buffer[1] & 0xf6) === 0xf0;
+
+    case ".amr":
+      return text(0, 6) === "#!AMR\n";
+
+    case ".ogg":
+      return text(0, 4) === "OggS";
+
+    case ".wav":
+      return text(0, 4) === "RIFF" && text(8, 4) === "WAVE";
+
+    case ".doc":
+    case ".xls":
+    case ".ppt":
+      return has(0, "d0cf11e0a1b11ae1");
+
+    case ".docx":
+    case ".xlsx":
+    case ".pptx": {
+      if (!has(0, "504b0304")) return false;
+      const entries = buffer.toString("latin1");
+      if (!entries.includes("[Content_Types].xml")) return false;
+      if (ext === ".docx") return entries.includes("word/document.xml");
+      if (ext === ".xlsx") return entries.includes("xl/workbook.xml");
+      return entries.includes("ppt/presentation.xml");
+    }
+
+    case ".txt":
+    case ".csv": {
+      try {
+        const decoded = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+        if (decoded.includes("\u0000")) return false;
+        for (const char of decoded) {
+          const code = char.codePointAt(0);
+          if (code < 32 && code !== 9 && code !== 10 && code !== 13) {
+            return false;
+          }
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    default:
+      return false;
+  }
+}
+
 function createSharedFileEngine({
   db,
   storageBucket,
   supabaseFileStorage = null,
-  serverTimestamp = () => new Date()
+  serverTimestamp = () => new Date(),
+  listCacheTtlMs = 15000
 } = {}) {
   if (!db || !storageBucket) {
     throw new Error("SHARED_FILE_ENGINE_DEPENDENCIES_REQUIRED");
@@ -15,6 +145,24 @@ function createSharedFileEngine({
   const files = db.collection("sharedFiles");
   const history = db.collection("sharedFileHistory");
   const pendingUploads = db.collection("pendingSharedFileUploads");
+
+  const safeListCacheTtlMs = Math.min(
+    Math.max(Number(listCacheTtlMs) || 0, 0),
+    120000
+  );
+  const listCache = new Map();
+  const listInFlight = new Map();
+  let listCacheVersion = 0;
+
+  function invalidateListCache() {
+    listCacheVersion += 1;
+    listCache.clear();
+    listInFlight.clear();
+  }
+
+  function cloneListItems(items) {
+    return items.map(item => ({ ...item }));
+  }
 
   function storagePathIsValid(path) {
     return /^communication\/shared-files\/[0-9a-f-]{36}$/i.test(
@@ -34,14 +182,56 @@ function createSharedFileEngine({
   }
 
   async function list({ limit = 200 } = {}) {
-    const snapshot = await files
-      .orderBy("createdAt", "desc")
-      .limit(Math.min(Math.max(Number(limit) || 200, 1), 500))
-      .get();
+    const safeLimit = Math.min(
+      Math.max(Number(limit) || 200, 1),
+      500
+    );
+    const cacheKey = String(safeLimit);
+    const now = Date.now();
+    const cached = listCache.get(cacheKey);
 
-    return snapshot.docs
-      .map(doc => ({ id: doc.id, ...doc.data() }))
-      .filter(file => file.isDeleted !== true);
+    if (cached && cached.expiresAt > now) {
+      return cloneListItems(cached.items);
+    }
+
+    if (cached) listCache.delete(cacheKey);
+
+    const existingRequest = listInFlight.get(cacheKey);
+    if (existingRequest) return cloneListItems(await existingRequest);
+
+    const versionAtStart = listCacheVersion;
+
+    const request = (async () => {
+      try {
+        const snapshot = await files
+          .orderBy("createdAt", "desc")
+          .limit(safeLimit)
+          .get();
+
+        const items = snapshot.docs
+          .map(doc => ({ id: doc.id, ...doc.data() }))
+          .filter(file => file.isDeleted !== true);
+
+        if (
+          safeListCacheTtlMs > 0 &&
+          versionAtStart === listCacheVersion
+        ) {
+          listCache.set(cacheKey, {
+            items: cloneListItems(items),
+            expiresAt: Date.now() + safeListCacheTtlMs
+          });
+        }
+
+        return items;
+      } finally {
+        if (listInFlight.get(cacheKey) === request) {
+          listInFlight.delete(cacheKey);
+        }
+      }
+    })();
+
+    listInFlight.set(cacheKey, request);
+    return cloneListItems(await request);
   }
 
   async function get(fileId) {
@@ -51,8 +241,17 @@ function createSharedFileEngine({
   }
 
   async function upload({ buffer, originalName, mimeType, size, actor }) {
-    if (!Buffer.isBuffer(buffer) || !actor?.uid) {
+    const safeSize = Number(size);
+    const safeMime = normalizeSharedMime(mimeType);
+    if (!Buffer.isBuffer(buffer) || !actor?.uid ||
+        !Number.isSafeInteger(safeSize) || safeSize < 1 ||
+        safeSize > SHARED_FILE_MAX_SIZE || buffer.length !== safeSize ||
+        !sharedFileTypeAllowed(originalName, safeMime)) {
       throw new Error("SHARED_FILE_UPLOAD_INVALID");
+    }
+
+    if (!sharedFileContentMatches(originalName, safeMime, buffer)) {
+      throw new Error("SHARED_FILE_CONTENT_INVALID");
     }
 
     const id = randomUUID();
@@ -62,7 +261,7 @@ function createSharedFileEngine({
     await object.save(buffer, {
       resumable: false,
       metadata: {
-        contentType: mimeType,
+        contentType: safeMime,
         metadata: {
           originalName: String(originalName || "").slice(0, 255)
         }
@@ -71,8 +270,8 @@ function createSharedFileEngine({
 
     const data = {
       name: String(originalName || "file").slice(0, 255),
-      mimeType: String(mimeType || "application/octet-stream"),
-      size: Number(size) || buffer.length,
+      mimeType: safeMime,
+      size: safeSize,
       storagePath,
       uploadedBy: actor.uid,
       uploadedByRole: actor.role,
@@ -83,6 +282,7 @@ function createSharedFileEngine({
 
     try {
       await files.doc(id).set(data);
+      invalidateListCache();
       await recordHistory(id, "uploaded", actor, {
         name: data.name,
         size: data.size
@@ -106,11 +306,12 @@ function createSharedFileEngine({
     }
 
     const name = String(originalName || "").trim().slice(0, 255);
-    const type = String(mimeType || "").trim().toLowerCase();
+    const type = normalizeSharedMime(mimeType);
     const fileSize = Number(size);
 
-    if (!name || !type || !Number.isSafeInteger(fileSize) ||
-        fileSize < 1 || fileSize > 50 * 1024 * 1024) {
+    if (!name || !sharedFileTypeAllowed(name, type) ||
+        !Number.isSafeInteger(fileSize) ||
+        fileSize < 1 || fileSize > SHARED_FILE_MAX_SIZE) {
       throw new Error("SHARED_FILE_UPLOAD_INVALID");
     }
 
@@ -177,12 +378,32 @@ function createSharedFileEngine({
       throw new Error("SHARED_FILE_STORAGE_PATH_INVALID");
     }
 
-    const uploaded = await supabaseFileStorage.verifyUploadedFile(
-      pending.storagePath
+    if (!Number.isSafeInteger(Number(pending.size)) ||
+        Number(pending.size) < 1 ||
+        Number(pending.size) > SHARED_FILE_MAX_SIZE ||
+        !sharedFileTypeAllowed(pending.name, pending.mimeType)) {
+      throw new Error("SHARED_FILE_UPLOAD_METADATA_INVALID");
+    }
+
+    const inspected = await supabaseFileStorage.inspectUploadedFile(
+      pending.storagePath,
+      SHARED_FILE_MAX_SIZE
     );
 
-    if (!uploaded) {
-      throw new Error("SHARED_FILE_UPLOAD_NOT_COMPLETE");
+    if (inspected.size !== Number(pending.size)) {
+      await supabaseFileStorage.remove(pending.storagePath).catch(() => {});
+      await pendingRef.delete().catch(() => {});
+      throw new Error("SHARED_FILE_UPLOAD_SIZE_MISMATCH");
+    }
+
+    if (!sharedFileContentMatches(
+      pending.name,
+      pending.mimeType,
+      inspected.buffer
+    )) {
+      await supabaseFileStorage.remove(pending.storagePath).catch(() => {});
+      await pendingRef.delete().catch(() => {});
+      throw new Error("SHARED_FILE_CONTENT_INVALID");
     }
 
     const fileRef = files.doc(id);
@@ -207,6 +428,7 @@ function createSharedFileEngine({
     };
 
     await fileRef.set(data);
+    invalidateListCache();
     await recordHistory(id, "uploaded", actor, {
       name: data.name,
       size: data.size,
@@ -228,6 +450,7 @@ function createSharedFileEngine({
       name,
       updatedAt: serverTimestamp()
     });
+    invalidateListCache();
 
     await recordHistory(file.id, "renamed", actor, {
       oldName: file.name,
@@ -273,6 +496,7 @@ function createSharedFileEngine({
       updatedAt: serverTimestamp(),
       storageDeleteFailed: false
     });
+    invalidateListCache();
 
     await recordHistory(file.id, "deleted", actor, { name: file.name });
     return { id: file.id, deleted: true };

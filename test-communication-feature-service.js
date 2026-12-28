@@ -10,6 +10,7 @@ const {
 function makeHarness() {
     const store = new Map();
     const auditEvents = [];
+    const readCounts = { total: 0 };
 
     function ref(path) {
         return {
@@ -21,6 +22,7 @@ function makeHarness() {
             },
 
             async get() {
+                readCounts.total++;
                 const data = store.get(path);
                 return {
                     id: this.id,
@@ -34,6 +36,7 @@ function makeHarness() {
     function collection(path) {
         return {
             async get() {
+                readCounts.total++;
                 const prefix = path + "/";
                 const docs = [...store.entries()]
                     .filter(([key]) =>
@@ -59,6 +62,7 @@ function makeHarness() {
                     limit(max) {
                         return {
                             async get() {
+                                readCounts.total++;
                                 const prefix = path + "/";
                                 const docs = [...store.entries()]
                                     .filter(([key]) =>
@@ -159,7 +163,7 @@ function makeHarness() {
         );
     }
 
-    return { service, store, auditEvents, seedMessage };
+    return { service, store, auditEvents, readCounts, seedMessage };
 }
 
 const owner = { uid: "owner-1", role: "owner" };
@@ -509,6 +513,40 @@ test("counts only unread messages from other users in default and active shared 
 
     assert.equal(result.count, 2);
     assert.equal(result.scanLimitPerRoom, 50);
+});
+
+
+test("unread count cache avoids repeated Firestore reads", async () => {
+    const h = makeHarness();
+    h.seedMessage("private", "unread_for_manager");
+
+    const first = await h.service.countUnreadMessages({ actor: manager });
+    const readsAfterFirst = h.readCounts.total;
+    const second = await h.service.countUnreadMessages({ actor: manager });
+
+    assert.equal(first.count, 1);
+    assert.equal(second.count, 1);
+    assert.equal(second.cached, true);
+    assert.equal(h.readCounts.total, readsAfterFirst);
+});
+
+test("markRead invalidates the unread count cache", async () => {
+    const h = makeHarness();
+    h.seedMessage("private", "unread_for_manager");
+
+    const before = await h.service.countUnreadMessages({ actor: manager });
+    assert.equal(before.count, 1);
+
+    await h.service.markRead({
+        actor: manager,
+        roomId: "private",
+        messageId: "unread_for_manager"
+    });
+
+    const after = await h.service.countUnreadMessages({ actor: manager });
+
+    assert.equal(after.count, 0);
+    assert.equal(after.cached, undefined);
 });
 
 test("unread count rejects unauthorized actors", async () => {

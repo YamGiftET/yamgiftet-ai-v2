@@ -410,6 +410,14 @@
   background: #fff;
 }
 
+.comm-history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 15px 12px;
+}
+.comm-history-controls[hidden] { display: none; }
+
 .comm-call-history[hidden] { display: none; }
 
 .comm-call-history-head {
@@ -1963,6 +1971,12 @@ audio.comm-selected-file-preview {
           </div>
         </section>
 
+        <div id="commHistoryControls" class="comm-history-controls" hidden>
+          <button id="commCallHistoryToggle" class="comm-btn comm-btn-light" type="button">📋 የጥሪ ታሪክ</button>
+          <button id="commMessageHistoryToggle" class="comm-btn comm-btn-light" type="button">📜 የመልዕክት ታሪክ</button>
+          <button id="commMediaFileHistoryToggle" class="comm-btn comm-btn-light" type="button">📎 የሚዲያ ታሪክ</button>
+        </div>
+
         <section id="commCallHistoryPanel" class="comm-call-history" hidden
           aria-label="የጥሪ ታሪክ">
           <div class="comm-call-history-head">
@@ -2008,7 +2022,7 @@ audio.comm-selected-file-preview {
           <div class="comm-shared-files-upload">
             <label for="commSharedFilesInput">ፋይል ምረጥ (እስከ 50 MB)</label>
             <input id="commSharedFilesInput" type="file"
-              accept=".jpg,.jpeg,.png,.webp,.gif,.mp4,.webm,.mp3,.m4a,.ogg,.wav,.pdf,.txt,.csv,.docx,.xlsx,.pptx">
+              accept=".jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.mkv,.3gp,.webm,.mp3,.m4a,.aac,.amr,.ogg,.wav,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx">
             <button id="commSharedFilesUpload" class="comm-btn comm-btn-primary" type="button">⬆ ፋይል ጫን</button>
           </div>
           <div id="commSharedFilesStatus" class="comm-call-history-status" role="status" aria-live="polite"></div>
@@ -2042,7 +2056,7 @@ audio.comm-selected-file-preview {
               <span class="comm-file-main-arrow">⌄</span>
             </button>
             <input id="commFileInput" type="file"
-              accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.docx,.xlsx,.pptx"
+              accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx"
               aria-label="ፋይል ይምረጡ" hidden disabled>
             <div id="commFileMenu" class="comm-file-menu" hidden>
               <button type="button" class="comm-file-option comm-file-photo"
@@ -2062,11 +2076,11 @@ audio.comm-selected-file-preview {
               <span><strong>PDF</strong><small>PDF ሰነድ ይምረጡ</small></span>
               </button>
               <button type="button" class="comm-file-option comm-file-doc"
-                data-file-accept=".txt,.csv,.docx,.xlsx,.pptx"><span class="comm-file-option-icon">📄</span>
+                data-file-accept=".txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx"><span class="comm-file-option-icon">📄</span>
               <span><strong>ሰነዶች</strong><small>Word፣ Excel፣ PowerPoint እና ሌሎች</small></span>
               </button>
               <button type="button" class="comm-file-option comm-file-all"
-                data-file-accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.docx,.xlsx,.pptx"><span class="comm-file-option-icon">📁</span>
+                data-file-accept="image/*,audio/*,video/*,.pdf,.txt,.csv,.doc,.docx,.xls,.xlsx,.ppt,.pptx"><span class="comm-file-option-icon">📁</span>
               <span><strong>ሁሉንም ፋይሎች</strong><small>ማንኛውንም የተደገፈ ፋይል ይምረጡ</small></span>
               </button>
             </div>

@@ -48,7 +48,8 @@ function serializeTimestamp(value) {
 function createCommunicationService({
     database = db,
     timestamp = Timestamp,
-    audit = createActivityAudit({ db: database })
+    audit = createActivityAudit({ db: database }),
+    roomsCacheTtlMs = 30000
 } = {}) {
     if (!database || typeof database.collection !== "function") {
         throw new Error("COMMUNICATION_DATABASE_REQUIRED");
@@ -66,10 +67,38 @@ function createCommunicationService({
         throw new Error("COMMUNICATION_AUDIT_REQUIRED");
     }
 
-    async function listRooms() {
-        const snapshot = await database.collection(COLLECTION).get();
+    const cacheTtl = Number.isFinite(roomsCacheTtlMs)
+        ? Math.max(0, Math.min(roomsCacheTtlMs, 120000))
+        : 30000;
 
-        const customRooms = snapshot.docs
+    let roomsCache = null;
+    let roomsCacheExpiresAt = 0;
+    let roomsInFlight = null;
+
+    function invalidateRoomsCache() {
+        roomsCache = null;
+        roomsCacheExpiresAt = 0;
+    }
+
+    function cloneRooms(rooms) {
+        return rooms.map(room => ({ ...room }));
+    }
+
+    async function listRooms() {
+        const now = Date.now();
+
+        if (roomsCache && now < roomsCacheExpiresAt) {
+            return cloneRooms(roomsCache);
+        }
+
+        if (roomsInFlight) {
+            return cloneRooms(await roomsInFlight);
+        }
+
+        roomsInFlight = (async () => {
+            const snapshot = await database.collection(COLLECTION).get();
+
+            const customRooms = snapshot.docs
             .map(doc => {
                 const data = doc.data();
 
@@ -90,10 +119,24 @@ function createCommunicationService({
             })
             .filter(Boolean);
 
-        return [
-            ...DEFAULT_ROOMS.map(room => ({ ...room })),
-            ...customRooms
-        ];
+            return [
+                ...DEFAULT_ROOMS.map(room => ({ ...room })),
+                ...customRooms
+            ];
+        })();
+
+        try {
+            const rooms = await roomsInFlight;
+
+            if (cacheTtl > 0) {
+                roomsCache = cloneRooms(rooms);
+                roomsCacheExpiresAt = Date.now() + cacheTtl;
+            }
+
+            return cloneRooms(rooms);
+        } finally {
+            roomsInFlight = null;
+        }
     }
 
     async function createRoom({ actor, name } = {}) {
@@ -115,7 +158,7 @@ function createCommunicationService({
         const roomId = customRoomId(normalizedName);
         const roomRef = database.collection(COLLECTION).doc(roomId);
 
-        return database.runTransaction(async transaction => {
+        const createdRoom = await database.runTransaction(async transaction => {
             const existing = await transaction.get(roomRef);
 
             if (existing.exists) {
@@ -151,6 +194,9 @@ function createCommunicationService({
                 createdAt: room.createdAt
             };
         });
+
+        invalidateRoomsCache();
+        return createdRoom;
     }
 
     return { listRooms, createRoom };

@@ -6648,3 +6648,92 @@ main .yam-management-ai-result td {
 .yam-dn-status.is-error {
   border-color: #fecaca;
 }
+
+
+/* YAM DASHBOARD EXPANDABLE CARDS: details stay inside their own card */
+.yam-launcher-grid > .yam-dashboard-expandable-card {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  display: none;
+  overflow: hidden;
+  border-radius: 22px;
+}
+
+body.yam-dashboard-open .yam-launcher-grid > .yam-dashboard-expandable-card {
+  display: block;
+}
+
+body.yam-dashboard-closed .yam-launcher-grid > .yam-dashboard-expandable-card {
+  display: none !important;
+}
+
+body.yam-dashboard-access-ready .yam-launcher-grid > .yam-dashboard-expandable-card.yam-security-hidden {
+  display: none !important;
+}
+
+body.yam-dashboard-access-ready.yam-dashboard-open .yam-launcher-grid > .yam-dashboard-expandable-card:not(.yam-security-hidden) {
+  display: block !important;
+}
+
+.yam-dashboard-expandable-card > .yam-app-card {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+}
+
+.yam-dashboard-expandable-card > .dashboard-main-card,
+.yam-dashboard-expandable-card > .yam-dashboard-notifications {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.yam-overview-expandable > #yamOverviewCard,
+.yam-notifications-expandable > #yamNotificationsCard {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.yam-dashboard-expandable-card:not(.is-expanded) > .yam-app-card {
+  border-radius: 22px;
+}
+
+.yam-dashboard-expandable-card.is-expanded {
+  border-radius: 22px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .12);
+}
+
+.yam-dashboard-expandable-card.is-expanded > .dashboard-main-card,
+.yam-dashboard-expandable-card.is-expanded > .yam-dashboard-notifications {
+  border-top: 1px solid rgba(148, 163, 184, .28);
+}
+
+
+/* Storage monitor expands inside its own dashboard card. */
+.yam-storage-expandable > #yamStorageMonitorLauncherCard {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.yam-storage-expandable > #yamStorageMonitorPanel {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  border-top: 1px solid rgba(148, 163, 184, .28);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.yam-storage-expandable:not(.is-expanded) > #yamStorageMonitorLauncherCard {
+  border-radius: 22px;
+}
+
+.yam-storage-expandable.is-expanded {
+  overflow: hidden;
+}
