@@ -200,7 +200,7 @@ test("disabled notification type is saved but not pushed", async () => {
 test("enabled notifications are pushed with the sound preference", async () => {
   const sent = [];
   const { engine } = makeHarness({
-    sendPush: async payload => sent.push(payload)
+    sendPush: async payload => { sent.push(payload); return { sent: 1 }; }
   });
 
   await engine.updateSettings("user-a", { soundEnabled: false });

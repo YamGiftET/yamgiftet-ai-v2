@@ -148,7 +148,7 @@ for (const role of ["manager", "employee", "customer"]) {
       );
       assert.equal(
         result.body.error,
-        "SECURITY_POLICY_NOT_REGISTERED",
+        "PERMISSION_DENIED",
         `${role} policy mismatch: ${method} ${path}`
       );
       assert.equal(

@@ -6737,3 +6737,92 @@ body.yam-dashboard-access-ready.yam-dashboard-open .yam-launcher-grid > .yam-das
 .yam-storage-expandable.is-expanded {
   overflow: hidden;
 }
+
+/* Business Overview: keep the expandable panel hidden until opened. */
+.dashboard-main-card[hidden] {
+    display: none !important;
+}
+
+/* Financial reports live below the KPI grid inside Business Overview. */
+.yam-overview-expandable .yam-financial-reports {
+    width: 100%;
+    min-width: 0;
+    margin-top: 24px;
+    padding-top: 22px;
+    border-top: 1px solid #dbe4f0;
+    box-sizing: border-box;
+}
+
+.yam-financial-reports-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.yam-financial-reports-header h3 {
+    margin: 0;
+}
+
+.yam-financial-reports-header button {
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: #f8fafc;
+    cursor: pointer;
+}
+
+.yam-report-group {
+    width: 100%;
+    margin-top: 16px;
+    padding: 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #fff;
+    box-sizing: border-box;
+}
+
+.yam-report-group h4,
+.yam-report-group > summary {
+    margin: 0 0 12px;
+    font-weight: 700;
+}
+
+.yam-report-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.yam-report-message,
+.yam-report-empty {
+    color: #64748b;
+    line-height: 1.7;
+}
+
+.yam-report-expense-details {
+    margin-top: 12px;
+}
+
+.yam-report-expense-details > summary {
+    cursor: pointer;
+    font-weight: 700;
+}
+
+@media (max-width: 600px) {
+    .yam-overview-expandable .yam-financial-reports {
+        margin-top: 18px;
+        padding-top: 16px;
+    }
+
+    .yam-report-list {
+        grid-template-columns: 1fr;
+    }
+
+    .yam-report-group {
+        padding: 12px;
+    }
+}

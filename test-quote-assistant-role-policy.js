@@ -142,7 +142,7 @@ for (const role of ["manager", "employee", "customer"]) {
       const result = await request(method, path, role);
       assert.equal(result.statusCode, 403, `${method} ${path}`);
       assert.equal(result.nextCalled, false, `${method} ${path}`);
-      assert.equal(result.body.error, "SECURITY_POLICY_NOT_REGISTERED");
+      assert.equal(result.body.error, "PERMISSION_DENIED");
     }
   });
 }

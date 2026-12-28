@@ -82,7 +82,7 @@ for (const role of ["manager", "employee", "customer"]) {
   test(`${role} cannot access Security Alerts`, async () => {
     const result = await request(role);
     assert.equal(result.statusCode, 403);
-    assert.equal(result.body.error, "SECURITY_POLICY_NOT_REGISTERED");
+    assert.equal(result.body.error, "PERMISSION_DENIED");
     assert.equal(result.nextCalled, false);
   });
 }
@@ -117,7 +117,7 @@ for (const role of ["manager", "employee", "customer"]) {
       role, "DELETE", "/api/security/alerts/test-alert-id"
     );
     assert.equal(result.statusCode, 403);
-    assert.equal(result.body.error, "SECURITY_POLICY_NOT_REGISTERED");
+    assert.equal(result.body.error, "PERMISSION_DENIED");
     assert.equal(result.nextCalled, false);
   });
 }
