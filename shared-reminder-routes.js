@@ -70,7 +70,7 @@ function createSharedReminderRoutes({
       });
   }
 
-  router.use(authorize);
+  router.use("/shared-reminders", authorize);
 
   router.get("/shared-reminders", async (req, res) => {
     try {
