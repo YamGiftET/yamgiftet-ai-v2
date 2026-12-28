@@ -75,7 +75,7 @@ function createSharedFileRoutes({
     }
   });
 
-  router.use(async (req, res, next) => {
+  router.use("/shared-files", async (req, res, next) => {
     try {
       const user = req.user;
       if (!user || !user.uid ||
