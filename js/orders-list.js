@@ -20,16 +20,19 @@
       : "—";
   };
 
-  async function getJson(url) {
-    const response = await fetch(url, { credentials: "same-origin" });
+  async function getJson(url, context) {
+    const request = context
+      ? context.fetch(url, { credentials: "same-origin" })
+      : fetch(url, { credentials: "same-origin" });
+    const response = await request;
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     const data = await response.json();
     if (data.success !== true) throw new Error(`${url}: API failed`);
     return data;
   }
 
-  async function getOrders(url) {
-    const data = await getJson(url);
+  async function getOrders(url, context) {
+    const data = await getJson(url, context);
     if (!Array.isArray(data.orders)) {
       throw new Error(`${url}: orders array missing`);
     }
@@ -143,43 +146,58 @@
     });
   }
 
-  async function loadSection(body, loader, renderer, colspan, errorMessage) {
+  async function loadSection(body, loader, renderer, colspan, errorMessage, context) {
     if (!body) return;
+
     try {
-      renderer(await loader());
+      const result = await loader();
+
+      if (context && !context.isActive()) return;
+
+      renderer(result);
     } catch (error) {
+      if (
+        (context && !context.isActive()) ||
+        (error && error.name === "AbortError")
+      ) {
+        return;
+      }
+
       console.error("Orders section loading failed:", error);
       showEmpty(body, colspan, errorMessage);
     }
   }
 
-  async function load() {
+  async function load(context) {
     await Promise.all([
       loadSection(
         activeBody,
-        () => getOrders("/api/orders"),
+        () => getOrders("/api/orders", context),
         renderActive,
         14,
-        "ትዕዛዞችን መጫን አልተቻለም። እባክዎ ያድሱ።"
+        "ትዕዛዞችን መጫን አልተቻለም። እባክዎ ያድሱ።",
+        context
       ),
       loadSection(
         historyBody,
-        () => getOrders("/api/order-history"),
+        () => getOrders("/api/order-history", context),
         renderHistory,
         9,
-        "ሂስትሪን መጫን አልተቻለም።"
+        "ሂስትሪን መጫን አልተቻለም።",
+        context
       ),
       loadSection(
         deliveredBody,
-        () => getOrders("/api/delivered-orders"),
+        () => getOrders("/api/delivered-orders", context),
         renderDelivered,
         6,
-        "የተሰጡ ትዕዛዞችን መጫን አልተቻለም።"
+        "የተሰጡ ትዕዛዞችን መጫን አልተቻለም።",
+        context
       ),
       loadSection(
         trashBody,
         async () => {
-          const data = await getJson("/api/universal-trash");
+          const data = await getJson("/api/universal-trash", context);
           if (!Array.isArray(data.items)) {
             throw new Error("/api/universal-trash: items array missing");
           }
@@ -187,16 +205,20 @@
         },
         renderTrash,
         4,
-        "Universal Trash መጫን አልተቻለም።"
+        "Universal Trash መጫን አልተቻለም።",
+        context
       )
     ]);
   }
 
+  window.yamOrdersListLoad = load;
   window.yamOrdersListRefresh = load;
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", load, { once: true });
-  } else {
-    load();
+  if (!window.YamSmartDataManager) {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", load, { once: true });
+    } else {
+      load();
+    }
   }
 })();

@@ -9,13 +9,17 @@
   const API = "/api";
 
   const $ = id => document.getElementById(id);
+  let smartDataContext = null;
 
   async function getJSON(url) {
-    const response = await fetch(url, {
+    const options = {
       headers: {
         Accept: "application/json"
       }
-    });
+    };
+    const response = smartDataContext
+      ? await smartDataContext.fetch(url, options)
+      : await fetch(url, options);
 
     const data = await response.json().catch(() => ({}));
 
@@ -203,17 +207,15 @@
   }
 
   window.yamGiftBusinessHealth = {
+    setContext(context) {
+      smartDataContext = context || null;
+    },
+    start(context) {
+      smartDataContext = context || null;
+      return loadBusinessHealth();
+    },
     load: loadBusinessHealth,
     refresh: loadBusinessHealth
   };
-
-  if (document.readyState === "loading") {
-    document.addEventListener(
-      "DOMContentLoaded",
-      loadBusinessHealth
-    );
-  } else {
-    loadBusinessHealth();
-  }
 
 })();

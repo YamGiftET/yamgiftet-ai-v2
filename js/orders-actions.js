@@ -33,6 +33,16 @@
   }
 
   async function refreshOrders() {
+    const manager = window.YamSmartDataManager;
+
+    if (
+      manager &&
+      manager.getRegisteredModules().includes("orders-list")
+    ) {
+      await manager.refresh("orders-list");
+      return;
+    }
+
     if (typeof window.yamOrdersListRefresh === "function") {
       await window.yamOrdersListRefresh();
     } else {

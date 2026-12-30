@@ -9,8 +9,12 @@
     minimumFractionDigits: 2, maximumFractionDigits: 2
   }) + " ETB";
 
-  async function api(url, options) {
-    const response = await fetch(url, options);
+  let smartDataContext = null;
+
+  async function api(url, options = {}, context = smartDataContext) {
+    const response = context && (!options.method || options.method === "GET")
+      ? await context.fetch(url, options)
+      : await fetch(url, options);
     const data = await response.json();
     if (!response.ok || data?.success === false) {
       throw new Error(data?.error || "የመረጃ ጥያቄው አልተሳካም።");
@@ -96,7 +100,7 @@
     });
   }
 
-  async function loadHistory() {
+  async function loadHistory(context = smartDataContext) {
     const id = $("rpHistoryOrder").value;
     $("rpHistory").innerHTML = "";
     if (!id) {
@@ -106,7 +110,7 @@
 
     $("rpHistoryStatus").textContent = "ታሪክ በመጫን ላይ...";
     try {
-      const result = await api("/api/orders/" + encodeURIComponent(id) + "/payments");
+      const result = await api("/api/orders/" + encodeURIComponent(id) + "/payments", {}, context);
       const payments = Array.isArray(result.payments) ? result.payments : [];
       if (!payments.length) {
         $("rpHistoryStatus").textContent = "ለዚህ ትዕዛዝ የክፍያ ታሪክ አልተገኘም።";
@@ -134,14 +138,14 @@
     }
   }
 
-  async function loadAll() {
+  async function loadAll(context = smartDataContext) {
     $("rpStatus").textContent = "መረጃ በመጫን ላይ...";
     $("rpOrders").innerHTML = "";
     try {
       const [activeResult, historyResult, deliveredResult] = await Promise.all([
-        api("/api/orders"),
-        api("/api/order-history"),
-        api("/api/delivered-orders")
+        api("/api/orders", {}, context),
+        api("/api/order-history", {}, context),
+        api("/api/delivered-orders", {}, context)
       ]);
 
       const active = Array.isArray(activeResult.orders) ? activeResult.orders : [];
@@ -164,6 +168,13 @@
     }
   }
 
-  $("rpLoadHistory").addEventListener("click", loadHistory);
-  loadAll();
+  window.yamRemainingPaymentSetContext = context => {
+    smartDataContext = context || null;
+  };
+
+  window.yamRemainingPaymentLoad = context => {
+    return loadAll(context || smartDataContext);
+  };
+
+  $("rpLoadHistory").addEventListener("click", () => loadHistory());
 })();

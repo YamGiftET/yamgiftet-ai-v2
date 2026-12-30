@@ -72,12 +72,17 @@
     return "✅ ጥሩ";
   }
 
-  async function fetchJson(url) {
-    const response = await fetch(url, {
+  let smartDataContext = null;
+
+  async function fetchJson(url, context = smartDataContext) {
+    const options = {
       headers: {
         Accept: "application/json"
       }
-    });
+    };
+    const response = context
+      ? await context.fetch(url, options)
+      : await fetch(url, options);
 
     const result = await response.json().catch(() => ({}));
 
@@ -88,8 +93,8 @@
     return result;
   }
 
-  async function loadRawMaterials() {
-    const result = await fetchJson("/api/raw-materials");
+  async function loadRawMaterials(context = smartDataContext) {
+    const result = await fetchJson("/api/raw-materials", context);
     const rows = Array.isArray(result.rawMaterials)
       ? result.rawMaterials
       : Array.isArray(result.materials)
@@ -113,8 +118,8 @@
     });
   }
 
-  async function loadSelfProducts() {
-    const result = await fetchJson("/api/self-products");
+  async function loadSelfProducts(context = smartDataContext) {
+    const result = await fetchJson("/api/self-products", context);
     const rows = Array.isArray(result.products)
       ? result.products
       : Array.isArray(result.selfProducts)
@@ -138,8 +143,8 @@
     });
   }
 
-  async function loadMovements() {
-    const result = await fetchJson("/api/stock-movements?limit=100");
+  async function loadMovements(context = smartDataContext) {
+    const result = await fetchJson("/api/stock-movements?limit=100", context);
 
     return Array.isArray(result.movements)
       ? result.movements
@@ -350,7 +355,7 @@
     `;
   }
 
-  async function load() {
+  async function load(context = smartDataContext) {
     if (state.loading) return;
 
     state.loading = true;
@@ -358,9 +363,9 @@
     try {
       const [rawMaterials, selfProducts, movements] =
         await Promise.all([
-          loadRawMaterials(),
-          loadSelfProducts(),
-          loadMovements()
+          loadRawMaterials(context),
+          loadSelfProducts(context),
+          loadMovements(context)
         ]);
 
       state.items = [...rawMaterials, ...selfProducts];
@@ -393,19 +398,21 @@
     $("stockStatusFilter").addEventListener("change", renderOverview);
   }
 
+  window.yamStockSetContext = context => {
+    smartDataContext = context || null;
+  };
+
   window.yamStockModule15 = {
     state,
-    load,
-    refresh: load
+    load: context => load(context || smartDataContext),
+    refresh: () => load(smartDataContext)
   };
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       bindEvents();
-      load();
     });
   } else {
     bindEvents();
-    load();
   }
 })();

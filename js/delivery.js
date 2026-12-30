@@ -6,8 +6,11 @@
     ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[ch]
   );
 
-  async function api(url, options) {
-    const response = await fetch(url, options);
+  async function api(url, options, context) {
+    const request = context && typeof context.fetch === "function"
+      ? context.fetch
+      : fetch;
+    const response = await request(url, options);
     const data = await response.json();
     if (!response.ok || data?.success === false) {
       throw new Error(data?.error || "የመረጃ ጥያቄው አልተሳካም።");
@@ -31,7 +34,7 @@
     return [order.customerName, order.productName].filter(Boolean).join(" — ") || order.id;
   }
 
-  function card(order, delivered) {
+  function card(order, delivered, context) {
     const item = document.createElement("article");
     item.className = "module-item";
     item.innerHTML = `
@@ -53,7 +56,7 @@
             body: JSON.stringify({ status: "ተሰጥቷል" })
           });
           alert("ትዕዛዙ ወደ Delivered ተዛውሯል።");
-          await load();
+          await load(context);
         } catch (error) {
           alert(error.message);
         }
@@ -62,7 +65,7 @@
     return item;
   }
 
-  async function load() {
+  async function load(context) {
     $("deliveryActive").innerHTML = "";
     $("deliveryHistory").innerHTML = "";
     $("deliveryActiveStatus").textContent = "መረጃ በመጫን ላይ...";
@@ -70,8 +73,8 @@
 
     try {
       const [activeResult, deliveredResult] = await Promise.all([
-        api("/api/orders"),
-        api("/api/delivered-orders")
+        api("/api/orders", undefined, context),
+        api("/api/delivered-orders", undefined, context)
       ]);
       const active = Array.isArray(activeResult.orders) ? activeResult.orders : [];
       const delivered = Array.isArray(deliveredResult.orders) ? deliveredResult.orders : [];
@@ -81,14 +84,14 @@
         $("deliveryActiveStatus").textContent = "የሚጠበቁ ማድረሶች አልተገኙም።";
       } else {
         $("deliveryActiveStatus").textContent = upcoming.length + " የሚጠበቁ ትዕዛዞች";
-        upcoming.forEach(order => $("deliveryActive").appendChild(card(order, false)));
+        upcoming.forEach(order => $("deliveryActive").appendChild(card(order, false, context)));
       }
 
       if (!delivered.length) {
         $("deliveryHistoryStatus").textContent = "የተሰጡ ትዕዛዞች ታሪክ አልተገኘም።";
       } else {
         $("deliveryHistoryStatus").textContent = delivered.length + " የተሰጡ ትዕዛዞች";
-        delivered.forEach(order => $("deliveryHistory").appendChild(card(order, true)));
+        delivered.forEach(order => $("deliveryHistory").appendChild(card(order, true, context)));
       }
     } catch (error) {
       $("deliveryActiveStatus").textContent = error.message;
@@ -96,5 +99,5 @@
     }
   }
 
-  load();
+  window.yamDeliveryLoad = load;
 })();

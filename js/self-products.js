@@ -257,7 +257,16 @@
         return container;
     }
 
-    async function loadProducts() {
+    let smartDataContext = null;
+
+    function smartGet(url, context = smartDataContext) {
+        if (context && typeof context.fetch === "function") {
+            return context.fetch(url, { method: "GET" });
+        }
+        return fetch(url);
+    }
+
+    async function loadProducts(context = smartDataContext) {
         const container = getProductsContainer();
 
         container.innerHTML = `
@@ -267,7 +276,7 @@
         `;
 
         try {
-            const response = await fetch(API);
+            const response = await smartGet(API, context);
 
             if (!response.ok) {
                 throw new Error("API request failed");
@@ -516,7 +525,7 @@
 
     window.sellSelfProduct = async function(id) {
         try {
-            const product = await getProduct(id);
+            const product = await getProduct(id, smartDataContext);
 
             const currentStock = Number(product.stock || 0);
 
@@ -1039,7 +1048,7 @@ saleDate,
 
     window.showSelfProductSales = async function(id) {
     try {
-        const response = await fetch(
+        const response = await smartGet(
             API + "/" + encodeURIComponent(id) + "/sales"
         );
 
@@ -1126,7 +1135,7 @@ saleDate,
 
         if (productNameEl) {
             try {
-                const product = await getProduct(id);
+                const product = await getProduct(id, smartDataContext);
 
                 historyProductUnit =
                     product.unit || "pcs";
@@ -1264,8 +1273,11 @@ window.closeSalesHistoryModal = function() {
     modal.classList.remove("active");
 };
 
-async function getProduct(id) {
-        const response = await fetch(`${API}/${encodeURIComponent(id)}`);
+async function getProduct(id, context = smartDataContext) {
+        const response = await smartGet(
+            `${API}/${encodeURIComponent(id)}`,
+            context
+        );
 
         const data = await response.json();
 
@@ -1280,7 +1292,7 @@ async function getProduct(id) {
 
     window.editSelfProduct = async function(id) {
         try {
-            const product = await getProduct(id);
+            const product = await getProduct(id, smartDataContext);
 
             editingId = id;
 
@@ -1501,7 +1513,14 @@ async function getProduct(id) {
         });
     }
 
+    window.yamSelfProductsSetContext = context => {
+        smartDataContext = context || null;
+    };
+
+    window.yamSelfProductsLoad = context => {
+        return loadProducts(context || smartDataContext);
+    };
+
     calculate();
-    loadProducts();
 
 })();

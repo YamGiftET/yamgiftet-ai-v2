@@ -73,7 +73,10 @@
       .replace(/'/g, "&#039;");
   }
 
-  async function loadProductionData() {
+  let smartDataContext = null;
+
+  async function loadProductionData(context = smartDataContext) {
+    const get = url => context ? context.fetch(url) : fetch(url);
     const [
       productsResponse,
       recipesResponse,
@@ -81,11 +84,11 @@
       ordersResponse,
       productionsResponse
     ] = await Promise.all([
-      fetch(PRODUCTS_API),
-      fetch(RECIPES_API),
-      fetch(MATERIALS_API),
-      fetch(ORDERS_API),
-      fetch("/api/productions")
+      get(PRODUCTS_API),
+      get(RECIPES_API),
+      get(MATERIALS_API),
+      get(ORDERS_API),
+      get("/api/productions")
     ]);
 
     const productsData = await productsResponse.json();
@@ -1054,46 +1057,43 @@
       );
   }
 
-  document.addEventListener("DOMContentLoaded", async () => {
-    try {
-      await loadProductionData();
+  let productionPageInitialized = false;
 
-      const productionDateInput =
-        document.getElementById("productionDate");
+  function initializeProductionPage() {
+    if (productionPageInitialized) return;
+    productionPageInitialized = true;
 
-      if (productionDateInput) {
-        productionDateInput.addEventListener(
-          "input",
-          updateProductionEthiopianDate
-        );
+    const productionDateInput =
+      document.getElementById("productionDate");
 
-        productionDateInput.addEventListener(
-          "change",
-          updateProductionEthiopianDate
-        );
-
-        updateProductionEthiopianDate();
-      }
-
-        const orderIdFromUrl = new URLSearchParams(window.location.search).get("orderId");
-        if (orderIdFromUrl && orderSelect) {
-          orderSelect.value = orderIdFromUrl;
-          updateSelectedOrder();
-        }
-      console.log("✅ Production base data loaded");
-    } catch (error) {
-      console.error(
-        "❌ Production data load error:",
-        error
+    if (productionDateInput) {
+      productionDateInput.addEventListener(
+        "input",
+        updateProductionEthiopianDate
       );
-
-      alert(
-        `❌ Production መረጃ መጫን አልተሳካም።\n\n${
-          error.message || error
-        }`
+      productionDateInput.addEventListener(
+        "change",
+        updateProductionEthiopianDate
       );
+      updateProductionEthiopianDate();
     }
-  });
+
+    const orderIdFromUrl = new URLSearchParams(window.location.search).get("orderId");
+    if (orderIdFromUrl && orderSelect) {
+      orderSelect.value = orderIdFromUrl;
+      updateSelectedOrder();
+    }
+  }
+
+  window.yamProductionSetContext = context => {
+    smartDataContext = context || null;
+  };
+
+  window.yamProductionLoad = async context => {
+    await loadProductionData(context || smartDataContext);
+    initializeProductionPage();
+    console.log("✅ Production base data loaded");
+  };
 
   window.YamProduction = {
     loadProductionData,

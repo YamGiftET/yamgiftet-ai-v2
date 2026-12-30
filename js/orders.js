@@ -244,17 +244,21 @@ const formData = new FormData();
     // -------------------------------------------------
     // 🔗 Load verified linked customer accounts
     // -------------------------------------------------
-    async function loadLinkedCustomers() {
+    async function loadLinkedCustomers(context) {
         const customerSelect = el("orderLinkedCustomer");
         if (!customerSelect) return;
 
         try {
-            const response = await fetch("/api/orders/linked-customers");
+            const response = context
+                ? await context.fetch("/api/orders/linked-customers")
+                : await fetch("/api/orders/linked-customers");
             const data = await response.json();
 
             if (!response.ok || !data.success) {
                 throw new Error(data.error || "Customer Accounts መጫን አልተቻለም።");
             }
+
+            if (context && !context.isActive()) return;
 
             customerSelect.innerHTML =
                 '<option value="">Guest / ያልተያያዘ ደንበኛ</option>';
@@ -269,22 +273,31 @@ const formData = new FormData();
                 customerSelect.appendChild(option);
             });
         } catch (error) {
+            if (
+                (context && !context.isActive()) ||
+                (error && error.name === "AbortError")
+            ) return;
+
             console.error("Linked Customers Load Error:", error);
         }
     }
 
     // -------------------------------------------------
-    async function loadOrderProducts() {
+    async function loadOrderProducts(context) {
     const productSelect = el("orderProductId");
     if (!productSelect) return;
 
     try {
-        const response = await fetch("/api/self-products");
+        const response = context
+            ? await context.fetch("/api/self-products")
+            : await fetch("/api/self-products");
         const data = await response.json();
 
         if (!response.ok || !data.success) {
             throw new Error(data.error || "ምርቶችን መጫን አልተቻለም።");
         }
+
+        if (context && !context.isActive()) return;
 
         const products = data.products || [];
 
@@ -302,20 +315,30 @@ const formData = new FormData();
 
         console.log("✅ Order Products Loaded:", products.length);
     } catch (error) {
+        if (
+            (context && !context.isActive()) ||
+            (error && error.name === "AbortError")
+        ) return;
+
         console.error("❌ Order Products Load Error:", error);
         productSelect.innerHTML =
             '<option value="">❌ ምርቶች አልተጫኑም</option>';
     }
 }
 
-// 🚀 Initialize
+// Smart Data Manager entry point for Order Form data.
+    window.yamOrdersFormLoad = async function (context) {
+        await Promise.all([
+            loadOrderProducts(context),
+            loadLinkedCustomers(context)
+        ]);
+    };
+
+    // 🚀 Initialize
     // -------------------------------------------------
     document.addEventListener(
         "DOMContentLoaded",
         function () {
-
-            loadOrderProducts();
-            loadLinkedCustomers();
 
             const linkedCustomerSelect = el("orderLinkedCustomer");
             if (linkedCustomerSelect) {

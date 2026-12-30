@@ -9,6 +9,9 @@
   ];
 
   const $ = id => document.getElementById(id);
+  let smartDataContext = null;
+  let initialized = false;
+
   const state = {
     items: [],
     filter: "all",
@@ -150,11 +153,16 @@
   }
 
   async function request(path, options) {
-    const response = await fetch(path, Object.assign({
+    const requestOptions = Object.assign({
       credentials: "same-origin",
       cache: "no-store",
       headers: { "Accept": "application/json" }
-    }, options || {}));
+    }, options || {});
+    const method = String(requestOptions.method || "GET").toUpperCase();
+    const response = method === "GET" &&
+      smartDataContext && typeof smartDataContext.fetch === "function"
+      ? await smartDataContext.fetch(path, requestOptions)
+      : await fetch(path, requestOptions);
 
     let data;
     try { data = await response.json(); }
@@ -422,20 +430,26 @@
     });
   }
 
-  async function start() {
+  async function start(context) {
+    if (context !== undefined) smartDataContext = context;
+    if (initialized) return loadReminders();
+
     try {
       initDateInputs();
       bindEvents();
-      await loadReminders();
+      initialized = true;
+      return loadReminders();
     } catch (error) {
       console.error("[dashboard-shared-reminders] initialization failed:", error);
       showStatus(error.message || "ሞጁሉን ማስጀመር አልተቻለም።", "error");
+      throw error;
     }
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start, { once: true });
-  } else {
-    start();
-  }
+  window.yamSharedRemindersSetContext = function (context) {
+    smartDataContext = context || null;
+  };
+
+  window.yamSharedRemindersStart = start;
+  window.yamSharedRemindersLoad = loadReminders;
 })();

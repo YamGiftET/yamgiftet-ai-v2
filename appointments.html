@@ -382,6 +382,7 @@ body > header {
 
 </main>
 
+<script src="js/smart-data-manager.js"></script>
 <script src="js/appointment.js"></script>
 <script>
 document.addEventListener("DOMContentLoaded", () => {
@@ -389,7 +390,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (phoneInput) {
         phoneInput.addEventListener("input", filterAppointmentOrders);
     }
-    loadAppointmentOrders();
+    // Initial Orders loading is handled by Smart Data Manager.
 });
 </script>
 
@@ -432,13 +433,13 @@ function getAppointmentCountdown(gregorianDate) {
 
 let editingAppointmentId = null;
 
-async function renderAppointmentsPage() {
+async function renderAppointmentsPage(options = {}) {
   const tbody = document.getElementById("appointmentsBody");
   const total = document.getElementById("appointmentsTotal");
   if (!tbody) return;
 
   try {
-    await loadAppointments();
+    if (!options.skipLoad) await loadAppointments();
     const list = Array.isArray(appointments) ? appointments : [];
     if (total) total.textContent = list.length;
 
@@ -472,6 +473,8 @@ async function renderAppointmentsPage() {
     tbody.innerHTML = '<tr><td colspan="6">❌ ቀጠሮዎችን ማምጣት አልተቻለም።</td></tr>';
   }
 }
+
+window.yamAppointmentsRender = renderAppointmentsPage;
 
 async function handleAppointmentSubmit(event) {
   event.preventDefault();
@@ -664,7 +667,7 @@ async function saveAppointmentHistoryNotes(id) {
     }
 }
 
-async function loadAppointmentHistory() {
+async function loadAppointmentHistory(context) {
     const listElement = document.getElementById("appointmentHistoryList");
     const totalElement = document.getElementById("appointmentHistoryTotal");
     const messageElement = document.getElementById("appointmentHistoryMessage");
@@ -675,7 +678,8 @@ async function loadAppointmentHistory() {
     listElement.innerHTML = "";
 
     try {
-        const response = await fetch("/api/appointments/history");
+        const request = context && typeof context.fetch === "function" ? context.fetch : fetch;
+        const response = await request("/api/appointments/history");
         const data = await response.json();
 
         if (!response.ok || !data.success) {
@@ -725,12 +729,14 @@ async function loadAppointmentHistory() {
     }
 }
 
+window.yamAppointmentHistoryLoad = loadAppointmentHistory;
+
 document.addEventListener("DOMContentLoaded", () => {
     const refreshButton = document.getElementById("refreshAppointmentHistory");
     if (refreshButton) {
         refreshButton.addEventListener("click", loadAppointmentHistory);
     }
-    loadAppointmentHistory();
+    // Initial History loading is handled by Smart Data Manager.
 });
 
 function escapeAppointmentHTML(value) {
@@ -809,10 +815,11 @@ document.addEventListener('DOMContentLoaded', () => {
     console.error("❌ Ethiopian Calendar initialization error:", error);
   }
 
-  renderAppointmentsPage();
+  // Initial appointments rendering is handled by Smart Data Manager.
 });
 </script>
 
 <script src="js/auth-guard.js"></script>
+<script src="js/appointments-smart-data-integration.js"></script>
 </body>
 </html>

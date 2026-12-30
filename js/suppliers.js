@@ -4,6 +4,7 @@
     const API = "/api/suppliers";
     let suppliers = [];
     let rawMaterials = [];
+    let smartDataContext = null;
 
     let selectedSupplierId = null;
     let editingSupplierId = null;
@@ -70,8 +71,14 @@
         return `${hour % 12 || 12}:${minute} ${hour < 12 ? "AM" : "PM"}`;
     }
 
-    async function request(url, options = {}) {
-        const response = await fetch(url, {
+    async function request(url, options = {}, context) {
+        const method = String(options.method || "GET").toUpperCase();
+        const activeContext = context || smartDataContext;
+        const fetcher = method === "GET" && activeContext &&
+            typeof activeContext.fetch === "function"
+            ? activeContext.fetch
+            : fetch;
+        const response = await fetcher(url, {
             ...options,
             headers: {
                 ...(
@@ -98,8 +105,8 @@
         return data;
     }
 
-    async function loadRawMaterials() {
-        const data = await request("/api/raw-materials");
+    async function loadRawMaterials(context) {
+        const data = await request("/api/raw-materials", {}, context);
         rawMaterials = Array.isArray(data.materials)
             ? data.materials
             : [];
@@ -207,12 +214,12 @@
         }
     }
 
-    async function loadSuppliers() {
+    async function loadSuppliers(context) {
         $("supplierList").innerHTML =
             '<div class="supplier-empty">በመጫን ላይ...</div>';
 
         try {
-            const data = await request(API);
+            const data = await request(API, {}, context);
             suppliers = Array.isArray(data.suppliers) ? data.suppliers : [];
             renderStats();
             renderSuppliers();
@@ -275,7 +282,7 @@
         $("supplierName").focus();
     }
 
-    async function showSupplierDetails(id) {
+    async function showSupplierDetails(id, context) {
         const container = $("supplierDetails");
         const panel = $("supplierDetailsPanel");
 
@@ -298,9 +305,9 @@
 
         try {
             const [purchaseData, paymentData, materialData] = await Promise.all([
-                request(`${API}/${encodeURIComponent(id)}/purchases`),
-                request(`${API}/${encodeURIComponent(id)}/payments`),
-                request("/api/raw-materials")
+                request(`${API}/${encodeURIComponent(id)}/purchases`, {}, context),
+                request(`${API}/${encodeURIComponent(id)}/payments`, {}, context),
+                request("/api/raw-materials", {}, context)
             ]);
             rawMaterials = Array.isArray(materialData.materials)
                 ? materialData.materials
@@ -1034,7 +1041,7 @@
     document.addEventListener("DOMContentLoaded", () => {
         $("supplierForm").addEventListener("submit", saveSupplier);
         $("supplierCancelEdit").addEventListener("click", resetForm);
-        $("supplierRefresh").addEventListener("click", loadSuppliers);
+        $("supplierRefresh").addEventListener("click", () => loadSuppliers(smartDataContext));
         $("supplierSearch").addEventListener("input", renderSuppliers);
 
         $("supplierDetails").addEventListener("submit", event => {
@@ -1126,11 +1133,15 @@
             const id = button.dataset.id;
             const action = button.dataset.action;
 
-            if (action === "details") showSupplierDetails(id);
+            if (action === "details") showSupplierDetails(id, smartDataContext);
             if (action === "edit") editSupplier(id);
             if (action === "delete") deleteSupplier(id);
         });
 
-        loadSuppliers();
     });
+
+    window.yamSupplierSetContext = context => {
+        smartDataContext = context || null;
+    };
+    window.yamSupplierLoad = context => loadSuppliers(context);
 })();

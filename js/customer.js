@@ -42,15 +42,16 @@ console.log("👥 Firebase Customer Manager ተጀምሯል።");
 // Firebase Orders → Customers
 // =====================================
 
-async function loadFirebaseCustomers() {
+async function loadFirebaseCustomers(context) {
+    const request = context && typeof context.fetch === "function" ? context.fetch : fetch;
 
     try {
 
         const [ordersResponse, deliveredResponse, historyResponse, contactsResponse] = await Promise.all([
-            fetch("/api/orders"),
-            fetch("/api/delivered-orders"),
-            fetch("/api/order-history"),
-            fetch("/api/contacts")
+            request("/api/orders"),
+            request("/api/delivered-orders"),
+            request("/api/order-history"),
+            request("/api/contacts")
         ]);
 
         const data = await ordersResponse.json();
@@ -115,6 +116,8 @@ async function loadFirebaseCustomers() {
 
 
 // =====================================
+window.yamCustomerLoad = loadFirebaseCustomers;
+
 // Customer Search
 // =====================================
 
@@ -145,8 +148,6 @@ document.addEventListener(
             );
 
         }
-
-        loadFirebaseCustomers();
 
     }
 );
@@ -571,12 +572,14 @@ function openCustomerDetails(phone) {
     );
 
     loadCustomerPayments(
-        customer.orders
+        customer.orders,
+        window.yamCustomerSmartDataContext
     );
     loadCustomerRecordings(
-        customer.contactId
+        customer.contactId,
+        window.yamCustomerSmartDataContext
     );
-    loadCustomerTimeline(customer);
+    loadCustomerTimeline(customer, window.yamCustomerSmartDataContext);
 
 
     if (modal) {
@@ -592,7 +595,9 @@ function openCustomerDetails(phone) {
 // =====================================
 // 🕒 Customer Timeline
 // =====================================
-async function loadCustomerTimeline(customer) {
+async function loadCustomerTimeline(customer, context) {
+    const activeContext = context || window.yamCustomerSmartDataContext;
+    const request = activeContext && typeof activeContext.fetch === "function" ? activeContext.fetch : fetch;
     const box = document.getElementById("customerTimelineBody");
     if (!box) return;
 
@@ -607,9 +612,9 @@ async function loadCustomerTimeline(customer) {
         }
 
         const responses = await Promise.all([
-            fetch("/api/orders"),
-            fetch("/api/delivered-orders"),
-            fetch("/api/appointments")
+            request("/api/orders"),
+            request("/api/delivered-orders"),
+            request("/api/appointments")
         ]);
 
         const results = await Promise.all(
@@ -811,7 +816,9 @@ function renderCustomerOrderPhotos(orders) {
 // 🎙️ Customer Call Recordings
 // =====================================
 
-async function loadCustomerRecordings(contactId) {
+async function loadCustomerRecordings(contactId, context) {
+    const activeContext = context || window.yamCustomerSmartDataContext;
+    const request = activeContext && typeof activeContext.fetch === "function" ? activeContext.fetch : fetch;
     const box = document.getElementById("customerRecordingsBody");
     if (!box) return;
 
@@ -821,7 +828,7 @@ async function loadCustomerRecordings(contactId) {
     }
 
     try {
-        const response = await fetch(
+        const response = await request(
             "/api/contacts/" +
             encodeURIComponent(contactId) +
             "/recordings"
@@ -934,7 +941,9 @@ async function loadCustomerRecordings(contactId) {
 }
 
 
-async function loadCustomerPayments(orders) {
+async function loadCustomerPayments(orders, context) {
+    const activeContext = context || window.yamCustomerSmartDataContext;
+    const request = activeContext && typeof activeContext.fetch === "function" ? activeContext.fetch : fetch;
     const box = document.getElementById("customerReceiptsBody");
     const paidElement = document.getElementById("customerDetailsPaid");
 
@@ -952,7 +961,7 @@ async function loadCustomerPayments(orders) {
         const results = await Promise.all(
             orderList.map(async order => {
                 if (!order || !order.id) return [];
-                const response = await fetch(
+                const response = await request(
                     "/api/orders/" + encodeURIComponent(order.id) + "/payments"
                 );
                 const data = await response.json();

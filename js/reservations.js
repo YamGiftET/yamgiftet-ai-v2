@@ -7,6 +7,9 @@
 
 (() => {
   const API = "/api";
+  let reservationsSmartDataContext = null;
+  let reservationsClockTimer = null;
+  let reservationsUIInitialized = false;
   const PAGE_SIZE = 100;
   const $ = (id) => document.getElementById(id);
 
@@ -114,7 +117,10 @@
       config.body = JSON.stringify(options.body);
     }
 
-    const response = await fetch(`${API}${path}`, config);
+    const requestUrl = `${API}${path}`;
+    const response = reservationsSmartDataContext && config.method === "GET"
+      ? await reservationsSmartDataContext.fetch(requestUrl, config)
+      : await fetch(requestUrl, config);
     let data;
 
     try {
@@ -1310,7 +1316,11 @@ async function loadReservations(options = {}) {
       state.nextCursor = null;
       state.cursorHistory = [];
       state.page = 1;
-      await loadReservations();
+      if (reservationsSmartDataContext) {
+        await window.YamSmartDataManager.refresh("reservations");
+      } else {
+        await loadReservations();
+      }
     });
 
     $("nextPageBtn")?.addEventListener("click", nextPage);
@@ -1464,20 +1474,48 @@ async function loadReservations(options = {}) {
     $("recoverBtn")?.addEventListener("click", recoverAction);
   }
 
-  async function init() {
+  function initializeUI() {
+    if (reservationsUIInitialized) return;
+    reservationsUIInitialized = true;
     setWriteButtons(false);
     bindEvents();
-
     $("createRequestId").value = makeRequestId("CREATE");
     $("actionRequestId").value = makeRequestId("ACTION");
+  }
+
+  window.yamReservationsSetContext = context => {
+    reservationsSmartDataContext = context || null;
+    if (!context && reservationsClockTimer !== null) {
+      window.clearInterval(reservationsClockTimer);
+      reservationsClockTimer = null;
+    }
+  };
+
+  window.yamReservationsStart = async context => {
+    window.yamReservationsSetContext(context);
+    initializeUI();
+
+    if (reservationsClockTimer !== null) {
+      window.clearInterval(reservationsClockTimer);
+    }
 
     updateClock();
-    window.setInterval(updateClock, 1000);
+    reservationsClockTimer = window.setInterval(updateClock, 1000);
 
+    if (context && typeof context.addCleanup === "function") {
+      context.addCleanup(() => {
+        if (reservationsClockTimer !== null) {
+          window.clearInterval(reservationsClockTimer);
+          reservationsClockTimer = null;
+        }
+      });
+    }
+
+    setWriteButtons(false);
     await loadHealth();
     await loadAllStockItems();
     await loadReservations();
-  }
+  };
 
-  document.addEventListener("DOMContentLoaded", init);
+  initializeUI();
 })();

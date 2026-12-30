@@ -31,15 +31,18 @@
     return el;
   }
 
-  async function requestJSON(url, options = {}) {
-    const response = await fetch(url, {
+  async function requestJSON(url, options = {}, context = null) {
+    const requestOptions = {
       ...options,
       headers: {
         Accept: "application/json",
         ...(options.headers || {})
       },
       cache: "no-store"
-    });
+    };
+    const response = context && (!options.method || options.method.toUpperCase() === "GET")
+      ? await context.fetch(url, requestOptions)
+      : await fetch(url, requestOptions);
     const data = await response.json();
     if (!response.ok || data.success !== true) {
       const error = new Error(data.error || data.message || "Request failed");
@@ -380,14 +383,14 @@
     container.append(row);
   }
 
-  async function setupCreateForm() {
+  async function setupCreateForm(context = null) {
     if (createSetupDone || currentRole !== "owner") return;
     createSection.hidden = false;
 
     try {
       const [resale, self] = await Promise.all([
-        requestJSON("/api/resale-products"),
-        requestJSON("/api/self-products")
+        requestJSON("/api/resale-products", {}, context),
+        requestJSON("/api/self-products", {}, context)
       ]);
       products = [
         ...(Array.isArray(resale.products) ? resale.products : []).map(p => ({
@@ -597,17 +600,17 @@
     }
   });
 
-  async function loadPage() {
+  async function loadPage(context = null) {
     statusEl.textContent = "በማምጣት ላይ…";
     try {
       const access = await requestJSON("/api/security/dashboard-access");
       currentRole = String(access.role || "");
 
       if (currentRole === "owner") {
-        await setupCreateForm();
+        await setupCreateForm(context);
       }
 
-      const catalog = await requestJSON("/api/gift-package-catalog");
+      const catalog = await requestJSON("/api/gift-package-catalog", {}, context);
       if (!Array.isArray(catalog.packages)) throw new Error("Catalog response format invalid");
       renderCatalog(catalog.packages);
 
@@ -617,7 +620,7 @@
 
       if (currentRole === "owner") {
         try {
-          const history = await requestJSON("/api/gift-package-history");
+          const history = await requestJSON("/api/gift-package-history", {}, context);
           if (!Array.isArray(history.events)) throw new Error("History response format invalid");
           renderHistory(history.events, catalog.packages);
         } catch (error) {
@@ -628,7 +631,7 @@
 
       if (["owner", "manager"].includes(currentRole)) {
         try {
-          const history = await requestJSON("/api/gift-package-assembly-history");
+          const history = await requestJSON("/api/gift-package-assembly-history", {}, context);
           if (!Array.isArray(history.assemblies)) {
             throw new Error("Assembly history response format invalid");
           }
@@ -646,5 +649,5 @@
     }
   }
 
-  loadPage();
+  window.yamGiftPackagesLoad = context => loadPage(context || null);
 })();

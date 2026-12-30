@@ -1,7 +1,8 @@
 (function () {
     "use strict";
 
-    const API = "https://yamgiftet-ai-v2-backend.onrender.com/api";
+    const API = "/api";
+    let smartDataContext = null;
 
     function money(value) {
         const n = Number(value || 0);
@@ -11,7 +12,9 @@
     }
 
     async function api(url) {
-        const response = await fetch(url);
+        const response = smartDataContext
+            ? await smartDataContext.fetch(url)
+            : await fetch(url);
         const data = await response.json();
 
         if (!response.ok || data.success === false) {
@@ -488,9 +491,24 @@
     const refresh = document.getElementById("financeRefresh");
 
     if (refresh) {
-        refresh.addEventListener("click", loadFinance);
+        refresh.addEventListener("click", () => {
+            const manager = window.YamSmartDataManager;
+            if (manager) {
+                manager.refresh("finance").catch(error => {
+                    console.error("Finance Refresh Error:", error);
+                });
+            }
+        });
     }
 
-    loadFinance();
+    window.yamGiftFinance = {
+        setContext(context) {
+            smartDataContext = context || null;
+        },
+        start(context) {
+            smartDataContext = context || null;
+            return loadFinance();
+        }
+    };
 
 })();

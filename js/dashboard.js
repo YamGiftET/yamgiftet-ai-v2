@@ -55,6 +55,16 @@ async function applyDashboardSecurityAccess() {
             overviewCard.setAttribute("aria-expanded", "false");
         }
         if (overviewPanel) overviewPanel.hidden = true;
+
+        if (window.dashboard) {
+            window.dashboard.overviewAllowed = false;
+            window.dashboard.overviewActive = false;
+            if (window.dashboard.overviewRefreshTimer !== null) {
+                window.clearInterval(window.dashboard.overviewRefreshTimer);
+                window.dashboard.overviewRefreshTimer = null;
+            }
+        }
+
         const overviewWrapper = overviewCard?.closest(".yam-dashboard-expandable-card");
         if (overviewWrapper) overviewWrapper.classList.add("yam-security-hidden");
         const notificationsCard = document.getElementById("yamNotificationsCard");
@@ -149,6 +159,16 @@ async function applyDashboardSecurityAccess() {
             if (!overview) overviewCard.setAttribute("aria-expanded", "false");
         }
         if (overviewPanel && !overview) overviewPanel.hidden = true;
+
+        if (!overview && window.dashboard) {
+            window.dashboard.overviewAllowed = false;
+            window.dashboard.overviewActive = false;
+            if (window.dashboard.overviewRefreshTimer !== null) {
+                window.clearInterval(window.dashboard.overviewRefreshTimer);
+                window.dashboard.overviewRefreshTimer = null;
+            }
+        }
+
         const overviewWrapper = overviewCard?.closest(".yam-dashboard-expandable-card");
         if (overviewWrapper) overviewWrapper.classList.toggle("yam-security-hidden", !overview);
 
@@ -193,6 +213,8 @@ const dashboard = {
 
     // Central Security permission for business overview.
     overviewAllowed: false,
+    overviewActive: false,
+    overviewRefreshTimer: null,
     orders: [],
     deliveredOrders: [],
 
@@ -203,8 +225,8 @@ const dashboard = {
     async loadOrders() {
 
         // Block every caller unless Central Security allows overview.
-        if (this.overviewAllowed !== true) {
-            return [];
+        if (this.overviewAllowed !== true || this.overviewActive !== true) {
+            return this.orders || [];
         }
 
         try {
@@ -929,19 +951,34 @@ document.addEventListener(
                 const opening = overviewPanel.hidden;
                 overviewPanel.hidden = !opening;
                 overviewCard.setAttribute("aria-expanded", String(opening));
+
                 const overviewWrapper = overviewCard.closest(".yam-dashboard-expandable-card");
                 if (overviewWrapper) overviewWrapper.classList.toggle("is-expanded", opening);
 
                 if (opening) {
-                    overviewPanel.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start"
-                    });
+                    dashboard.overviewActive = true;
+                    dashboard.loadOrders();
+
+                    if (dashboard.overviewRefreshTimer !== null) {
+                        window.clearInterval(dashboard.overviewRefreshTimer);
+                    }
+
+                    dashboard.overviewRefreshTimer = window.setInterval(() => {
+                        if (
+                            dashboard.overviewAllowed === true &&
+                            dashboard.overviewActive === true &&
+                            overviewPanel.hidden === false
+                        ) {
+                            dashboard.loadOrders();
+                        }
+                    }, 30000);
                 } else {
-                    overviewCard.scrollIntoView({
-                        behavior: "smooth",
-                        block: "nearest"
-                    });
+                    dashboard.overviewActive = false;
+
+                    if (dashboard.overviewRefreshTimer !== null) {
+                        window.clearInterval(dashboard.overviewRefreshTimer);
+                        dashboard.overviewRefreshTimer = null;
+                    }
                 }
             });
         }
@@ -1275,16 +1312,8 @@ document.addEventListener(
                 }
             });
         }
-        // Business overview data is available only when Central Security allows it.
-        if (dashboardAccess.overview) {
-            dashboard.loadOrders();
-
-            // 30 seconds በኋላ እንደገና refresh
-            setInterval(
-                () => dashboard.loadOrders(),
-                30000
-            );
-        }
+        // Business Overview remains sleeping until its own card is opened.
+        dashboard.overviewActive = false;
 
     }
 );

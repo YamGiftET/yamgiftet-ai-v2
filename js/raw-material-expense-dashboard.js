@@ -11,6 +11,7 @@
 
     let materials = [];
     let expenses = [];
+    let rawExpenseSmartDataContext = null;
 
     function esc(value) {
         const div = document.createElement("div");
@@ -28,13 +29,18 @@
     }
 
     async function api(url, options = {}) {
-        const response = await fetch(url, {
+        const requestOptions = {
             headers: {
                 "Content-Type": "application/json",
                 ...(options.headers || {})
             },
             ...options
-        });
+        };
+        const method = String(requestOptions.method || "GET").toUpperCase();
+        const request = method === "GET" && rawExpenseSmartDataContext
+            ? rawExpenseSmartDataContext.fetch(url, requestOptions)
+            : fetch(url, requestOptions);
+        const response = await request;
 
         const data = await response.json().catch(() => ({}));
 
@@ -389,10 +395,14 @@
         );
 
         if (refresh) {
-            refresh.addEventListener(
-                "click",
-                loadRawExpenseDashboard
-            );
+            refresh.addEventListener("click", () => {
+                const manager = window.YamSmartDataManager;
+                if (manager && rawExpenseSmartDataContext) {
+                    manager.refresh("raw-material-expense");
+                } else if (!manager) {
+                    loadRawExpenseDashboard();
+                }
+            });
         }
 
         const addPurchaseMaterial = document.getElementById(
@@ -3173,12 +3183,31 @@
 
         addStyles();
         createSection();
-        loadRawExpenseDashboard();
     }
 
+    function setSmartDataContext(context) {
+        rawExpenseSmartDataContext = context || null;
+    }
+
+    function startSmartData(context) {
+        setSmartDataContext(context);
+        init();
+        return loadRawExpenseDashboard();
+    }
+
+    function reload() {
+        const manager = window.YamSmartDataManager;
+        if (manager && rawExpenseSmartDataContext) {
+            return manager.refresh("raw-material-expense");
+        }
+        return loadRawExpenseDashboard();
+    }
+
+    window.yamRawExpenseStart = startSmartData;
+    window.yamRawExpenseSetContext = setSmartDataContext;
     window.yamRawExpenseDashboard = {
         init,
-        reload: loadRawExpenseDashboard,
+        reload,
         loadMaterials,
         loadExpenses,
         loadFinancialSummary

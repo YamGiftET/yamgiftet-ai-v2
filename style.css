@@ -6826,3 +6826,37 @@ body.yam-dashboard-access-ready.yam-dashboard-open .yam-launcher-grid > .yam-das
         padding: 12px;
     }
 }
+
+/* FIX: Business Overview content remains visually inside its own card */
+.yam-overview-expandable {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 22px;
+}
+
+.yam-overview-expandable > #yamDashboardOverviewPanel {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  box-sizing: border-box;
+  border-top: 1px solid rgba(148, 163, 184, .28);
+  border-radius: 0 0 22px 22px;
+}
+
+.yam-overview-expandable > #yamDashboardOverviewPanel[hidden] {
+  display: none !important;
+}
+
+.yam-overview-expandable > #yamDashboardOverviewPanel:not([hidden]) {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+.yam-overview-expandable.is-expanded > #yamOverviewCard {
+  border-radius: 22px 22px 0 0;
+}

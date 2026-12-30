@@ -15,6 +15,7 @@
     let materials = [];
     let recipes = [];
     let editingRecipeId = null;
+    let smartDataContext = null;
 
     function esc(value) {
         return String(value ?? "")
@@ -25,12 +26,12 @@
             .replace(/'/g, "&#039;");
     }
 
-    async function loadData() {
+    async function loadData(context = smartDataContext) {
         const [productsResponse, materialsResponse, recipesResponse] =
             await Promise.all([
-                fetch(PRODUCTS_API),
-                fetch(MATERIALS_API),
-                fetch(API)
+                context ? context.fetch(PRODUCTS_API) : fetch(PRODUCTS_API),
+                context ? context.fetch(MATERIALS_API) : fetch(MATERIALS_API),
+                context ? context.fetch(API) : fetch(API)
             ]);
 
         const productsData = await productsResponse.json();
@@ -423,9 +424,11 @@
 
     addMaterialBtn.addEventListener("click", addMaterialRow);
 
-    loadData().catch(error => {
-        console.error(error);
-        recipesList.innerHTML =
-            `<p>❌ ${esc(error.message)}</p>`;
-    });
+    window.yamRecipesSetContext = context => {
+        smartDataContext = context || null;
+    };
+
+    window.yamRecipesLoad = context => {
+        return loadData(context || smartDataContext);
+    };
 })();

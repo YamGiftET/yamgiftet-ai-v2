@@ -1,4 +1,5 @@
-const API_BASE = "https://yamgiftet-ai-v2-backend.onrender.com";
+const API_BASE = "/api";
+let notesSmartDataContext = null;
 const notesState = {
     notes: [],
     editingId: null
@@ -24,7 +25,9 @@ function ethiopianNow() {
 
 async function loadNotes() {
     try {
-        const res = await fetch(API_BASE + "/api/notes");
+        const res = notesSmartDataContext
+            ? await notesSmartDataContext.fetch("/api/notes")
+            : await fetch(API_BASE + "/notes");
         const data = await res.json();
 
         if (!data.success) throw new Error(data.error || "Notes ሊጫኑ አልቻሉም።");
@@ -113,7 +116,7 @@ async function saveNote(event) {
     if (photo) formData.append("photo", photo);
 
     try {
-        const url = id ? API_BASE + "/api/notes/" + id : API_BASE + "/api/notes";
+        const url = id ? API_BASE + "/notes/" + id : API_BASE + "/notes";
         const method = id ? "PATCH" : "POST";
 
         const res = await fetch(url, {
@@ -165,7 +168,7 @@ async function deleteNote(id) {
     if (!confirm("ይህን Note ወደ Trash መላክ ይፈልጋሉ?")) return;
 
     try {
-        const res = await fetch(API_BASE + "/api/notes/" + id, {
+        const res = await fetch(API_BASE + "/notes/" + id, {
             method: "DELETE"
         });
 
@@ -187,7 +190,15 @@ $("cancelEditBtn")?.addEventListener("click", resetNoteForm);
 $("notesSearch")?.addEventListener("input", renderNotes);
 $("notesFilter")?.addEventListener("change", renderNotes);
 
-document.addEventListener("DOMContentLoaded", loadNotes);
+window.yamNotes = {
+    setContext(context) {
+        notesSmartDataContext = context || null;
+    },
+    start(context) {
+        notesSmartDataContext = context || null;
+        return loadNotes();
+    }
+};
 
 /* =====================================
    Notes AI Assistant
@@ -216,7 +227,7 @@ async function askNotesAI() {
     }
 
     try {
-        const res = await fetch(API_BASE + "/api/notes-ai", {
+        const res = await fetch(API_BASE + "/notes-ai", {
             method: "POST",
             headers: {
                 "Content-Type": "application/json"

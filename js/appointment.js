@@ -10,9 +10,10 @@ const APPOINTMENTS_API = "/api/appointments";
 // -------------------------------------
 // GET APPOINTMENTS
 // -------------------------------------
-async function loadAppointments() {
+async function loadAppointments(context) {
   try {
-    const response = await fetch(APPOINTMENTS_API);
+    const request = context && typeof context.fetch === "function" ? context.fetch : fetch;
+    const response = await request(APPOINTMENTS_API);
     const data = await response.json();
 
     if (!response.ok || !data.success) {
@@ -32,6 +33,7 @@ async function loadAppointments() {
 }
 
 // -------------------------------------
+window.yamAppointmentsLoad = loadAppointments;
 // ADD APPOINTMENT
 // -------------------------------------
 async function addAppointment(name, phone, date, time, orderId = "", gregorianDate = "", notes = "") {
@@ -233,13 +235,14 @@ function renderAppointmentOrderDetails() {
     card.hidden = false;
 }
 
-async function loadAppointmentOrders() {
+async function loadAppointmentOrders(context) {
     const select = document.getElementById("appointmentOrderId");
     const hint = document.getElementById("appointmentOrderHint");
     if (!select) return [];
 
     try {
-        const response = await fetch("/api/orders");
+        const request = context && typeof context.fetch === "function" ? context.fetch : fetch;
+        const response = await request("/api/orders");
         const data = await response.json();
 
         if (!response.ok || !data.success) {
@@ -258,6 +261,7 @@ async function loadAppointmentOrders() {
     }
 }
 
+window.yamAppointmentOrdersLoad = loadAppointmentOrders;
 function normalizeAppointmentPhone(value) {
     let digits = String(value || "").replace(/[^0-9]/g, "");
 
