@@ -2,7 +2,7 @@
 
 (function () {
   const API = "/api/communication";
-  const PAGE_SIZE = 100;
+  const PAGE_SIZE = 50;
 
   const $ = id => document.getElementById(id);
   const roomList = $("commRoomList");
