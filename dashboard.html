@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>YamGiftET AI | Dashboard</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20270101-summary-v1">
 <style>
 /* YAM DASHBOARD — CLOSED BY DEFAULT */
 body.yam-dashboard-closed main > section:not(#yamDashboardLauncher):not(#yamManagementAI) {
@@ -188,6 +188,11 @@ body.yam-dashboard-open #yamDashboardLauncher .dashboard-main-card {
     display: block !important;
     visibility: visible !important;
     opacity: 1 !important;
+}
+
+/* Keep collapsed dashboard panels hidden even when dashboard is open. */
+body.yam-dashboard-open #yamDashboardLauncher .dashboard-main-card[hidden] {
+  display: none !important;
 }
 
 
@@ -448,68 +453,6 @@ body.yam-dashboard-closed.yam-dashboard-access-ready .yam-launcher-grid .yam-app
 body.yam-dashboard-open.yam-dashboard-overview-visible #yamManagementAI {
     display: block !important;
 }
-
-/* Premium Overview card styling. */
-.yam-overview-card {
-    grid-column: 1 / -1;
-    width: 100%;
-    min-height: 126px;
-    padding: 20px;
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    text-align: left;
-    color: #fff;
-    border: 1px solid rgba(191,219,254,.55);
-    border-radius: 22px;
-    background: linear-gradient(125deg,#102a43,#1d4ed8 58%,#0f766e);
-    box-shadow: 0 12px 30px rgba(30,64,175,.22);
-    cursor: pointer;
-    transition: transform .2s ease, box-shadow .2s ease;
-}
-.yam-overview-card:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 17px 36px rgba(30,64,175,.3);
-}
-.yam-overview-card .yam-app-icon {
-    display: grid;
-    place-items: center;
-    flex: 0 0 62px;
-    width: 62px;
-    height: 62px;
-    border: 1px solid rgba(255,255,255,.24);
-    border-radius: 18px;
-    background: rgba(255,255,255,.15);
-    color: #fff;
-    font-size: 32px;
-}
-.yam-overview-card strong {
-    color: #fff;
-    font-size: 19px;
-    font-weight: 900;
-    line-height: 1.6;
-}
-.yam-overview-card small {
-    color: #dbeafe;
-    font-size: 13px;
-    line-height: 1.8;
-}
-@media (max-width: 480px) {
-    .yam-overview-card {
-        min-height: 116px;
-        padding: 16px 13px;
-        gap: 12px;
-    }
-    .yam-overview-card .yam-app-icon {
-        flex-basis: 51px;
-        width: 51px;
-        height: 51px;
-        font-size: 27px;
-    }
-    .yam-overview-card strong { font-size: 16px; }
-    .yam-overview-card small { font-size: 11px; }
-}
-
 
 .yam-user-management-card {
   grid-column: 1 / -1;
@@ -1494,7 +1437,7 @@ body.yam-dashboard-open.yam-dashboard-overview-visible #yamManagementAI {
 
     <div class="yam-dashboard-expandable-card yam-overview-expandable">
 <button id="yamOverviewCard"
-      class="yam-app-card yam-overview-card yam-security-hidden"
+      class="yam-app-card yam-overview-card yam-security-hidden yam-business-summary-trigger"
       type="button"
       aria-controls="yamDashboardOverviewPanel"
       aria-expanded="false">
@@ -1504,7 +1447,7 @@ body.yam-dashboard-open.yam-dashboard-overview-visible #yamManagementAI {
         <small>ትዕዛዞች • ደንበኞች • ገቢ • ወጪ • ትርፍ • ሪፖርት</small>
       </span>
     </button>
-<section id="yamDashboardOverviewPanel" class="dashboard-main-card" hidden>
+<section id="yamDashboardOverviewPanel" class="dashboard-main-card yam-business-summary-panel" hidden>
 
   <h3>📊 Dashboard</h3>
   <p>የYamGiftET AI የቢዝነስ ማጠቃለያ</p>
@@ -1990,10 +1933,12 @@ body.yam-dashboard-open.yam-dashboard-overview-visible #yamManagementAI {
 <script src="js/dashboard-date-time.js"></script>
 <script src="js/products.js"></script>
 <script src="js/dashboard-notifications.js"></script>
-<script src="js/dashboard.js?v=20261122-delivery-visible-1"></script>
+<script src="js/smart-data-manager.js"></script>
+<script src="js/dashboard.js?v=20270101-summary-v1"></script>
 <script src="js/dashboard-storage-monitor.js"></script>
 <script src="js/notification-push.js"></script>
 <script src="js/dashboard-reports.js"></script>
+<script src="js/dashboard-smart-data-integration.js"></script>
 <script src="js/security-user-management.js"></script>
 <script src="js/pricing-config-dashboard.js"></script>
 <script src="js/raw-material-expense-dashboard.js"></script>

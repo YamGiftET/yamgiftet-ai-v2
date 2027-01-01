@@ -59,10 +59,8 @@ async function applyDashboardSecurityAccess() {
         if (window.dashboard) {
             window.dashboard.overviewAllowed = false;
             window.dashboard.overviewActive = false;
-            if (window.dashboard.overviewRefreshTimer !== null) {
-                window.clearInterval(window.dashboard.overviewRefreshTimer);
-                window.dashboard.overviewRefreshTimer = null;
-            }
+            const manager = window.YamSmartDataManager;
+            if (manager) void manager.stop("dashboard-summary");
         }
 
         const overviewWrapper = overviewCard?.closest(".yam-dashboard-expandable-card");
@@ -163,10 +161,8 @@ async function applyDashboardSecurityAccess() {
         if (!overview && window.dashboard) {
             window.dashboard.overviewAllowed = false;
             window.dashboard.overviewActive = false;
-            if (window.dashboard.overviewRefreshTimer !== null) {
-                window.clearInterval(window.dashboard.overviewRefreshTimer);
-                window.dashboard.overviewRefreshTimer = null;
-            }
+            const manager = window.YamSmartDataManager;
+            if (manager) void manager.stop("dashboard-summary");
         }
 
         const overviewWrapper = overviewCard?.closest(".yam-dashboard-expandable-card");
@@ -214,7 +210,6 @@ const dashboard = {
     // Central Security permission for business overview.
     overviewAllowed: false,
     overviewActive: false,
-    overviewRefreshTimer: null,
     orders: [],
     deliveredOrders: [],
 
@@ -222,10 +217,17 @@ const dashboard = {
     // Firebase ላይ ያሉ ትዕዛዞችን አምጣ
     // =====================================
 
-    async loadOrders() {
+    async loadOrders(context) {
 
         // Block every caller unless Central Security allows overview.
         if (this.overviewAllowed !== true || this.overviewActive !== true) {
+            return this.orders || [];
+        }
+
+        const manager = window.YamSmartDataManager;
+
+        if (!context || typeof context.fetch !== "function") {
+            if (manager) void manager.refresh("dashboard-summary");
             return this.orders || [];
         }
 
@@ -233,9 +235,9 @@ const dashboard = {
 
             const [response, deliveredResponse, historyResponse] =
                 await Promise.all([
-                    fetch("/api/orders"),
-                    fetch("/api/delivered-orders"),
-                    fetch("/api/order-history")
+                    context.fetch("/api/orders"),
+                    context.fetch("/api/delivered-orders"),
+                    context.fetch("/api/order-history")
                 ]);
 
             const data =
@@ -946,7 +948,7 @@ document.addEventListener(
             overviewCard.setAttribute("aria-expanded", "false");
 
             overviewCard.addEventListener("click", () => {
-                if (dashboardAccess.overview !== true) return;
+                if (dashboard.overviewAllowed !== true) return;
 
                 const opening = overviewPanel.hidden;
                 overviewPanel.hidden = !opening;
@@ -957,28 +959,27 @@ document.addEventListener(
 
                 if (opening) {
                     dashboard.overviewActive = true;
-                    dashboard.loadOrders();
+                    void (async () => {
+                        const ready = window.yamDashboardSmartDataReady;
+                        if (ready && await ready !== true) return;
 
-                    if (dashboard.overviewRefreshTimer !== null) {
-                        window.clearInterval(dashboard.overviewRefreshTimer);
-                    }
-
-                    dashboard.overviewRefreshTimer = window.setInterval(() => {
                         if (
-                            dashboard.overviewAllowed === true &&
-                            dashboard.overviewActive === true &&
-                            overviewPanel.hidden === false
-                        ) {
-                            dashboard.loadOrders();
+                            dashboard.overviewAllowed !== true ||
+                            dashboard.overviewActive !== true ||
+                            overviewPanel.hidden
+                        ) return;
+
+                        const manager = window.YamSmartDataManager;
+                        if (manager) {
+                            await manager.start("dashboard-summary");
+                        } else {
+                            console.error("Dashboard Smart Data Manager is unavailable.");
                         }
-                    }, 30000);
+                    })();
                 } else {
                     dashboard.overviewActive = false;
-
-                    if (dashboard.overviewRefreshTimer !== null) {
-                        window.clearInterval(dashboard.overviewRefreshTimer);
-                        dashboard.overviewRefreshTimer = null;
-                    }
+                    const manager = window.YamSmartDataManager;
+                    if (manager) void manager.stop("dashboard-summary");
                 }
             });
         }

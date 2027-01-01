@@ -6827,36 +6827,193 @@ body.yam-dashboard-access-ready.yam-dashboard-open .yam-launcher-grid > .yam-das
     }
 }
 
-/* FIX: Business Overview content remains visually inside its own card */
+
+
+/* =========================================
+   YAM BUSINESS SUMMARY — REDESIGN V1
+   Scoped only to the Business Summary card.
+   ========================================= */
+
 .yam-overview-expandable {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  overflow: hidden;
-  border-radius: 22px;
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid #dce5f1;
+    border-radius: 22px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .06);
 }
 
-.yam-overview-expandable > #yamDashboardOverviewPanel {
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  margin: 0;
-  box-sizing: border-box;
-  border-top: 1px solid rgba(148, 163, 184, .28);
-  border-radius: 0 0 22px 22px;
+.yam-overview-expandable > .yam-business-summary-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 16px;
+    width: 100%;
+    min-height: 94px;
+    padding: 20px 22px;
+    border: 0;
+    border-radius: 21px;
+    background: linear-gradient(115deg, #102d4f 0%, #174b70 58%, #176b72 100%);
+    color: #fff;
+    text-align: left;
+    cursor: pointer;
+    transition: filter .18s ease, transform .18s ease;
 }
 
-.yam-overview-expandable > #yamDashboardOverviewPanel[hidden] {
-  display: none !important;
+.yam-overview-expandable > .yam-business-summary-trigger:hover {
+    filter: brightness(1.08);
 }
 
-.yam-overview-expandable > #yamDashboardOverviewPanel:not([hidden]) {
-  display: block !important;
-  visibility: visible !important;
-  opacity: 1 !important;
+.yam-overview-expandable > .yam-business-summary-trigger:active {
+    transform: scale(.995);
 }
 
-.yam-overview-expandable.is-expanded > #yamOverviewCard {
-  border-radius: 22px 22px 0 0;
+.yam-business-summary-trigger .yam-app-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 54px;
+    width: 54px;
+    height: 54px;
+    border: 1px solid rgba(255,255,255,.25);
+    border-radius: 17px;
+    background: rgba(255,255,255,.14);
+    font-size: 27px;
 }
+
+.yam-business-summary-trigger strong {
+    display: inline-block;
+    margin-bottom: 5px;
+    color: #fff;
+    font-size: clamp(17px, 2.5vw, 21px);
+    font-weight: 800;
+}
+
+.yam-business-summary-trigger small {
+    display: inline-block;
+    color: #e0edf7;
+    font-size: 12px;
+    line-height: 1.8;
+}
+
+.yam-overview-expandable.is-expanded > .yam-business-summary-trigger {
+    border-radius: 21px 21px 0 0;
+}
+
+.yam-overview-expandable > .yam-business-summary-panel {
+    padding: clamp(16px, 3vw, 28px);
+    border: 0;
+    border-top: 1px solid #e3ebf4;
+    border-radius: 0 0 21px 21px;
+    background: #f6f9fc;
+    box-shadow: none;
+}
+
+.yam-business-summary-panel[hidden] {
+    display: none !important;
+}
+
+.yam-business-summary-panel > h3 {
+    margin: 0 0 7px;
+    color: #163653;
+    font-size: clamp(19px, 3vw, 24px);
+    font-weight: 800;
+}
+
+.yam-business-summary-panel > p {
+    margin: 0 0 22px;
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.yam-business-summary-panel .dashboard-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.yam-business-summary-panel .dashboard-stat {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-height: 112px;
+    padding: 16px;
+    border: 1px solid #e1e9f2;
+    border-radius: 17px;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, .035);
+}
+
+.yam-business-summary-panel .dashboard-stat > span {
+    margin-bottom: 9px;
+    font-size: 21px;
+}
+
+.yam-business-summary-panel .dashboard-stat > strong {
+    color: #163653;
+    font-size: clamp(19px, 2.4vw, 25px);
+    font-weight: 800;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+}
+
+.yam-business-summary-panel .dashboard-stat > small {
+    margin-top: 5px;
+    color: #64748b;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.yam-business-summary-panel .dashboard-stat:nth-child(7) {
+    border-color: #b9e5d1;
+    background: linear-gradient(145deg, #f0fbf5, #fff);
+}
+
+.yam-business-summary-panel .dashboard-stat:nth-child(7) > strong {
+    color: #087443;
+}
+
+.yam-business-summary-panel .dashboard-stat:nth-child(6) {
+    background: #fffaf1;
+    border-color: #f2e4c7;
+}
+
+.yam-business-summary-panel .dashboard-stat:nth-child(8) {
+    background: #f0f7ff;
+    border-color: #d7e7fa;
+}
+
+@media (max-width: 900px) {
+    .yam-business-summary-panel .dashboard-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 420px) {
+    .yam-overview-expandable > .yam-business-summary-trigger {
+        min-height: 84px;
+        padding: 15px;
+        gap: 12px;
+    }
+
+    .yam-business-summary-trigger .yam-app-icon {
+        flex-basis: 46px;
+        width: 46px;
+        height: 46px;
+        font-size: 23px;
+    }
+
+    .yam-business-summary-panel .dashboard-stats {
+        gap: 10px;
+    }
+
+    .yam-business-summary-panel .dashboard-stat {
+        min-height: 100px;
+        padding: 12px;
+    }
+}
+
+/* End YAM BUSINESS SUMMARY — REDESIGN V1 */

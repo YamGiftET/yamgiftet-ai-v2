@@ -427,7 +427,7 @@
         panel.appendChild(group);
     }
 
-    async function loadReports() {
+    async function loadReports(context) {
         if (!accessGranted || loading) return;
 
         const panel = document.getElementById("yamFinancialReports");
@@ -441,7 +441,11 @@
 
         const refresh = element("button", "", "እንደገና አምጣ");
         refresh.type = "button";
-        refresh.addEventListener("click", loadReports);
+        refresh.addEventListener("click", event => {
+            event.stopPropagation();
+            const manager = window.YamSmartDataManager;
+            if (manager) void manager.refresh("dashboard-summary");
+        });
         header.appendChild(refresh);
 
         panel.append(
@@ -450,7 +454,11 @@
         );
 
         try {
-            const response = await fetch("/api/finance/reports", {
+            if (!context || typeof context.fetch !== "function") {
+                throw new Error("SMART_DATA_CONTEXT_UNAVAILABLE");
+            }
+
+            const response = await context.fetch("/api/finance/reports", {
                 method: "GET",
                 headers: { "Accept": "application/json" },
                 cache: "no-store",
@@ -518,8 +526,9 @@
         }
     }
 
+    window.yamDashboardLoadReports = loadReports;
+
     window.addEventListener("yam:dashboard-access-ready", event => {
         accessGranted = event.detail?.overview === true;
-        if (accessGranted) loadReports();
     });
 })();
